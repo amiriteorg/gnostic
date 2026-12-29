@@ -1,0 +1,35 @@
+pass  E05 solids     volume of the balls                                        0.570723 mm3, expected 0.570723 within 1.0000e-9
+pass  E05 solids     light in a closed hole under a sky of 1, on the graphics card 5.6064e-6 , limit 1.0000e-4
+pass  E05 Board      pixels where screen and reference name different things    0.000000 , limit 0.001000
+pass  E05 Board      largest error in the place of a face                       0.001235 px, limit 0.020000
+pass  E05 Board      screen against the double-precision path reference, RMS radiance 0.010021 , limit 0.020000
+pass  E05 Board      mean radiance, screen over reference                       1.000095 , expected 1.000000 within 0.005000
+pass  E05 Supply pad pixels where screen and reference name different things    0.000000 , limit 0.001000
+pass  E05 Supply pad largest error in the place of a face                       1.5024e-4 px, limit 0.020000
+pass  E05 Supply pad screen against the double-precision path reference, RMS radiance 0.008845 , limit 0.020000
+pass  E05 Supply pad mean radiance, screen over reference                       1.000087 , expected 1.000000 within 0.005000
+pass  E05 Via        pixels where screen and reference name different things    6.9444e-6 , limit 0.001000
+pass  E05 Via        largest error in the place of a face                       2.1650e-4 px, limit 0.020000
+pass  E05 Via        screen against the double-precision path reference, RMS radiance 0.009866 , limit 0.020000
+pass  E05 Via        mean radiance, screen over reference                       1.000143 , expected 1.000000 within 0.005000
+pass  E05 Return plane from below pixels where screen and reference name different things    1.3889e-5 , limit 0.001000
+pass  E05 Return plane from below largest error in the place of a face                       2.2121e-4 px, limit 0.020000
+pass  E05 Return plane from below screen against the double-precision path reference, RMS radiance 0.009953 , limit 0.020000
+pass  E05 Return plane from below mean radiance, screen over reference                       0.999247 , expected 1.000000 within 0.005000
+pass  E05 Package contact pixels where screen and reference name different things    0.000000 , limit 0.001000
+pass  E05 Package contact largest error in the place of a face                       1.4739e-4 px, limit 0.020000
+pass  E05 Package contact screen against the double-precision path reference, RMS radiance 0.009870 , limit 0.020000
+pass  E05 Package contact mean radiance, screen over reference                       1.000068 , expected 1.000000 within 0.005000
+pass  E05 Memory array pixels where screen and reference name different things    3.6806e-4 , limit 0.001000
+pass  E05 Memory array largest error in the place of a face                       1.5091e-4 px, limit 0.020000
+pass  E05 Memory array screen against the double-precision path reference, RMS radiance 0.010627 , limit 0.020000
+pass  E05 Memory array mean radiance, screen over reference                       0.998329 , expected 1.000000 within 0.005000
+pass  E05 Memory cell pixels where screen and reference name different things    4.8611e-5 , limit 0.001000
+pass  E05 Memory cell largest error in the place of a face                       2.0289e-4 px, limit 0.020000
+pass  E05 Memory cell screen against the double-precision path reference, RMS radiance 0.009902 , limit 0.020000
+pass  E05 Memory cell mean radiance, screen over reference                       0.999790 , expected 1.000000 within 0.005000
+pass  E05 Inside the supply pad pixels where screen and reference name different things    0.000000 , limit 0.001000
+pass  E05 Inside the supply pad largest error in the place of a face                       1.6740e-4 px, limit 0.020000
+pass  E05 Inside the supply pad screen against the double-precision path reference, RMS radiance 0.009799 , limit 0.020000
+pass  E05 Inside the supply pad mean radiance, screen over reference                       1.000157 , expected 1.000000 within 0.005000
+34 of 34 gates passed. Source 66050590

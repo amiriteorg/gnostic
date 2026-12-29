@@ -1,0 +1,508 @@
+{
+  "schema": 1,
+  "case": "dram",
+  "command": "verify dram --refine 2 --report bench/pass/20261229T0822Z-66a0c31a8d15/gates",
+  "refine": 2,
+  "source": "66a0c31a8d156c817bc708eaeff78b14a93078853c2bcddf4565302f8c7a0f7e",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 2.590386459,
+  "passed": 48,
+  "gates": [
+    {
+      "case": "P08 sharing",
+      "name": "stored 1: bit line",
+      "unit": "V",
+      "expected": 0.54545,
+      "actual": 0.5454504775142601,
+      "rule": {
+        "Within": 0.0001
+      },
+      "basis": "docket 03, P08"
+    },
+    {
+      "case": "P08 sharing",
+      "name": "stored 1: cell",
+      "unit": "V",
+      "expected": 0.54545,
+      "actual": 0.545450591362644,
+      "rule": {
+        "Within": 0.0001
+      },
+      "basis": "docket 03, P08"
+    },
+    {
+      "case": "P08 sharing",
+      "name": "stored 1: charge",
+      "unit": "fC",
+      "expected": 150.0,
+      "actual": 149.99888416263113,
+      "rule": {
+        "Within": 0.15
+      },
+      "basis": "charge is conserved"
+    },
+    {
+      "case": "P08 sharing",
+      "name": "stored 1: heat in the access device",
+      "unit": "fJ",
+      "expected": 2.8409090909090913,
+      "actual": 2.8409096601015937,
+      "rule": {
+        "Within": 0.02840909090909091
+      },
+      "basis": "half of the series capacitance times the difference squared"
+    },
+    {
+      "case": "P08 sharing",
+      "name": "stored 0: bit line",
+      "unit": "V",
+      "expected": 0.45455,
+      "actual": 0.4545516173502304,
+      "rule": {
+        "Within": 0.0001
+      },
+      "basis": "docket 03, P08"
+    },
+    {
+      "case": "P08 sharing",
+      "name": "stored 0: cell",
+      "unit": "V",
+      "expected": 0.45455,
+      "actual": 0.45455147348136427,
+      "rule": {
+        "Within": 0.0001
+      },
+      "basis": "docket 03, P08"
+    },
+    {
+      "case": "P08 sharing",
+      "name": "stored 0: charge",
+      "unit": "fC",
+      "expected": 125.0,
+      "actual": 125.00169117459171,
+      "rule": {
+        "Within": 0.125
+      },
+      "basis": "charge is conserved"
+    },
+    {
+      "case": "P08 sharing",
+      "name": "stored 0: heat in the access device",
+      "unit": "fJ",
+      "expected": 2.8409090909090913,
+      "actual": 2.84090972350666,
+      "rule": {
+        "Within": 0.02840909090909091
+      },
+      "basis": "half of the series capacitance times the difference squared"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 1: the same bit comes back",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "P08"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 1: pair apart before the amplifiers",
+      "unit": "mV",
+      "expected": 45.45454545454545,
+      "actual": 45.42431420052606,
+      "rule": {
+        "Within": 0.1
+      },
+      "basis": "charge sharing"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 1: cell restored after",
+      "unit": "ns",
+      "expected": 32.0,
+      "actual": 12.882354028493896,
+      "rule": "AtMost",
+      "basis": "tRAS of this design"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 1: cell away from its rail when closed",
+      "unit": "mV",
+      "expected": 50.0,
+      "actual": 0.005652144087209265,
+      "rule": "AtMost",
+      "basis": "5% of the supply"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 1: cell drift over three reads",
+      "unit": "mV",
+      "expected": 1.0,
+      "actual": 9.320100247123264e-9,
+      "rule": "AtMost",
+      "basis": "no build-up"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 1: energy out of balance",
+      "unit": "fJ",
+      "expected": 0.47434619873105344,
+      "actual": 3.650019271214764e-6,
+      "rule": "AtMost",
+      "basis": "0.1% of the supply energy"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 1: restore time moves when the step is halved",
+      "unit": "ps",
+      "expected": 128.82341813910853,
+      "actual": 0.012214583042578364,
+      "rule": "AtMost",
+      "basis": "1%"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 0: the same bit comes back",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "P08"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 0: pair apart before the amplifiers",
+      "unit": "mV",
+      "expected": -45.45454545454545,
+      "actual": -45.446237246555384,
+      "rule": {
+        "Within": 0.1
+      },
+      "basis": "charge sharing"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 0: cell restored after",
+      "unit": "ns",
+      "expected": 32.0,
+      "actual": 10.597083060033397,
+      "rule": "AtMost",
+      "basis": "tRAS of this design"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 0: cell away from its rail when closed",
+      "unit": "mV",
+      "expected": 50.0,
+      "actual": 0.0025935557092333483,
+      "rule": "AtMost",
+      "basis": "5% of the supply"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 0: cell drift over three reads",
+      "unit": "mV",
+      "expected": 1.0,
+      "actual": 2.3301876378965802e-15,
+      "rule": "AtMost",
+      "basis": "no build-up"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 0: energy out of balance",
+      "unit": "fJ",
+      "expected": 0.4762473051343792,
+      "actual": 3.081627343762297e-6,
+      "rule": "AtMost",
+      "basis": "0.1% of the supply energy"
+    },
+    {
+      "case": "P08 read",
+      "name": "stored 0: restore time moves when the step is halved",
+      "unit": "ps",
+      "expected": 105.97071439953848,
+      "actual": 0.011620079548369676,
+      "rule": "AtMost",
+      "basis": "1%"
+    },
+    {
+      "case": "P08 read",
+      "name": "without restore: margin of a second read",
+      "unit": "mV",
+      "expected": 4.132231404958678,
+      "actual": 4.130419259903428,
+      "rule": {
+        "Within": 0.1
+      },
+      "basis": "charge sharing, twice"
+    },
+    {
+      "case": "P08 retention",
+      "name": "drop in 64 ms at 358 K, junction only",
+      "unit": "V",
+      "expected": 0.19968340600661175,
+      "actual": 0.19968340600644408,
+      "rule": {
+        "Within": 0.00019968340600661175
+      },
+      "basis": "I t / C"
+    },
+    {
+      "case": "P08 retention",
+      "name": "holding time for 10 K less",
+      "unit": "1",
+      "expected": 2.0,
+      "actual": 2.0000000003943974,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "leakage doubles in 10 K"
+    },
+    {
+      "case": "P08 retention",
+      "name": "margin falls with every delay from 0 to 128 ms",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "P08"
+    },
+    {
+      "case": "P08 retention",
+      "name": "a one survives 64 ms at 358 K with 10 mV of mismatch",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "refresh interval of this design"
+    },
+    {
+      "case": "P08 retention",
+      "name": "10 mV mismatch: a one is lost below",
+      "unit": "V",
+      "expected": 0.61,
+      "actual": 0.55511474609375,
+      "rule": "AtMost",
+      "basis": "where the margin is all of the mismatch"
+    },
+    {
+      "case": "P08 retention",
+      "name": "10 mV mismatch: higher than without mismatch by",
+      "unit": "mV",
+      "expected": 11.0,
+      "actual": 67.840576171875,
+      "rule": "AtLeast",
+      "basis": "a tenth of the mismatch"
+    },
+    {
+      "case": "P08 retention",
+      "name": "small mismatch: 2 mV moves it twice as far as 1 mV",
+      "unit": "1",
+      "expected": 2.0,
+      "actual": 2.0022522522522523,
+      "rule": {
+        "Within": 0.1
+      },
+      "basis": "small signals add"
+    },
+    {
+      "case": "P08 retention",
+      "name": "delay at which the one is lost, 358 K",
+      "unit": "ms",
+      "expected": 64.0,
+      "actual": 142.58899444821483,
+      "rule": "AtLeast",
+      "basis": "later than the refresh interval"
+    },
+    {
+      "case": "P08 feedback",
+      "name": "sensing is later at 358 K than at 300 K by",
+      "unit": "ps",
+      "expected": 1.0,
+      "actual": 364.29319372550344,
+      "rule": "AtLeast",
+      "basis": "carriers slow down"
+    },
+    {
+      "case": "P08 feedback",
+      "name": "sensing is later at 0.95 V than at 1 V by",
+      "unit": "ps",
+      "expected": 1.0,
+      "actual": 386.8173171375129,
+      "rule": "AtLeast",
+      "basis": "less drive"
+    },
+    {
+      "case": "P08 controller",
+      "name": "every address leads to one place and back",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "P08"
+    },
+    {
+      "case": "P08 controller",
+      "name": "a legal sequence is accepted",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "timing of this design"
+    },
+    {
+      "case": "P08 controller",
+      "name": "reading before tRCD is refused, and the rule is named",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "timing of this design"
+    },
+    {
+      "case": "P08 controller",
+      "name": "closing before tRAS is refused, and the rule is named",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "timing of this design"
+    },
+    {
+      "case": "P08 controller",
+      "name": "opening before tRP is refused, and the rule is named",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "timing of this design"
+    },
+    {
+      "case": "P08 controller",
+      "name": "reading a closed bank is refused, and the rule is named",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "timing of this design"
+    },
+    {
+      "case": "P08 controller",
+      "name": "opening an open bank is refused, and the rule is named",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "timing of this design"
+    },
+    {
+      "case": "P08 controller",
+      "name": "bytes routed to eight cells and back unchanged",
+      "unit": "1",
+      "expected": 4.0,
+      "actual": 4.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "stored pattern"
+    },
+    {
+      "case": "P08 controller",
+      "name": "weakest cell after the reads, from the middle",
+      "unit": "V",
+      "expected": 0.45,
+      "actual": 0.49997458820830354,
+      "rule": "AtLeast",
+      "basis": "5% of the supply"
+    },
+    {
+      "case": "P08 cell",
+      "name": "capacitance of the modelled solids",
+      "unit": "fF",
+      "expected": 25.0,
+      "actual": 25.0,
+      "rule": {
+        "Within": 0.01
+      },
+      "basis": "coaxial film"
+    },
+    {
+      "case": "P08 cell",
+      "name": "each net is one touching piece",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "shared faces"
+    },
+    {
+      "case": "P08 cell",
+      "name": "no two nets touch",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "shared faces"
+    },
+    {
+      "case": "P08 cell",
+      "name": "the channel joins source and drain under the gate oxide",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "shared faces"
+    },
+    {
+      "case": "P08 cell",
+      "name": "word and bit lines cross and run on into the next cells",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "each spans one pitch, at right angles"
+    },
+    {
+      "case": "P08 cell",
+      "name": "nothing reaches into the neighbour's area",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "extent of every solid"
+    }
+  ]
+}

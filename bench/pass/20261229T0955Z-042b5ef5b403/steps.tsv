@@ -1,0 +1,24 @@
+E01	audit	0	0	./target/release/gnostic-cli audit fixtures/browser --expect-stops 52
+E02	format	0	0	cargo fmt --all --check
+E02	lint	0	0	cargo clippy --workspace --all-targets --locked -j 6 -- -D warnings
+E02	lint-web	0	1	cargo clippy -p gnostic --lib --target wasm32-unknown-unknown --locked -j 6 -- -D warnings
+E02	tests	0	93	cargo test --workspace --locked --offline --no-fail-fast -j 6
+E04	r01	0	0	./target/release/gnostic-cli verify r01 --refine 1 --report bench/pass/20261229T0955Z-042b5ef5b403/gates --require-ledgers
+E07	r04	0	13	bench/E07/r04/run.sh
+E04	precice	0	4	bench/E04/r01/precice/run.sh
+E04	r01-table	0	0	sh -c cd bench/E04/r01 && python3 table.py
+E07	line	0	2	./target/release/gnostic-cli verify line --refine 2 --report bench/pass/20261229T0955Z-042b5ef5b403/gates
+E07	dram	0	3	./target/release/gnostic-cli verify dram --refine 2 --report bench/pass/20261229T0955Z-042b5ef5b403/gates
+E03	board	0	32	./target/release/gnostic-cli verify board --refine 2 --report bench/pass/20261229T0955Z-042b5ef5b403/gates
+E03	copper	0	3	.tools/venv/bin/python tools/same.py bench/E03/copper/found.json -- .tools/venv/bin/python bench/E03/copper/check.py fixtures/board-read-01/board.kicad_pcb
+E03	section	0	1	.tools/venv/bin/python tools/same.py bench/E03/line/found.txt -- .tools/venv/bin/python bench/E03/line/section.py
+E08	board-read-01	0	46	./target/release/gnostic-cli verify board-read-01 --refine 2 --report bench/pass/20261229T0955Z-042b5ef5b403/gates --require-ledgers
+E08	run	0	3	./target/release/gnostic-cli run board-read-01 --out target/pass-runs/base
+E08	branch	0	3	./target/release/gnostic-cli branch target/pass-runs/base --set heat.h_W_m2K=25 --out target/pass-runs/cooled
+E08	compare	0	0	./target/release/gnostic-cli compare target/pass-runs/base target/pass-runs/cooled --align physical-time
+E08	field	0	50	.tools/venv/bin/python bench/E08/heat/field.py target/pass-runs/base bench/pass/20261229T0955Z-042b5ef5b403/field.json
+E05	optics	0	34	./target/release/gnostic-cli verify optics --refine 1 --report bench/pass/20261229T0955Z-042b5ef5b403/gates
+E05	look	0	160	./target/release/gnostic-cli verify look --refine 1 --report bench/pass/20261229T0955Z-042b5ef5b403/gates
+E06	registration	0	17	bench/E06/r03/run.sh bench/pass/20261229T0955Z-042b5ef5b403/r03
+E06	trips	0	158	./target/release/gnostic trips target/pass-runs/base --out bench/pass/20261229T0955Z-042b5ef5b403/gates
+E09	journey	0	56	./target/release/gnostic journey target/pass-runs/base --out target/pass-runs/journey

@@ -1,0 +1,6 @@
+This pass did not finish and does not count.
+1. The unit test desk::charts::tests::marks_are_round_and_inside failed. The test asked for five marks between 0.91 and
+   1.01; the rule in the code (steps of 1, 2, 2.5 or 5) gives four: 0.925, 0.95, 0.975, 1.0. The test was wrong and now
+   names the marks. cargo test stopped at this failure, so the later test programs did not run.
+2. tools/pass.sh then stopped with an unset variable before the gates of the line. Fixed.
+An earlier attempt on source 6f037fb17435 failed the lint step with six style findings (its folder was removed).

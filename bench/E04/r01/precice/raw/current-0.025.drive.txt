@@ -1,0 +1,2 @@
+work 213.648589171
+# checkpoints written 800, restored 1887

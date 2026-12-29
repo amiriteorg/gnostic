@@ -1,0 +1,19 @@
+//! GPU plumbing: device, one full-screen scene, a path tracer, and reading results back. Knows no physics; an
+//! experiment hands it a shader and a block of uniforms, or a scene of solids.
+mod gpu;
+#[cfg(not(target_arch = "wasm32"))]
+mod png;
+mod scene;
+mod tracer;
+mod viewport;
+
+pub use gpu::{AdapterReport, Gpu, adapters};
+#[cfg(not(target_arch = "wasm32"))]
+pub use png::png;
+pub use scene::{Entry, Pending, Scene};
+/// Until everything submitted is done.
+pub fn wait() -> wgpu::PollType {
+    wgpu::PollType::wait_indefinitely()
+}
+pub use tracer::{Canvas, Seen, Shot, Tracer};
+pub use viewport::{Cells, ENOUGH, Overlay, PAGE, SETTLED, States, View, Work, levels};

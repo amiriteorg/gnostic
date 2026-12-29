@@ -1,0 +1,81 @@
+scene,renderer,samples per pixel,seconds,RMS difference,difference of the mean
+copper-normal,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",4,0.006,0.4804320616063133,0.005162199544510138
+copper-normal,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",16,0.03,0.2399211055544359,-0.002394419434549877
+copper-normal,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",64,0.123,0.12068159729021655,-0.0007601380085795473
+copper-normal,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",256,0.488,0.061557760930589026,-0.0007139557896642668
+copper-normal,"gnostic, GPU, single precision",4,0.007451458,0.25446714850170826,0.00038168875862520935
+copper-normal,"gnostic, GPU, single precision",16,0.001577291,0.12751993039841295,-0.0014287224381179797
+copper-normal,"gnostic, GPU, single precision",64,0.004827417,0.06397558456086465,-0.00013007261100861367
+copper-normal,"gnostic, GPU, single precision",256,0.016657583,0.032225182751744096,-0.00013104472187164262
+copper-normal,"gnostic, GPU, single precision",1024,0.064496667,0.016514741505025705,-0.0001481813115455921
+copper-normal,"gnostic, GPU, single precision",4096,0.259661667,0.0094376224555234,-4.739954531662871e-05
+copper-normal,"gnostic, GPU, single precision",16384,1.03208475,0.006277841305802392,-1.5146401447618807e-05
+copper-normal,"gnostic, CPU, double precision",16,0.0082795,0.1291511843261492,3.381259260804015e-05
+copper-normal,"gnostic, CPU, double precision",64,0.029385125,0.06419503003678849,-0.0004128616591069223
+copper-normal,"gnostic, CPU, double precision",256,0.119735791,0.031761791790865315,0.00013362204557743063
+copper-normal,"gnostic, CPU, double precision",1024,0.481308208,0.016456753165450578,0.00010552668464391957
+copper-normal,"gnostic, CPU, double precision",4096,2.059458458,0.00919843114563485,6.043074514860969e-05
+copper-grazing,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",4,0.005,0.17123298934930323,0.0016169827815111226
+copper-grazing,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",16,0.019,0.08351698446629231,0.00032289934997353775
+copper-grazing,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",64,0.068,0.04239165137419002,-6.674378812343562e-05
+copper-grazing,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",256,0.257,0.02151666906705375,-0.00015451694292289986
+copper-grazing,"gnostic, GPU, single precision",4,0.004687292,0.10254247503420831,0.0009488643697126431
+copper-grazing,"gnostic, GPU, single precision",16,0.001716666,0.05264741618610292,-0.0004017081232130515
+copper-grazing,"gnostic, GPU, single precision",64,0.004087625,0.02613996121634259,-0.00014648144384266093
+copper-grazing,"gnostic, GPU, single precision",256,0.015380209,0.013133110441504588,1.1439442239691289e-05
+copper-grazing,"gnostic, GPU, single precision",1024,0.067248917,0.0068934133483029465,6.076670995946998e-05
+copper-grazing,"gnostic, GPU, single precision",4096,0.247734792,0.004190518951965512,-2.2830425461251025e-06
+copper-grazing,"gnostic, GPU, single precision",16384,0.926757125,0.003141073104406984,3.5542251123565904e-05
+copper-grazing,"gnostic, CPU, double precision",16,0.006162584,0.05194471758343546,0.00033048491142029235
+copper-grazing,"gnostic, CPU, double precision",64,0.020697542,0.026453422179879123,0.00013522567321522239
+copper-grazing,"gnostic, CPU, double precision",256,0.07588375,0.0133399343186592,-4.460770819281201e-05
+copper-grazing,"gnostic, CPU, double precision",1024,0.329832792,0.0070627639005242425,-6.974495127665126e-05
+copper-grazing,"gnostic, CPU, double precision",4096,1.410043791,0.004252681537927541,2.6029282342410198e-05
+glass-normal,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",4,0.016,0.6478793395638941,0.0074637980408969185
+glass-normal,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",16,0.06,0.32046180552954023,0.0036982452269078703
+glass-normal,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",64,0.252,0.15939961036045588,-0.0006801014391899507
+glass-normal,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",256,1.087,0.08066482670668952,0.0004040944747851771
+glass-normal,"gnostic, GPU, single precision",4,0.004102,0.6448567391084881,0.0016001983050155655
+glass-normal,"gnostic, GPU, single precision",16,0.003369375,0.3207733592660461,-0.00263136399843944
+glass-normal,"gnostic, GPU, single precision",64,0.008756541,0.16297039521367815,0.0005094517291781564
+glass-normal,"gnostic, GPU, single precision",256,0.042842875,0.08152090487750799,-0.0003408730103243718
+glass-normal,"gnostic, GPU, single precision",1024,0.161030375,0.040196357646737096,-0.0003448260215694887
+glass-normal,"gnostic, GPU, single precision",4096,0.650535708,0.020630659268644595,-0.00010412729270181664
+glass-normal,"gnostic, GPU, single precision",16384,2.711402208,0.0112407831282946,-6.159504566771723e-05
+glass-normal,"gnostic, CPU, double precision",16,0.01657925,0.32273042906100474,-0.0016353946742344583
+glass-normal,"gnostic, CPU, double precision",64,0.052469916,0.16004760820540756,0.0004033345369089947
+glass-normal,"gnostic, CPU, double precision",256,0.177067917,0.080310505247967,0.0005768274929132122
+glass-normal,"gnostic, CPU, double precision",1024,0.792595917,0.04104895538833094,-6.755130774371843e-05
+glass-normal,"gnostic, CPU, double precision",8192,6.557149584,0.015007758270290855,-2.243675142243884e-05
+glass-grazing,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",4,0.01,0.25849891746576875,-0.0011338495380929237
+glass-grazing,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",16,0.037,0.12673499354271545,0.0011838802077308586
+glass-grazing,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",64,0.148,0.06507601460906054,6.624525968046413e-05
+glass-grazing,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",256,0.584,0.03180072935478993,0.00046440597186192534
+glass-grazing,"gnostic, GPU, single precision",4,0.007017083,0.2586420653528756,-0.0005624202939094047
+glass-grazing,"gnostic, GPU, single precision",16,0.002996542,0.12619972304122976,-0.0006260516334503086
+glass-grazing,"gnostic, GPU, single precision",64,0.009911666,0.0632839589911984,-0.00024516869983293166
+glass-grazing,"gnostic, GPU, single precision",256,0.035126416,0.03210466981332417,0.0004919451859912716
+glass-grazing,"gnostic, GPU, single precision",1024,0.17161175,0.016077127712337422,0.0001075867711173295
+glass-grazing,"gnostic, GPU, single precision",4096,0.558617917,0.009029190246366456,-2.1645965024852387e-05
+glass-grazing,"gnostic, GPU, single precision",16384,2.136654833,0.005503554909723785,-8.116526331258811e-06
+glass-grazing,"gnostic, CPU, double precision",16,0.008438625,0.12426788642332934,-0.0007521433046491222
+glass-grazing,"gnostic, CPU, double precision",64,0.02928275,0.06448012769726919,-0.000696050519481739
+glass-grazing,"gnostic, CPU, double precision",256,0.11386675,0.03190277553329054,0.00021301466437662064
+glass-grazing,"gnostic, CPU, double precision",1024,0.47477875,0.016293147158966157,1.8013909770964176e-05
+glass-grazing,"gnostic, CPU, double precision",8192,4.371075625,0.006628670704873337,-2.58337356514593e-05
+measured-ball,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",4,0.013,0.39119361384489676,-0.0011130764318882935
+measured-ball,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",16,0.051,0.2025031794424509,0.0002115393065389437
+measured-ball,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",64,0.203,0.1028080208284844,-8.757438648054894e-05
+measured-ball,"Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",256,0.82,0.0504212951727227,-0.0004084469519909373
+measured-ball,"gnostic, GPU, single precision",4,0.005518083,0.292655160899895,0.003443126121031481
+measured-ball,"gnostic, GPU, single precision",16,0.002504167,0.14138763782445957,0.0019754472084791974
+measured-ball,"gnostic, GPU, single precision",64,0.007341208,0.07284927235143741,0.0023980429344943044
+measured-ball,"gnostic, GPU, single precision",256,0.027308458,0.036805685161994686,0.0017636245153593855
+measured-ball,"gnostic, GPU, single precision",1024,0.113704041,0.020203146613897667,0.0016792226713853164
+measured-ball,"gnostic, GPU, single precision",4096,0.432438292,0.010822089664829407,0.001908217180289995
+measured-ball,"gnostic, GPU, single precision",16384,1.671996625,0.007793170564176033,0.0018543760903906303
+measured-ball,"gnostic, CPU, double precision",16,0.015822292,0.13941757617593772,0.004591676340444328
+measured-ball,"gnostic, CPU, double precision",64,0.058845458,0.07429571694506563,0.001816499410140393
+measured-ball,"gnostic, CPU, double precision",256,0.23236275,0.03559112048282578,0.0017882350335747255
+measured-ball,"gnostic, CPU, double precision",1024,0.983096292,0.020841779743429906,0.002000008996419611
+measured-ball,"gnostic, CPU, double precision",4096,3.896279333,0.010900847821687532,0.001833467352267082

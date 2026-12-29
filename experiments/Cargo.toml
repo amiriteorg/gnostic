@@ -1,0 +1,25 @@
+[package]
+name = "gnostic-experiments"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gnostic-board = { workspace = true }
+gnostic-circuit = { workspace = true }
+gnostic-coupler = { workspace = true }
+gnostic-dram = { workspace = true }
+gnostic-frames = { workspace = true }
+gnostic-navigation = { workspace = true }
+gnostic-reference = { workspace = true }
+gnostic-store = { workspace = true }
+gnostic-workers = { workspace = true }
+gnostic-world = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

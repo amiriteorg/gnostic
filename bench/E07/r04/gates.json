@@ -1,0 +1,538 @@
+[
+ {
+  "name": "line matched, gnostic: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, gnostic: near level after the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, gnostic: far level",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, gnostic: half-way arrival",
+  "unit": "ps",
+  "expected": 577.7499604639411,
+  "actual": 577.8275862068966,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "line matched, ngspice: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, ngspice: near level after the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, ngspice: far level",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, ngspice: half-way arrival",
+  "unit": "ps",
+  "expected": 577.7499604639411,
+  "actual": 577.749960000002,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "line matched, equations: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, equations: near level after the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, equations: far level",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, equations: half-way arrival",
+  "unit": "ps",
+  "expected": 577.7499604639411,
+  "actual": 577.749960463942,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "line open, gnostic: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, gnostic: near level after the echo",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 1.0,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, gnostic: far level",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 1.0,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, gnostic: half-way arrival",
+  "unit": "ps",
+  "expected": 577.7499604639411,
+  "actual": 577.8275862068966,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "line open, ngspice: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, ngspice: near level after the echo",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 0.99999999995,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, ngspice: far level",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 0.99999999995,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, ngspice: half-way arrival",
+  "unit": "ps",
+  "expected": 577.7499604639411,
+  "actual": 577.7499600002515,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "line open, equations: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, equations: near level after the echo",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 1.0,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, equations: far level",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 1.0,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, equations: half-way arrival",
+  "unit": "ps",
+  "expected": 577.7499604639411,
+  "actual": 577.749960463941,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "line short, gnostic: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, gnostic: near level after the echo",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 1.999997389923e-11,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, gnostic: far level",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 1.99999999996e-11,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, ngspice: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, ngspice: near level after the echo",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 2.000000165481e-11,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, ngspice: far level",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 1.99999999996e-11,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, equations: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, equations: near level after the echo",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 0.0,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, equations: far level",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 0.0,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic: shared level on the bit line at 6 ns",
+  "unit": "V",
+  "expected": 0.5454545454545454,
+  "actual": 0.5454242700864,
+  "limit": 0.0001,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic: cell at the end",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 0.9999943478806,
+  "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit one, ngspice: shared level on the bit line at 6 ns",
+  "unit": "V",
+  "expected": 0.5454545454545454,
+  "actual": 0.5454242677321,
+  "limit": 0.0001,
+  "passed": true
+ },
+ {
+  "name": "bit one, ngspice: cell at the end",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 0.999994347894,
+  "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit one, equations: shared level on the bit line at 6 ns",
+  "unit": "V",
+  "expected": 0.5454545454545454,
+  "actual": 0.5454242683662,
+  "limit": 0.0001,
+  "passed": true
+ },
+ {
+  "name": "bit one, equations: cell at the end",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 0.9999943478705,
+  "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against ngspice: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.06701912851014846,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against ngspice: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.048081734363943085,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against ngspice: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.012123122599905223,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against ngspice: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": 0.011678854471402298,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit one, ngspice: supply energy during restore",
+  "unit": "fJ",
+  "expected": 158.07589081700002,
+  "actual": 158.07586746108066,
+  "limit": 0.7903794540850001,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against equations: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.05199317900295153,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against equations: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.0481080808579365,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against equations: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.008373355400048688,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against equations: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": -0.014689133160925261,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit one, equations: supply energy during restore",
+  "unit": "fJ",
+  "expected": 158.07589081700002,
+  "actual": 158.07616958242616,
+  "limit": 0.7903794540850001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic: shared level on the bit line at 6 ns",
+  "unit": "V",
+  "expected": 0.45454545454545453,
+  "actual": 0.4545537827191,
+  "limit": 0.0001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic: cell at the end",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 2.593555709175e-06,
+  "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, ngspice: shared level on the bit line at 6 ns",
+  "unit": "V",
+  "expected": 0.45454545454545453,
+  "actual": 0.4545537833034,
+  "limit": 0.0001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, ngspice: cell at the end",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 2.593555709087e-06,
+  "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, equations: shared level on the bit line at 6 ns",
+  "unit": "V",
+  "expected": 0.45454545454545453,
+  "actual": 0.4545537835562,
+  "limit": 0.0001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, equations: cell at the end",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 2.593555709367e-06,
+  "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against ngspice: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.04808169810351787,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against ngspice: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.06701913929241243,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against ngspice: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.018194352535499947,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against ngspice: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": 0.2310882499912647,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit zero, ngspice: supply energy during restore",
+  "unit": "fJ",
+  "expected": 158.709780583,
+  "actual": 158.70978992067057,
+  "limit": 0.7935489029149999,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against equations: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.04810808109293602,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against equations: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.05199317965298711,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against equations: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.008686969239999828,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against equations: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": 0.20431950361581225,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit zero, equations: supply energy during restore",
+  "unit": "fJ",
+  "expected": 158.709780583,
+  "actual": 158.71004822456644,
+  "limit": 0.7935489029149999,
+  "passed": true
+ },
+ {
+  "name": "mismatch 0 mV: cell voltage where a one is lost, against equations",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": -0.030517999999979395,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "mismatch 10 mV: cell voltage where a one is lost, against equations",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": -0.12206999999997414,
+  "limit": 1,
+  "passed": true
+ }
+]

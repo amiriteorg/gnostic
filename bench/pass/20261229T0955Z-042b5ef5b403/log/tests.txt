@@ -1,0 +1,404 @@
+   Compiling gnostic-reference v0.1.0 (<workspace>/crates/reference)
+   Compiling gnostic-render v0.1.0 (<workspace>/crates/render)
+   Compiling gnostic-board v0.1.0 (<workspace>/packs/board)
+   Compiling gnostic-experiments v0.1.0 (<workspace>/experiments)
+   Compiling gnostic-optics v0.1.0 (<workspace>/packs/optics)
+   Compiling gnostic v0.1.0 (<workspace>/apps/gnostic)
+   Compiling gnostic-cli v0.1.0 (<workspace>/apps/gnostic-cli)
+   Compiling gnostic-tests v0.1.0 (<workspace>/tests/system)
+    Finished `test` profile [optimized + debuginfo] target(s) in 14.23s
+     Running unittests src/lib.rs (target/debug/deps/gnostic-4c029201a35e2aa1)
+
+running 5 tests
+test desk::paint::tests::a_busy_card_gets_less_work_and_later_the_same_again ... ok
+test desk::ui::tests::lengths_and_speeds_read_well ... ok
+test desk::charts::tests::marks_are_round_and_inside ... ok
+test desk::measure::tests::percentiles_are_nearest_rank ... ok
+test desk::charts::tests::thinning_keeps_every_peak ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/gnostic-e9535d30bdfa90e1)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_board-99386d5d0732605e)
+
+running 3 tests
+test tests::unknown_boards_are_refused ... ok
+test tests::a_ring_has_the_resistance_of_its_logarithm ... ok
+test tests::gates ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.89s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_circuit-805dc131e7cac7d6)
+
+running 8 tests
+test tests::transistor_slopes_match_differences_and_ends_can_be_swapped ... ok
+test tests::a_floating_node_is_reported ... ok
+test tests::a_charging_capacitor_converges_at_second_order ... ok
+test tests::repeated_heat_is_caught ... ok
+test tests::reflections_have_the_right_sign ... ok
+test tests::a_lossless_resonator_keeps_its_energy ... ok
+test tests::every_participant_stops_at_the_same_event_tick ... ok
+test tests::a_circuit_cut_in_three_agrees_with_the_whole ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running unittests src/main.rs (target/debug/deps/gnostic_cli-c68b3d674e71c282)
+
+running 3 tests
+test audit::tests::quoted_cells_keep_their_commas ... ok
+test audit::tests::stops_are_read_from_both_texts ... ok
+test audit::tests::licence_expressions_follow_or_and_and ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/audit.rs (target/debug/deps/audit-f448092c2307d616)
+
+running 1 test
+test an_altered_baseline_fails_the_audit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+     Running tests/recovery.rs (target/debug/deps/recovery-1be3cedada227da0)
+
+running 3 tests
+test a_worker_process_gives_the_same_bits ... ok
+test a_stalled_worker_is_ended ... ok
+test a_dead_worker_costs_nothing_that_was_committed ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/runs.rs (target/debug/deps/runs-027d8fefb15b448c)
+
+running 1 test
+test a_branch_can_be_compared_undone_and_reloaded ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.39s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_coupler-e0ccf7895eeda758)
+
+running 10 tests
+test signal::tests::broken_signals_are_noticed ... ok
+test signal::tests::integrals_survive_any_regridding ... ok
+test tests::wrong_wiring_is_refused_before_anything_runs ... ok
+test tests::late_and_switched_results_are_refused ... ok
+test tests::a_reversed_normal_fails_the_ledger ... ok
+test tests::a_bad_number_never_reaches_a_neighbour ... ok
+test tests::bounded_relaxation_settles_the_same_loop ... ok
+test tests::a_crash_keeps_the_last_generation ... ok
+test tests::undamped_iteration_swings_and_stops_without_publishing ... ok
+test tests::a_forced_rejection_replays_to_the_same_history ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_dram-ade69d329d5e0dd8)
+
+running 3 tests
+test gds::tests::reals_in_base_sixteen ... ok
+test gds::tests::broken_files_are_refused ... ok
+test tests::gates ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.87s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_electricity-007dc26599bc08ab)
+
+running 1 test
+test tests::gates ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_experiments-1fae5bcddd069932)
+
+running 10 tests
+test states::tests::the_level_does_not_flicker ... ok
+test states::tests::a_change_of_level_does_not_show ... ok
+test heat::tests::without_power_or_difference_nothing_moves ... ok
+test heat::tests::at_rest_the_bodies_form_a_chain_of_resistors ... ok
+test heat::tests::a_long_step_equals_many_short_ones_and_no_air_keeps_every_joule ... ok
+test states::tests::every_row_holds_as_many_ones_as_the_workload_says ... ok
+test states::tests::a_coarse_brick_is_the_mean_of_the_fine_ones ... ok
+test states::tests::told_to_stop_it_stops ... ok
+test r01::tests::all_gates_pass ... ok
+test qualify::tests::all_gates_pass ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 34.98s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_frames-5a38ac621905229d)
+
+running 2 tests
+test tests::bad_frames_are_refused ... ok
+test tests::conversion_goes_there_and_back ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_navigation-f324b2dd14e2425f)
+
+running 10 tests
+test orbit::tests::the_axes_stay_square_all_the_way_round ... ok
+test orbit::tests::zooming_keeps_the_point_under_the_pointer ... ok
+test orbit::tests::a_flight_ends_where_it_was_sent ... ok
+test view::tests::a_pick_survives_a_hundred_reciprocal_zoom_steps ... ok
+test view::tests::field_width_is_the_horizontal_extent_at_any_pixel_ratio ... ok
+test stress::tests::atoms_keep_their_distance_under_an_astronomical_offset ... ok
+test flight::tests::the_destination_stays_in_frame_both_ways ... ok
+test view::tests::orbit_holds_its_pivot ... ok
+test view::tests::scale_bars_are_round_numbers ... ok
+test view::tests::zoom_stops_at_the_limits_and_says_so ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_observe-5193a808480d47f7)
+
+running 4 tests
+test footprint::tests::a_whole_fringe_per_pixel_averages_to_nothing ... ok
+test colour::tests::spectral_colours_are_in_gamut_and_in_order ... ok
+test colour::tests::field_ramp_rises_steadily ... ok
+test footprint::tests::closed_average_matches_dense_sampling ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_optics-239e8a1e9012c68a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_oracles-1311b372689aa5af)
+
+running 3 tests
+test tests::one_bare_surface_reflects_four_percent ... ok
+test tests::the_two_oracles_agree_and_conserve_energy ... ok
+test tests::the_square_average_converges ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_reference-e7850b929cf69d35)
+
+running 13 tests
+test matter::tests::reflectance_matches_values_worked_out_by_hand ... ok
+test path::tests::holes_and_cuts_show_their_walls ... ok
+test path::tests::a_ray_that_starts_in_a_hole_meets_its_wall ... ok
+test path::tests::a_cut_along_a_face_leaves_nothing_behind ... ok
+test path::tests::a_lattice_is_the_same_as_its_copies ... ok
+test path::tests::neighbouring_pixels_do_not_share_random_numbers ... ok
+test path::tests::no_light_gets_into_a_closed_hole ... ok
+test path::tests::a_lamp_lights_a_floor_by_the_square_of_its_distance ... ok
+test path::tests::a_white_ball_vanishes_in_a_white_room ... ok
+test path::tests::the_hierarchy_finds_what_a_full_search_finds ... ok
+test path::tests::a_slab_lets_through_what_two_faces_do_not_reflect ... ok
+test matter::tests::densities_describe_the_choices ... ok
+test matter::tests::nothing_gives_back_more_than_it_gets ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.57s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_render-792d84fcb01711d8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_rings-3f112b3761a6d4f0)
+
+running 1 test
+test fixtures::tests::every_check_passes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.96s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_store-d635c2904424e7b6)
+
+running 1 test
+test fixtures::tests::only_listed_and_unaltered_files_are_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_tests-751ede26ad96e03a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rings_journey.rs (target/debug/deps/rings_journey-749a0098d638a119)
+
+running 3 tests
+test refusals_change_nothing ... ok
+test altered_receipts_are_refused ... ok
+test a_fixed_bookmark_and_a_moving_minimum_part_ways ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/visual.rs (target/debug/deps/visual-d33689ba246cc0f2)
+
+running 2 tests
+test averaging_removes_false_rings ... ok
+test shader_matches_model ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_units-10d596c4141e327f)
+
+running 13 tests
+test units::tests::electrical_and_thermal_dimensions_agree_with_each_other ... ok
+test clock::tests::clocks_compare_by_time_within_one_epoch_only ... ok
+test clock::tests::decimals_are_read_exactly ... ok
+test units::tests::parameter_names_carry_their_unit ... ok
+test units::tests::absolute_temperature_is_not_a_difference ... ok
+test clock::tests::bad_fractions_and_overflow_are_refused ... ok
+test units::tests::json_carries_and_checks_the_unit ... ok
+test show::tests::digits_are_never_invented ... ok
+test units::tests::wavelengths_and_frequencies_keep_their_kind ... ok
+test units::tests::unknown_uncertainty_spreads ... ok
+test units::tests::angstrom_nanometre_and_metre_round_trip ... ok
+test units::tests::wrong_dimensions_are_refused ... ok
+test clock::tests::a_million_thirds_of_a_millisecond_is_exact ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_workers-a95f0814fd57c1d3)
+
+running 7 tests
+test bricks::tests::a_place_in_use_is_not_given_away ... ok
+test bricks::tests::a_brick_nobody_wants_any_more_stops_and_never_shows_up ... ok
+test pool::tests::an_abandoned_generation_never_delivers ... ok
+test pool::tests::a_panic_is_reported_and_the_pool_goes_on ... ok
+test pool::tests::a_full_queue_refuses_instead_of_waiting ... ok
+test bricks::tests::the_pinned_brick_stays ... ok
+test bricks::tests::a_brick_comes_back_the_same_after_eviction ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/deps/gnostic_world-41a6a354b5b2db14)
+
+running 6 tests
+test gate::tests::not_a_number_never_passes ... ok
+test id::tests::run_ids_follow_content ... ok
+test id::tests::known_digest ... ok
+test experiment::tests::the_docket_fixture_reads_and_survives_a_round_trip ... ok
+test experiment::tests::parameters_need_a_unit_and_an_owner ... ok
+test experiment::tests::mistakes_are_refused_by_name ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_board
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_circuit
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_coupler
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_dram
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_electricity
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_experiments
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_frames
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_navigation
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_observe
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_optics
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_oracles
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_reference
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_render
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_rings
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_store
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_tests
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_units
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_workers
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gnostic_world
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

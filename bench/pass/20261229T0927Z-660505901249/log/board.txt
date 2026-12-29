@@ -1,0 +1,51 @@
+pass  P10 file       board width                                                120.000000 mm, expected 120.000000 within 1.0000e-9
+pass  P10 file       board height                                               40.000000 mm, expected 40.000000 within 1.0000e-9
+pass  P10 file       thickness with both masks                                  1.580000 mm, expected 1.580000 within 1.0000e-9
+pass  P10 file       board: holes missing from either file                      0 , expected 0
+pass  P10 file       board: largest offset between matched holes                0.000000 um, limit 0.100000
+pass  P10 file       board: nets that touch each other                          0 , expected 0
+pass  P10 file       board: nets in more than one piece                         0 , expected 0
+pass  P10 file       board: separate pieces of copper                           3 , expected 3
+pass  P10 file       board: smallest distance between nets                      0.093530 mm, at least 0.090000
+pass  P10 file       board: smallest copper ring around a hole                  0.100000 mm, at least 0.100000
+pass  P10 file       slotted board: holes missing from either file              0 , expected 0
+pass  P10 file       slotted board: largest offset between matched holes        0.000000 um, limit 0.100000
+pass  P10 file       slotted board: nets that touch each other                  0 , expected 0
+pass  P10 file       slotted board: nets in more than one piece                 0 , expected 0
+pass  P10 file       slotted board: separate pieces of copper                   3 , expected 3
+pass  P10 file       slotted board: smallest distance between nets              0.093530 mm, at least 0.090000
+pass  P10 file       slotted board: smallest copper ring around a hole          0.100000 mm, at least 0.100000
+pass  P10 file       a missing barrel at the connector shows as an open net     yes
+pass  P10 file       a hole drilled too wide shows as a short                   yes
+pass  P10 assembly   contacts from pads to die that meet, net by net            32 , expected 32
+pass  P10 assembly   largest offset between a ball and its pad                  0.000000 um, limit 0.001000
+pass  P10 assembly   a package turned by half a turn misses by                  3394.112550 um, at least 1000.000000
+pass  P10 assembly   a cell's position after a trip through the board frame     1.4837e-9 nm, limit 1.0000e-6
+pass  P10 line       impedance from the cross-section                           49.922562 ohm, expected 50.000000 within 0.500000
+pass  P10 line       effective permittivity                                     3.000097 , expected 3.000000 within 0.030000
+pass  P10 line       impedance moves when the grid is halved                    0.022894 ohm, limit 0.250000
+pass  P10 line       line length                                                100.000000 mm, expected 100.000000 within 1.0000e-6
+pass  P10 line       delay of the 100 mm line                                   577.759322 ps, expected 578.000000 within 5.780000
+pass  P10 line       the return plane runs under the whole line                 yes
+pass  P10 line       matched line: largest reflection                           0.387490 mV, limit 5.000000
+pass  P10 line       slot under the line                                        9.999000 mm, expected 10.000000 within 0.010000
+pass  P10 line       slot: impedance of that section                            119.412493 ohm, expected 119.830000 within 1.200000
+pass  P10 line       slot: height of the echo at the near end                   0.704797 V, expected 0.704797 within 0.005000
+pass  P10 line       slot: when the echo comes back                             519.984000 ps, expected 519.983390 within 3.000000
+pass  P10 supply     barrel of the connector pin, 1.27 mm                       0.210517 mohm, expected 0.210517 within 1.0000e-6
+pass  P10 supply     barrel of one memory via, 1.27 mm                          1.239711 mohm, expected 1.239728 within 0.001000
+pass  P10 supply     supply path resistance moves when the grid is halved       0.016661 %, limit 1.000000
+pass  P10 supply     heat in the copper at 1 A against volts x amperes          2.609804 mW, expected 2.609804 within 2.6098e-6
+pass  P10 supply     loss of voltage at 1 A, both directions                    2.609804 mV, limit 10.000000
+pass  P10 supply     the supply network never gives out energy                  9.2922e-7 S, at least 0.000000
+pass  P10 supply     a network with a negative resistance is caught             yes
+pass  P10 file       In1.Cu: area of the GND plane                              4630.981555 mm2, expected 4630.981600 within 0.001000
+pass  P10 file       In2.Cu: area of the VDD plane                              3004.982175 mm2, expected 3004.982200 within 0.001000
+pass  P10 file       B.Cu: area of the GND plane                                4630.981555 mm2, expected 4630.981600 within 0.001000
+pass  P10 heat       heat that reaches the air                                  1.000000 W, expected 1.000000 within 1.0000e-6
+pass  P10 heat       die: rise per watt                                         85.930150 K, expected 85.266048 within 1.705321
+pass  P10 heat       package: rise per watt                                     69.147188 K, expected 68.361877 within 1.367238
+pass  P10 heat       board at the pads: rise per watt                           19.246851 K, expected 19.303177 within 0.386064
+pass  P10 heat       six bodies against the field they came from                1.1968e-10 , limit 1.0000e-9
+pass  P10 heat       six bodies against another field, 25 W/m2K, die            0.001600 , limit 0.020000
+50 of 50 gates passed. Source 66050590

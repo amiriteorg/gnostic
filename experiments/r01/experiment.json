@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "r01",
+  "clock": { "tick_s": "1e-6", "first_window_ticks": 100000 },
+  "participants": ["drive", "mass"],
+  "ports": [
+    ["drive.loss", "mass.heat", "energy_J"],
+    ["mass.T", "drive.temperature", "temperature_K"]
+  ],
+  "probes": ["mass.T", "drive.power_W"],
+  "parameters": {
+    "drive.current_A": 1.0,
+    "drive.reference_K": 300.0,
+    "drive.resistance_ohm": 10.0,
+    "drive.tcr_per_K": 0.004,
+    "mass.ambient_K": 300.0,
+    "mass.capacity_J_K": 2.0,
+    "mass.sink_W_K": 0.5,
+    "mass.start_K": 300.0
+  },
+  "sources": { "drive": "docket 03 section 13B", "mass": "docket 03 section 13B" }
+}

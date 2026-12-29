@@ -1,0 +1,6 @@
+drive:
+        0.25 real         0.05 user         0.08 sys
+             7651328  maximum resident set size
+mass:
+        0.25 real         0.07 user         0.09 sys
+             7864320  maximum resident set size

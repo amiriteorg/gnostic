@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "case": "line",
+  "command": "verify line --refine 2 --report bench/pass/20261229T0927Z-660505901249/gates",
+  "refine": 2,
+  "source": "660505901249bd94137cd2701fd8717fd8f47604d93fa4e2f3d743b88678c0a5",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 1.794616292,
+  "passed": 21,
+  "gates": [
+    {
+      "case": "P00 line",
+      "name": "matched: first arrival at the far end",
+      "unit": "ps",
+      "expected": 577.7499604639411,
+      "actual": 577.75,
+      "rule": {
+        "Within": 5.777499604639411
+      },
+      "basis": "l sqrt(eps) / c"
+    },
+    {
+      "case": "P00 line",
+      "name": "matched: arrival against the docket's 578 ps",
+      "unit": "ps",
+      "expected": 578.0,
+      "actual": 577.75,
+      "rule": {
+        "Within": 1.0
+      },
+      "basis": "docket 03 section 3"
+    },
+    {
+      "case": "P00 line",
+      "name": "matched: far end level",
+      "unit": "V",
+      "expected": 0.5,
+      "actual": 0.5,
+      "rule": {
+        "Within": 1e-6
+      },
+      "basis": "voltage divider"
+    },
+    {
+      "case": "P00 line",
+      "name": "matched: reflection",
+      "unit": "1",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "(Z - Z0) / (Z + Z0)"
+    },
+    {
+      "case": "P00 line",
+      "name": "open end: reflection",
+      "unit": "1",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "(Z - Z0) / (Z + Z0)"
+    },
+    {
+      "case": "P00 line",
+      "name": "shorted end: reflection",
+      "unit": "1",
+      "expected": -1.0,
+      "actual": -0.99999999996,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "(Z - Z0) / (Z + Z0)"
+    },
+    {
+      "case": "P00 line",
+      "name": "100 ohm end: reflection",
+      "unit": "1",
+      "expected": 0.3333333333333333,
+      "actual": 0.3333333333333335,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "(Z - Z0) / (Z + Z0)"
+    },
+    {
+      "case": "P00 line",
+      "name": "open end: energy out of balance",
+      "unit": "pJ",
+      "expected": 0.011538203125,
+      "actual": 0.0003647368932049796,
+      "rule": "AtMost",
+      "basis": "0.1% of the source energy"
+    },
+    {
+      "case": "P00 cable",
+      "name": "impedance from the radii",
+      "unit": "ohm",
+      "expected": 50.0,
+      "actual": 49.99999999999999,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "Coax::matched"
+    },
+    {
+      "case": "P00 cable",
+      "name": "delay of 100 mm from the radii",
+      "unit": "ps",
+      "expected": 577.7499604639411,
+      "actual": 577.7499604639411,
+      "rule": {
+        "Within": 1e-6
+      },
+      "basis": "sqrt(L C)"
+    },
+    {
+      "case": "P00 cable",
+      "name": "power through the cross-section",
+      "unit": "W",
+      "expected": 0.005,
+      "actual": 0.004999999910675697,
+      "rule": {
+        "Within": 5e-9
+      },
+      "basis": "terminal volts x amperes"
+    },
+    {
+      "case": "P00 cable",
+      "name": "copper skin depth at 1 GHz",
+      "unit": "um",
+      "expected": 2.09,
+      "actual": 2.089806784370072,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 03, P00"
+    },
+    {
+      "case": "P00 cable",
+      "name": "skin depth from the diffusion equation",
+      "unit": "um",
+      "expected": 2.089806784370072,
+      "actual": 2.089650092973321,
+      "rule": {
+        "Within": 0.0209
+      },
+      "basis": "1%, sqrt(1 / (pi f mu s))"
+    },
+    {
+      "case": "P00 cable",
+      "name": "leak only: error falls when the cells are halved",
+      "unit": "1",
+      "expected": 3.0,
+      "actual": 5.022287104956764,
+      "rule": "AtLeast",
+      "basis": "second order gives 4"
+    },
+    {
+      "case": "P00 cable",
+      "name": "with skin effect: error falls when the cells are halved",
+      "unit": "1",
+      "expected": 2.8284271247461903,
+      "actual": 2.8220588645242337,
+      "rule": {
+        "Within": 0.3
+      },
+      "basis": "order 2 - 1/2 for a half derivative"
+    },
+    {
+      "case": "P00 cable",
+      "name": "lossy line at 0.5 GHz: attenuation",
+      "unit": "Np/m",
+      "expected": 0.08212584042332176,
+      "actual": 0.08222825588815155,
+      "rule": {
+        "Within": 0.0008212584042332176
+      },
+      "basis": "1%, telegrapher closed form"
+    },
+    {
+      "case": "P00 cable",
+      "name": "lossy line at 0.5 GHz: delay",
+      "unit": "ns/m",
+      "expected": 5.7920923594339815,
+      "actual": 5.79210035874676,
+      "rule": {
+        "Within": 0.05792092359433981
+      },
+      "basis": "1%, telegrapher closed form"
+    },
+    {
+      "case": "P00 cable",
+      "name": "lossy line at 1 GHz: attenuation",
+      "unit": "Np/m",
+      "expected": 0.10111127476748859,
+      "actual": 0.10125844215452545,
+      "rule": {
+        "Within": 0.001011112747674886
+      },
+      "basis": "1%, telegrapher closed form"
+    },
+    {
+      "case": "P00 cable",
+      "name": "lossy line at 1 GHz: delay",
+      "unit": "ns/m",
+      "expected": 5.787823273755772,
+      "actual": 5.787831792087139,
+      "rule": {
+        "Within": 0.057878232737557725
+      },
+      "basis": "1%, telegrapher closed form"
+    },
+    {
+      "case": "P00 cable",
+      "name": "lossy line at 2 GHz: attenuation",
+      "unit": "Np/m",
+      "expected": 0.12797977875640185,
+      "actual": 0.1281906887491494,
+      "rule": {
+        "Within": 0.0012797977875640184
+      },
+      "basis": "1%, telegrapher closed form"
+    },
+    {
+      "case": "P00 cable",
+      "name": "lossy line at 2 GHz: delay",
+      "unit": "ns/m",
+      "expected": 5.784801872249299,
+      "actual": 5.784810667540671,
+      "rule": {
+        "Within": 0.057848018722493
+      },
+      "basis": "1%, telegrapher closed form"
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+   Compiling gnostic-reference v0.1.0 (<workspace>/crates/reference)
+   Compiling naga v30.0.2
+   Compiling gnostic-dram v0.1.0 (<workspace>/packs/dram)
+   Compiling read-fonts v0.46.0
+   Compiling vello_common v0.4.0
+   Compiling objc2 v0.5.3
+   Compiling gnostic-board v0.1.0 (<workspace>/packs/board)
+   Compiling emath v0.38.1
+   Compiling gnostic-experiments v0.1.0 (<workspace>/experiments)
+   Compiling core-foundation-sys v0.8.7
+   Compiling core-foundation v0.9.4
+   Compiling ecolor v0.38.1
+   Compiling vello_cpu v0.4.0
+   Compiling block2 v0.5.1
+   Compiling ahash v0.8.17
+   Compiling unicode-general-category v1.1.0
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling wgpu-hal v30.0.2
+   Compiling wgpu-core-deps-apple v30.0.2
+   Compiling wgpu-core v30.0.2
+   Compiling harfrust v0.15.0
+   Compiling skrifa v0.49.0
+   Compiling wgpu v30.0.2
+   Compiling gnostic-render v0.1.0 (<workspace>/crates/render)
+   Compiling gnostic-observe v0.1.0 (<workspace>/crates/observe)
+   Compiling dispatch v0.2.0
+   Compiling gnostic-oracles v0.1.0 (<workspace>/fixtures/oracles)
+   Compiling self_cell v1.3.0
+   Compiling bitflags v1.3.2
+   Compiling foreign-types-shared v0.3.1
+   Compiling unicode-segmentation v1.14.0
+   Compiling unicode-properties v0.1.5
+   Compiling nohash-hasher v0.2.0
+   Compiling epaint v0.38.1
+   Compiling foreign-types v0.5.0
+   Compiling core-graphics-types v0.1.3
+   Compiling objc2-foundation v0.2.2
+   Compiling pin-project-lite v0.2.19
+   Compiling either v1.19.0
+   Compiling tracing-core v0.1.37
+   Compiling uuid v1.30.0
+   Compiling accesskit v0.25.2
+   Compiling tracing v0.1.45
+   Compiling itertools v0.15.0
+   Compiling core-graphics v0.23.2
+   Compiling objc2-app-kit v0.2.2
+   Compiling smol_str v0.2.2
+   Compiling rustc-hash v2.1.5
+   Compiling dpi v0.1.2
+   Compiling cursor-icon v1.2.0
+   Compiling web-time v1.1.0
+   Compiling type-map v0.5.1
+   Compiling egui v0.38.1
+   Compiling gnostic-rings v0.1.0 (<workspace>/packs/rings)
+   Compiling objc2-app-kit v0.3.2
+   Compiling env_filter v2.1.0
+   Compiling egui-wgpu v0.38.1
+   Compiling winit v0.30.13
+   Compiling env_logger v0.11.13
+   Compiling gnostic-optics v0.1.0 (<workspace>/packs/optics)
+   Compiling gnostic-electricity v0.1.0 (<workspace>/packs/electricity)
+   Compiling egui-winit v0.38.1
+   Compiling gnostic-store v0.1.0 (<workspace>/crates/store)
+   Compiling gnostic-circuit v0.1.0 (<workspace>/crates/circuit)
+   Compiling gnostic-workers v0.1.0 (<workspace>/crates/workers)
+   Compiling gnostic-coupler v0.1.0 (<workspace>/crates/coupler)
+   Compiling gnostic-navigation v0.1.0 (<workspace>/crates/navigation)
+   Compiling gnostic-world v0.1.0 (<workspace>/crates/world)
+   Compiling gnostic-cli v0.1.0 (<workspace>/apps/gnostic-cli)
+   Compiling gnostic-frames v0.1.0 (<workspace>/crates/frames)
+   Compiling gnostic-units v0.1.0 (<workspace>/crates/units)
+   Compiling gnostic v0.1.0 (<workspace>/apps/gnostic)
+   Compiling gnostic-tests v0.1.0 (<workspace>/tests/system)
+    Finished `test` profile [optimized + debuginfo] target(s) in 39.03s
+     Running unittests src/lib.rs (target/debug/deps/gnostic-4c029201a35e2aa1)
+
+running 3 tests
+test desk::ui::tests::lengths_and_speeds_read_well ... ok
+test desk::charts::tests::thinning_keeps_every_peak ... ok
+test desk::charts::tests::marks_are_round_and_inside ... FAILED
+
+failures:
+
+---- desk::charts::tests::marks_are_round_and_inside stdout ----
+
+thread 'desk::charts::tests::marks_are_round_and_inside' (212651150) panicked at apps/gnostic/src/desk/charts.rs:215:9:
+assertion `left == right` failed
+  left: 4
+ right: 5
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    desk::charts::tests::marks_are_round_and_inside
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p gnostic --lib`

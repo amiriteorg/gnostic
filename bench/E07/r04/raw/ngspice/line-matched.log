@@ -1,0 +1,23 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * r04 matched line fixture: 1 v behind 50 ohm, 100 mm, 50 ohm, effective permittivity 3. end: matched
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+source                                       0
+near                                         0
+far                                          0
+v1#branch                                    0
+
+
+No. of Data Rows : 1811
+ngspice-47 done

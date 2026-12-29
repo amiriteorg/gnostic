@@ -1,0 +1,9 @@
+E01	audit	0	1	./target/release/gnostic-cli audit fixtures/browser --expect-stops 52
+E02	format	0	0	cargo fmt --all --check
+E02	lint	0	0	cargo clippy --workspace --all-targets --locked -j 6 -- -D warnings
+E02	lint-web	0	0	cargo clippy -p gnostic --lib --target wasm32-unknown-unknown --locked -j 6 -- -D warnings
+E02	tests	101	40	cargo test --workspace --locked --offline -j 6
+E04	r01	0	0	./target/release/gnostic-cli verify r01 --refine 1 --report bench/pass/20261229T0819Z-f7cdaf6b6673/gates --require-ledgers
+E07	r04	0	12	bench/E07/r04/run.sh
+E04	precice	0	3	bench/E04/r01/precice/run.sh
+E04	r01-table	0	0	sh -c cd bench/E04/r01 && python3 table.py

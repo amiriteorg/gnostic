@@ -1,0 +1,2 @@
+Complete, everything passed. Superseded by 20261229T0955Z-042b5ef5b403, which was made after the picture learned to give
+way on a busy graphics card. The 251 values of the solver and optics gates are the same in both, bit by bit.

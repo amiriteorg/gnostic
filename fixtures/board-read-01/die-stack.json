@@ -1,0 +1,155 @@
+{
+ "schema": 1,
+ "id": "die-1",
+ "unit": "nm",
+ "note": "Synthetic. Heights above the silicon surface, which faces the board.",
+ "front": 1800.0,
+ "outline": [
+  1,
+  0
+ ],
+ "window": [
+  2,
+  0
+ ],
+ "bumps": [
+  3,
+  0
+ ],
+ "marks": [
+  4,
+  0
+ ],
+ "pitch": [
+  300,
+  140
+ ],
+ "corner": [
+  -140,
+  -80
+ ],
+ "placement": "half a turn about x, so that the drawing's x stays and its y and z change sign",
+ "layers": [
+  {
+   "name": "source",
+   "layer": [
+    10,
+    0
+   ],
+   "material": "n+ silicon",
+   "net": "BL",
+   "bottom": -40,
+   "top": 0
+  },
+  {
+   "name": "channel",
+   "layer": [
+    10,
+    1
+   ],
+   "material": "p silicon",
+   "net": null,
+   "bottom": -40,
+   "top": 0
+  },
+  {
+   "name": "drain",
+   "layer": [
+    10,
+    2
+   ],
+   "material": "n+ silicon",
+   "net": "cell",
+   "bottom": -40,
+   "top": 0
+  },
+  {
+   "name": "gate oxide",
+   "layer": [
+    11,
+    0
+   ],
+   "material": "silicon dioxide",
+   "net": null,
+   "bottom": 0,
+   "top": 5
+  },
+  {
+   "name": "word line",
+   "layer": [
+    12,
+    0
+   ],
+   "material": "tungsten",
+   "net": "WL",
+   "bottom": 5,
+   "top": 45
+  },
+  {
+   "name": "bit line contact",
+   "layer": [
+    13,
+    0
+   ],
+   "material": "tungsten",
+   "net": "BL",
+   "bottom": 0,
+   "top": 60
+  },
+  {
+   "name": "bit line",
+   "layer": [
+    14,
+    0
+   ],
+   "material": "tungsten",
+   "net": "BL",
+   "bottom": 60,
+   "top": 90
+  },
+  {
+   "name": "storage contact",
+   "layer": [
+    15,
+    0
+   ],
+   "material": "tungsten",
+   "net": "cell",
+   "bottom": 0,
+   "top": 160
+  },
+  {
+   "name": "storage rod",
+   "layer": [
+    16,
+    0
+   ],
+   "material": "titanium nitride",
+   "net": "cell",
+   "bottom": 160,
+   "top": 1731.05
+  },
+  {
+   "name": "dielectric",
+   "layer": [
+    17,
+    0
+   ],
+   "material": "zirconium dioxide",
+   "net": null,
+   "bottom": 160,
+   "top": 1731.05
+  },
+  {
+   "name": "plate",
+   "layer": [
+    18,
+    0
+   ],
+   "material": "titanium nitride",
+   "net": "plate",
+   "bottom": 160,
+   "top": 1731.05
+  }
+ ]
+}

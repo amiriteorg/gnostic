@@ -1,0 +1,2 @@
+work 200.000000000
+# checkpoints written 400, restored 400

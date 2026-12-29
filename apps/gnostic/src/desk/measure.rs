@@ -1,0 +1,177 @@
+//! How long frames take in the real window, at every stop, moving and at rest.
+use super::{
+    Look,
+    hands::{Done, Hands},
+    shell::Live,
+};
+use egui::{Event, PointerButton, pos2};
+use serde::Serialize;
+use std::{
+    fmt::Write,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+    time::{Duration, Instant},
+};
+
+/// Median, 95th and 99th percentile, by nearest rank.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct Spread {
+    pub p50: f64,
+    pub p95: f64,
+    pub p99: f64,
+}
+impl Spread {
+    pub fn of(mut v: Vec<f64>) -> Self {
+        if v.is_empty() {
+            return Self::default();
+        }
+        v.sort_by(f64::total_cmp);
+        let at = |q: f64| v[((q * v.len() as f64).ceil() as usize).clamp(1, v.len()) - 1];
+        Self { p50: at(0.50), p95: at(0.95), p99: at(0.99) }
+    }
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct Row {
+    pub stop: String,
+    pub moving: bool,
+    pub seconds: f64,
+    pub frames: usize,
+    /// Milliseconds from one picture handed to the screen to the next.
+    pub between: Spread,
+    /// Share of the screen's refreshes that got no new picture.
+    pub missed: f64,
+    /// Milliseconds from handing a frame to the graphics card until it was finished, other programs' work on the card
+    /// included, and milliseconds of this program before that.
+    pub card: Spread,
+    pub work: Spread,
+    /// Pixels traced for the picture: least, median and most while measured, and those of the window.
+    pub drawn: [[u32; 2]; 3],
+    pub window: [u32; 2],
+    /// Samples behind every pixel at the end.
+    pub samples: u32,
+}
+
+/// Turn the view as a hand would, by dragging, for `seconds`.
+fn turn(h: &mut Live, seconds: f64) -> Done {
+    let ([w, high], ratio) = h.size();
+    let mut at = pos2(0.5 * w as f32, 0.5 * high as f32) / ratio;
+    h.step(vec![Event::PointerMoved(at)])?;
+    h.button(at, PointerButton::Primary, true)?;
+    let clock = Instant::now();
+    let mut n = 0;
+    while clock.elapsed().as_secs_f64() < seconds {
+        // To and fro, about 7 degrees each way.
+        let by = if (n / 50) % 2 == 0 { 1.0 } else { -1.0 };
+        at.x += 2.0 * if n < 25 { -by } else { by };
+        n += 1;
+        h.step(vec![Event::PointerMoved(at)])?;
+    }
+    h.button(at, PointerButton::Primary, false)
+}
+fn row(h: &mut Live, stop: &str, moving: bool, seconds: f64, refresh: f64) -> Row {
+    let card = h.painter().view.frames();
+    let beats = std::mem::take(&mut h.shell.beats);
+    let long = |f: &dyn Fn(&super::shell::Beat) -> f64| Spread::of(beats.iter().map(f).collect());
+    let mut sizes: Vec<_> = beats.iter().map(|b| b.drawn).collect();
+    sizes.sort_by_key(|d| d[0] * d[1]);
+    let size = |k: usize| sizes.get(k).copied().unwrap_or_default();
+    let missed: f64 = beats.iter().map(|b| ((b.between / refresh).round() - 1.0).max(0.0)).sum();
+    Row {
+        stop: stop.into(),
+        moving,
+        seconds,
+        frames: beats.len(),
+        between: long(&|b| b.between),
+        missed: missed / (missed + beats.len() as f64).max(1.0),
+        card: Spread::of(card),
+        work: long(&|b| b.work),
+        drawn: [size(0), size(sizes.len() / 2), size(sizes.len().saturating_sub(1))],
+        window: h.size().0,
+        samples: h.painter().samples(),
+    }
+}
+/// Every stop: get there, turn, let go. `refresh` is the time between two refreshes of the screen in milliseconds.
+pub fn stops(h: &mut Live, only: Option<usize>, moving: f64, still: f64, refresh: f64) -> Done<Vec<Row>> {
+    let mut out = vec![];
+    // Someone has to ask the card often whether it has finished, or it is noticed only at the next frame.
+    let device = h.painter().gpu.device.clone();
+    let on = Arc::new(AtomicBool::new(true));
+    let watch = on.clone();
+    let watcher = std::thread::spawn(move || {
+        while watch.load(Relaxed) {
+            _ = device.poll(wgpu::PollType::Poll);
+            std::thread::sleep(Duration::from_micros(250));
+        }
+    });
+    let forget = |h: &mut Live| {
+        h.shell.beats.clear();
+        h.painter().view.frames();
+    };
+    // The memory is measured with its voltages painted on as well, which costs more.
+    let plain = (0..h.desk().stops().len()).map(|k| (k, Look::Plain));
+    let all = plain.chain([(5, Look::Cells), (6, Look::Cells)]);
+    for (k, look) in all.filter(|(k, _)| only.is_none_or(|o| o == *k)) {
+        let name = h.desk().stops()[k].name;
+        let name = if look == Look::Cells { format!("{name}, volts") } else { name.to_string() };
+        h.desk().go(k);
+        h.desk().pick_stop(k);
+        h.desk().look = look;
+        while h.desk().flying() {
+            h.step(vec![])?;
+        }
+        // The size of the picture in motion finds its level.
+        turn(h, 1.5)?;
+        forget(h);
+        turn(h, moving)?;
+        out.push(row(h, &name, true, moving, refresh));
+        for _ in 0..10 {
+            h.step(vec![])?;
+        }
+        forget(h);
+        let clock = Instant::now();
+        while clock.elapsed().as_secs_f64() < still {
+            h.step(vec![])?;
+        }
+        out.push(row(h, &name, false, still, refresh));
+    }
+    on.store(false, Relaxed);
+    _ = watcher.join();
+    Ok(out)
+}
+pub fn table(rows: &[Row]) -> String {
+    let mut out = String::from(
+        "| Stop | Eye | Frame, median / 95 % / 99 % ms | Refreshes missed | Until the card is done, median / 95 % ms | Own work, 95 % ms | Pixels traced | Samples at the end |\n|---|---|---|---|---|---|---|---|\n",
+    );
+    for r in rows {
+        let [a, m, b] = r.drawn.map(|d| format!("{}x{}", d[0], d[1]));
+        let drawn = if a == b { a } else { format!("{m} ({a} to {b})") };
+        _ = writeln!(
+            out,
+            "| {} | {} | {:.1} / {:.1} / {:.1} | {:.1} % | {:.1} / {:.1} | {:.1} | {drawn} | {} |",
+            r.stop,
+            if r.moving { "moving" } else { "at rest" },
+            r.between.p50,
+            r.between.p95,
+            r.between.p99,
+            r.missed * 100.0,
+            r.card.p50,
+            r.card.p95,
+            r.work.p95,
+            r.samples
+        );
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn percentiles_are_nearest_rank() {
+        let s = Spread::of((1..=100).rev().map(f64::from).collect());
+        assert_eq!([s.p50, s.p95, s.p99], [50.0, 95.0, 99.0]);
+        assert_eq!(Spread::of(vec![3.0]).p95, 3.0);
+    }
+}

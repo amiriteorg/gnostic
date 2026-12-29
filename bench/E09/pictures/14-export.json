@@ -1,0 +1,554 @@
+{
+  "clock": {
+    "inside": 10000000.0,
+    "moment": 4,
+    "playing": false,
+    "rate": 1.0,
+    "repeat": null,
+    "seconds": 900.0000000000001,
+    "span": "Read"
+  },
+  "cut": {
+    "at": [
+      0.0,
+      -0.01600008,
+      0.0
+    ],
+    "normal": [
+      0.0,
+      -1.0,
+      0.0
+    ]
+  },
+  "drawn_on": {
+    "adapter": "Apple M5 Pro",
+    "through": "Metal"
+  },
+  "exposure": 1.0,
+  "frame_time_s": 900.0000000100001,
+  "lamps": {
+    "fill": {
+      "half": 0.12,
+      "height": 0.3692036732051034,
+      "power": 1.15,
+      "turn": -1.6707963267948966
+    },
+    "glow": 0.55,
+    "key": {
+      "half": 0.13,
+      "height": 0.95,
+      "power": 4.0,
+      "turn": -0.5207963267948965
+    }
+  },
+  "picture": {
+    "samples_per_pixel": 384,
+    "size": [
+      1440,
+      900
+    ],
+    "smoothed": false,
+    "tone": "linear to 0.7 of display white, then a shoulder; sRGB"
+  },
+  "receipt": {
+    "changed": {
+      "heat.h_W_m2K": [
+        10.0,
+        25.0
+      ]
+    },
+    "derived": {
+      "bodies": {
+        "air_m2": [
+          0.0,
+          0.000025309995265556324,
+          0.0001357502288702099,
+          0.0007438903459349095,
+          0.0034649262336791443,
+          0.005195419808694529
+        ],
+        "capacity_j_k": [
+          0.0015648000000000135,
+          0.0238131120156115,
+          0.24642418186486167,
+          1.1558645915477468,
+          5.334694049405417,
+          7.982024022992547
+        ],
+        "links_w_k": [
+          0.05958423693491861,
+          0.019689222450984666,
+          0.2302934885467478,
+          0.25310562570754164,
+          0.13015997341357846
+        ]
+      },
+      "files": {
+        "board-read-01/board.kicad_pcb": "9faf99ca865cfa767f38a76bf7b86140f646246041845801e5e3d665082bc968",
+        "board-read-01/memory-16.json": "b1d52063c0779b3ebc6606bc76e0c9e29fea306620291a340b9a3d1924051ba6"
+      },
+      "path": {
+        "bulk": {
+          "farads": 0.00001,
+          "henries": 2.6605938383898052e-9,
+          "ohms": 0.005
+        },
+        "henries": 6.549994492556307e-10,
+        "near": {
+          "farads": 4e-6,
+          "henries": 5.159022371658403e-10,
+          "ohms": 0.0025
+        },
+        "ohms": 0.0026203681772827285,
+        "package_henries": 9.128696381730386e-11,
+        "package_ohms": 0.001971428571428572,
+        "plane_f": 6.513314424237133e-10
+      }
+    },
+    "evidence": "L2 per solver; the coupled run awaits an independent reviewer before it can be L3",
+    "experiment": {
+      "clock": {
+        "first_window_ticks": 10000,
+        "tick_s": "1e-15"
+      },
+      "id": "board-read-01",
+      "parameters": {
+        "dram.capacitance_F": 1e-8,
+        "dram.columns_n": 8192.0,
+        "dram.ones_ratio": 0.5,
+        "dram.periphery_ohm": 8.0,
+        "dram.periphery_tcr_per_K": -0.005,
+        "heat.ambient_K": 300.0,
+        "heat.h_W_m2K": 25.0,
+        "heat.start_K": 300.0,
+        "package.copper_tcr_per_K": 0.00393,
+        "pcb.copper_tcr_per_K": 0.00393,
+        "supply.inductance_H": 2e-8,
+        "supply.resistance_ohm": 0.005,
+        "supply.voltage_V": 1.0
+      },
+      "participants": [
+        "supply",
+        "pcb",
+        "package",
+        "dram",
+        "heat"
+      ],
+      "ports": [
+        [
+          "supply.out",
+          "pcb.in",
+          "electrical_pair"
+        ],
+        [
+          "pcb.out",
+          "package.in",
+          "electrical_pair"
+        ],
+        [
+          "package.out",
+          "dram.vdd",
+          "electrical_pair"
+        ],
+        [
+          "pcb.loss",
+          "heat.board",
+          "energy_J"
+        ],
+        [
+          "package.loss",
+          "heat.package",
+          "energy_J"
+        ],
+        [
+          "dram.loss",
+          "heat.die",
+          "energy_J"
+        ],
+        [
+          "heat.local_T",
+          "pcb.temperature",
+          "temperature_K"
+        ],
+        [
+          "heat.package_T",
+          "package.temperature",
+          "temperature_K"
+        ],
+        [
+          "heat.die_T",
+          "dram.temperature",
+          "temperature_K"
+        ]
+      ],
+      "probes": [
+        "pcb.pad.V",
+        "dram.BL.V",
+        "heat.die_T"
+      ],
+      "schema": 1,
+      "sources": {
+        "dram": "synthetic device, packs/dram; one page of 1 KB is opened again and again; the rest of the die is an assumed resistance",
+        "heat": "free convection in still air, assumed; no measurement",
+        "package": "fixtures/board-read-01/memory-16.json, copper near 300 K",
+        "pcb": "fixtures/board-read-01/board.kicad_pcb, copper near 300 K",
+        "supply": "assumed bench supply with a short cable"
+      }
+    },
+    "feedback": true,
+    "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+    "models": [
+      {
+        "deterministic": true,
+        "equations": [
+          "Kirchhoff's laws, implicit midpoint rule"
+        ],
+        "invalidated_by": [
+          "supply.*"
+        ],
+        "local_tolerance": 1.0,
+        "losses": [
+          "supply supply"
+        ],
+        "max_step_ticks": 10000,
+        "name": "supply",
+        "omitted": [],
+        "ports": [
+          {
+            "gives": "current",
+            "name": "out",
+            "reference": "positive into this participant",
+            "support": "node out"
+          }
+        ],
+        "regime": "",
+        "revision": 1,
+        "spatial_support": "lumped",
+        "state": [
+          "capacitor voltages",
+          "inductor currents",
+          "line waves",
+          "control levels"
+        ]
+      },
+      {
+        "deterministic": true,
+        "equations": [
+          "Kirchhoff's laws, implicit midpoint rule"
+        ],
+        "invalidated_by": [
+          "pcb.*"
+        ],
+        "local_tolerance": 1.0,
+        "losses": [
+          "pcb board copper",
+          "pcb capacitor parts"
+        ],
+        "max_step_ticks": 10000,
+        "name": "pcb",
+        "omitted": [],
+        "ports": [
+          {
+            "gives": "voltage",
+            "name": "in",
+            "reference": "paired return",
+            "support": "node in"
+          },
+          {
+            "gives": "voltage",
+            "name": "out",
+            "reference": "paired return",
+            "support": "node out"
+          },
+          {
+            "gives": "heat",
+            "name": "loss",
+            "reference": "positive out",
+            "support": "whole participant"
+          },
+          {
+            "gives": "takes_temperature",
+            "name": "temperature",
+            "reference": "absolute zero",
+            "support": "whole participant"
+          }
+        ],
+        "regime": "",
+        "revision": 1,
+        "spatial_support": "lumped",
+        "state": [
+          "capacitor voltages",
+          "inductor currents",
+          "line waves",
+          "control levels"
+        ]
+      },
+      {
+        "deterministic": true,
+        "equations": [
+          "Kirchhoff's laws, implicit midpoint rule"
+        ],
+        "invalidated_by": [
+          "package.*"
+        ],
+        "local_tolerance": 1.0,
+        "losses": [
+          "package package copper"
+        ],
+        "max_step_ticks": 10000,
+        "name": "package",
+        "omitted": [],
+        "ports": [
+          {
+            "gives": "current",
+            "name": "in",
+            "reference": "positive into this participant",
+            "support": "node in"
+          },
+          {
+            "gives": "current",
+            "name": "out",
+            "reference": "positive into this participant",
+            "support": "node out"
+          },
+          {
+            "gives": "heat",
+            "name": "loss",
+            "reference": "positive out",
+            "support": "whole participant"
+          },
+          {
+            "gives": "takes_temperature",
+            "name": "temperature",
+            "reference": "absolute zero",
+            "support": "whole participant"
+          }
+        ],
+        "regime": "",
+        "revision": 1,
+        "spatial_support": "lumped",
+        "state": [
+          "capacitor voltages",
+          "inductor currents",
+          "line waves",
+          "control levels"
+        ]
+      },
+      {
+        "deterministic": true,
+        "equations": [
+          "Kirchhoff's laws, implicit midpoint rule"
+        ],
+        "invalidated_by": [
+          "dram.*"
+        ],
+        "local_tolerance": 1.0,
+        "losses": [
+          "dram die wiring",
+          "dram periphery",
+          "dram access",
+          "dram equalisers",
+          "dram sense amplifiers"
+        ],
+        "max_step_ticks": 10000,
+        "name": "dram",
+        "omitted": [
+          "energy to charge word lines and gates",
+          "bit line resistance and coupling between bit lines",
+          "pump and half-supply generator losses",
+          "disturbance of neighbouring rows"
+        ],
+        "ports": [
+          {
+            "gives": "voltage",
+            "name": "vdd",
+            "reference": "paired return",
+            "support": "node die"
+          },
+          {
+            "gives": "heat",
+            "name": "loss",
+            "reference": "positive out",
+            "support": "whole participant"
+          },
+          {
+            "gives": "takes_temperature",
+            "name": "temperature",
+            "reference": "absolute zero",
+            "support": "whole participant"
+          }
+        ],
+        "regime": "lumped columns, transistors by the EKV interpolation, no gate capacitance",
+        "revision": 1,
+        "spatial_support": "lumped",
+        "state": [
+          "capacitor voltages",
+          "inductor currents",
+          "line waves",
+          "control levels"
+        ]
+      },
+      {
+        "deterministic": true,
+        "equations": [
+          "C dT/dt = P - G (T - neighbour) - h A (T - Ta)"
+        ],
+        "invalidated_by": [
+          "heat.*"
+        ],
+        "local_tolerance": 1e-9,
+        "losses": [],
+        "max_step_ticks": 2305843009213693951,
+        "name": "heat",
+        "omitted": [
+          "radiation",
+          "gradients inside a body",
+          "change of h with temperature"
+        ],
+        "ports": [
+          {
+            "gives": "takes_heat",
+            "name": "board",
+            "reference": "positive in",
+            "support": "one body"
+          },
+          {
+            "gives": "takes_heat",
+            "name": "package",
+            "reference": "positive in",
+            "support": "one body"
+          },
+          {
+            "gives": "takes_heat",
+            "name": "die",
+            "reference": "positive in",
+            "support": "one body"
+          },
+          {
+            "gives": "temperature",
+            "name": "local_T",
+            "reference": "absolute zero",
+            "support": "one body"
+          },
+          {
+            "gives": "temperature",
+            "name": "package_T",
+            "reference": "absolute zero",
+            "support": "one body"
+          },
+          {
+            "gives": "temperature",
+            "name": "die_T",
+            "reference": "absolute zero",
+            "support": "one body"
+          }
+        ],
+        "regime": "uniform temperature in each body, constant properties",
+        "revision": 1,
+        "spatial_support": "die, package and four rings of the board",
+        "state": [
+          "six temperatures"
+        ]
+      }
+    ],
+    "parent": "2253649607ceec349f6c65e0daf7f7a9c03f6e396a45f40f9a8a62eb037e5bf1",
+    "read_settings": {
+      "amps": 1e-9,
+      "double_check": false,
+      "joules": 1e-15,
+      "kelvin": 0.001,
+      "ledger_floor": 1e-13,
+      "ledger_relative": 0.001,
+      "max_window": 100000,
+      "min_window": 1,
+      "outer": 12,
+      "parts": 4,
+      "reductions": 8,
+      "relative": 0.0001,
+      "relaxation": {
+        "Fixed": 1.0
+      },
+      "volts": 1e-6
+    },
+    "refine": 1,
+    "schema": 1,
+    "seeds": [],
+    "slow_settings": {
+      "amps": 1e-9,
+      "double_check": false,
+      "joules": 1e-9,
+      "kelvin": 0.0001,
+      "ledger_floor": 1e-9,
+      "ledger_relative": 0.001,
+      "max_window": 5000000000000000,
+      "min_window": 1,
+      "outer": 12,
+      "parts": 4,
+      "reductions": 8,
+      "relative": 1e-6,
+      "relaxation": {
+        "Fixed": 1.0
+      },
+      "volts": 1e-6
+    },
+    "source": "042b5ef5b403f9ded1b435e7bd74710bcb2b86914430ac60b53c672f784a18c2",
+    "until_s": 900.0,
+    "workload": "aa6cfe2659b65fef0accaa2e9339478dd48c910005b8151804f173c42592b2af"
+  },
+  "scale": {
+    "exaggeration": 1.0,
+    "metres_per_pixel_at_focus": 1.8685771129545575e-9
+  },
+  "schema": "gnostic.frame.v1",
+  "selected": {
+    "at_m": [
+      0.05960383999997772,
+      -0.01600008,
+      0.0006158544750561181
+    ],
+    "name": "storage rod",
+    "readings": [
+      [
+        "Cell",
+        "698.7 mV",
+        "Recorded run. One of 4096 columns with a one, solved as one."
+      ],
+      [
+        "Its bit line",
+        "794.8 mV",
+        ""
+      ],
+      [
+        "Word line",
+        "2.50 V",
+        ""
+      ]
+    ],
+    "row_and_column": [
+      512,
+      4096
+    ]
+  },
+  "status": {
+    "evidence": "L2 for the circuit; the device is made up",
+    "field_width_m": 2.6907510426545627e-6,
+    "observation": "Voltage, painted on",
+    "playback": "paused",
+    "playback_ratio": 0.0,
+    "run": "base-h25",
+    "run_digest": "79f2aff4e8788c0c5dcd3d50220f9c1073cf389aab40652b38557c59dbf55394",
+    "source": "Open row: recorded run. Other rows: reduced model, leakage only",
+    "time": "10.00 ns into the read at 900 s"
+  },
+  "view": {
+    "distance": 4.2e-6,
+    "focus": [
+      0.05960376,
+      -0.01600008,
+      0.0006163000000000001
+    ],
+    "tilt": 1.72,
+    "turn": 0.3,
+    "wide": 0.62
+  }
+}

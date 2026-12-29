@@ -1,0 +1,16 @@
+* R04 matched line fixture: 1 V behind 50 ohm, 100 mm, 50 ohm, effective permittivity 3. End: short
+V1 source 0 PWL(0 0 10p 1)
+R1 source near 50
+T1 near 0 far 0 Z0=50 TD=577.749960p
+RL far 0 1e-9
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9
+.tran 1p 1800p 0 1p
+.control
+set wr_singlescale
+set wr_vecnames
+option numdgt=12
+run
+wrdata OUT v(near) v(far)
+quit
+.endc
+.end

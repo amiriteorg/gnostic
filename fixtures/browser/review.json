@@ -1,0 +1,279 @@
+{
+ "schema": 1,
+ "classes": {
+  "static": "nothing changes",
+  "display": "light or colour only, no quantity behind it",
+  "prescribed": "a motion chosen in advance",
+  "analytic": "a closed form evaluated at the phase",
+  "numerical": "a recorded or live integration"
+ },
+ "stops": {
+  "electricity/cable": {
+   "update": "static"
+  },
+  "electricity/signal": {
+   "update": "analytic"
+  },
+  "electricity/power": {
+   "update": "analytic"
+  },
+  "electricity/skin": {
+   "update": "analytic"
+  },
+  "muscle/bundle": {
+   "update": "prescribed",
+   "note": "Shortening is a fixed sine squared. No force enters."
+  },
+  "muscle/sarcomere": {
+   "update": "prescribed"
+  },
+  "muscle/motor": {
+   "update": "static"
+  },
+  "muscle/pocket": {
+   "update": "static"
+  },
+  "copper/wire": {
+   "update": "prescribed"
+  },
+  "copper/slip": {
+   "update": "prescribed"
+  },
+  "copper/plane": {
+   "update": "analytic",
+   "note": "The arctangent profile is evaluated at a front that moves by decree. Docket: manufactured test only."
+  },
+  "copper/core": {
+   "update": "analytic"
+  },
+  "magnetism/coil": {
+   "update": "static"
+  },
+  "magnetism/domains": {
+   "update": "prescribed"
+  },
+  "magnetism/wall": {
+   "update": "analytic"
+  },
+  "magnetism/moments": {
+   "update": "analytic"
+  },
+  "nerve/fascicle": {
+   "update": "static"
+  },
+  "nerve/impulse": {
+   "update": "numerical",
+   "note": "Reads nerve.json, an explicit Euler Hodgkin-Huxley cable. Replayed here with identical bytes."
+  },
+  "nerve/channel": {
+   "update": "static"
+  },
+  "nerve/filter": {
+   "update": "static"
+  },
+  "tunnelling/probe": {
+   "update": "static"
+  },
+  "tunnelling/apex": {
+   "update": "static"
+  },
+  "tunnelling/atoms": {
+   "update": "analytic",
+   "note": "The current is a formula. The gap follows a cosine."
+  },
+  "tunnelling/barrier": {
+   "update": "analytic"
+  },
+  "gravity/field": {
+   "update": "static"
+  },
+  "gravity/paths": {
+   "update": "analytic"
+  },
+  "gravity/ring": {
+   "update": "analytic"
+  },
+  "gravity/arc": {
+   "update": "analytic"
+  },
+  "cpu/package": {
+   "update": "static"
+  },
+  "cpu/core": {
+   "update": "static"
+  },
+  "cpu/wiring": {
+   "update": "static"
+  },
+  "cpu/gate": {
+   "update": "analytic"
+  },
+  "dram/dimm": {
+   "update": "static"
+  },
+  "dram/bank": {
+   "update": "static"
+  },
+  "dram/row": {
+   "update": "display"
+  },
+  "dram/cell": {
+   "update": "analytic",
+   "note": "The plateau 150/275 V is computed. The precharge, sense and restore ramps are drawn, not solved."
+  },
+  "gpu/board": {
+   "update": "static"
+  },
+  "gpu/die": {
+   "update": "static"
+  },
+  "gpu/cluster": {
+   "update": "display"
+  },
+  "gpu/warp": {
+   "update": "display"
+  },
+  "pcb/board": {
+   "update": "static"
+  },
+  "pcb/stack": {
+   "update": "static"
+  },
+  "pcb/via": {
+   "update": "static"
+  },
+  "pcb/trace": {
+   "update": "analytic"
+  },
+  "camera/sensor": {
+   "update": "static"
+  },
+  "camera/mosaic": {
+   "update": "static"
+  },
+  "camera/pixel": {
+   "update": "static",
+   "note": "An update runs, but sets the same values every time."
+  },
+  "camera/exposure": {
+   "update": "analytic"
+  },
+  "nand/ssd": {
+   "update": "static"
+  },
+  "nand/stack": {
+   "update": "static"
+  },
+  "nand/string": {
+   "update": "display"
+  },
+  "nand/trap": {
+   "update": "display"
+  }
+ },
+ "failures": [
+  {
+   "id": "shared-phase",
+   "basis": "observed",
+   "what": "One phase from 0 to 1 drives every scene. The same number stands for 1 ns, 10.98 ms, 578 ps and 10 ms.",
+   "where": "engine/main.js, dur in frame()",
+   "instead": "Never used as a clock. Each run has its own ticks."
+  },
+  {
+   "id": "scene-swap",
+   "basis": "read",
+   "what": "Zoom changes scene instead of scale. Each stop is centred and fitted to about the same size on screen.",
+   "where": "engine/main.js, build() and the 2.9^(n - z) camera distance",
+   "instead": "E06: one specimen, one frame tree, continuous field width."
+  },
+  {
+   "id": "cross-dissolve",
+   "basis": "read",
+   "what": "Between stops two unrelated scenes are blended into one picture.",
+   "where": "engine/main.js, mix shader and layers",
+   "instead": "E06: never blend separate models."
+  },
+  {
+   "id": "no-scale",
+   "basis": "observed",
+   "what": "No stop shows a scale bar or a field width.",
+   "where": "fixtures/browser/baseline",
+   "instead": "E06 and E09: scale on the focus plane, always."
+  },
+  {
+   "id": "pixel-clock",
+   "basis": "observed",
+   "what": "Camera, Pixel shows 32% and a running parameter sweep while nothing on screen changes.",
+   "where": "baseline/11-2.jpg; update with v = 1",
+   "instead": "A static model has no playback."
+  },
+  {
+   "id": "gravity-edge-on",
+   "basis": "observed",
+   "what": "Gravity, Paths opens looking along the line of sight, so both light paths fall on one short line behind the lens.",
+   "where": "baseline/06-1.jpg; recenter() sets yaw and pitch to 0",
+   "instead": "P06, later."
+  },
+  {
+   "id": "electronics-keys",
+   "basis": "read",
+   "what": "Number keys reach chapters 0 to 6 only. The six electronics chapters have no key.",
+   "where": "engine/main.js, onkeydown",
+   "instead": "E09 names its own keys."
+  },
+  {
+   "id": "dram-ramps",
+   "basis": "read",
+   "what": "DRAM, Cell draws its sense and restore ramps. Only the shared voltage is computed.",
+   "where": "engine/main.js, f(t) in electronics()",
+   "instead": "E07: a transient circuit replaces the ramps."
+  },
+  {
+   "id": "pcb-exploded",
+   "basis": "read",
+   "what": "PCB geometry is drawn to taste: copper, laminate and barrel have no common scale.",
+   "where": "engine/main.js, i === 10",
+   "instead": "E03: dimensions come from the board file."
+  },
+  {
+   "id": "macro-plates",
+   "basis": "read",
+   "what": "The five generated images show devices that were never measured.",
+   "where": "generated_images/",
+   "instead": "Composition reference only. Never a source of geometry, size or wiring."
+  },
+  {
+   "id": "nerve-not-refined",
+   "basis": "stated",
+   "what": "The nerve trace has not been compared with a finer mesh and time step.",
+   "where": "docket 03, P04",
+   "instead": "E15."
+  },
+  {
+   "id": "arctangent",
+   "basis": "stated",
+   "what": "The slip profile is a manufactured test, not a copper core.",
+   "where": "docket 03, P02",
+   "instead": "E12."
+  },
+  {
+   "id": "structures-flattened",
+   "basis": "read",
+   "what": "mol.json keeps only x, y, z, element and a highlight. Chain, residue, atom name, occupancy and assembly were dropped.",
+   "where": "engine/data.py",
+   "instead": "E15: import the original entries again."
+  },
+  {
+   "id": "rings-file-chooser",
+   "basis": "observed",
+   "what": "In the rings web build one file chooser did not open in the first of 52 attempts under load. 50 repeats were clean. Cause unknown.",
+   "where": "own test of the web build, 2026-12-29",
+   "instead": "Open. The build is a calibration viewer."
+  }
+ ],
+ "basis": {
+  "observed": "seen in the running build",
+  "read": "read in the source",
+  "stated": "taken from the docket, not tested here"
+ }
+}

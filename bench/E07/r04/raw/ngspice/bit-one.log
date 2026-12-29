@@ -1,0 +1,14 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * r04 one-column read, stored one. transistors by the ekv interpolation as behavioural sources, 300 k.
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+Operating point simulation skipped by 'uic',
+  now using transient initial conditions.
+ Reference value :  2.06889e-08 Reference value :  4.19740e-08
+No. of Data Rows : 9403
+ngspice-47 done

@@ -1,0 +1,2002 @@
+[
+  {
+    "trip": 0,
+    "kind": "ring of the pad",
+    "zoom": 31.622776601683793,
+    "seconds": 1.557685167,
+    "frames": 176,
+    "wheel_frame_ms": 7.55551588095238,
+    "drift_in_px": 0.00002098084074476168,
+    "drift_out_px": 0.000020980835089285523,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 89,
+    "evicted": 0,
+    "cancelled": 44,
+    "held_bytes": 1474560,
+    "process_mb": 45.203125
+  },
+  {
+    "trip": 1,
+    "kind": "wall of the hole",
+    "zoom": 114.97569953977356,
+    "seconds": 1.590624542,
+    "frames": 198,
+    "wheel_frame_ms": 7.4197825,
+    "drift_in_px": 0.000043557636693467,
+    "drift_out_px": 0.000043557618603396856,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1474560,
+    "process_mb": 45.3125
+  },
+  {
+    "trip": 2,
+    "kind": "ring of the pad",
+    "zoom": 418.0344961851453,
+    "seconds": 1.805701583,
+    "frames": 217,
+    "wheel_frame_ms": 7.3454809999999995,
+    "drift_in_px": 0.000028778055343821168,
+    "drift_out_px": 0.000028777940173648446,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 61,
+    "held_bytes": 1474560,
+    "process_mb": 45.578125
+  },
+  {
+    "trip": 3,
+    "kind": "wall of the hole",
+    "zoom": 46.4158883361278,
+    "seconds": 1.478378542,
+    "frames": 182,
+    "wheel_frame_ms": 7.919834272727273,
+    "drift_in_px": 8.792460841232679e-6,
+    "drift_out_px": 8.792444796484948e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1474560,
+    "process_mb": 30.21875
+  },
+  {
+    "trip": 4,
+    "kind": "ring of the pad",
+    "zoom": 168.76124757881487,
+    "seconds": 1.816461333,
+    "frames": 223,
+    "wheel_frame_ms": 8.18605048076923,
+    "drift_in_px": 0.00001370647663884959,
+    "drift_out_px": 0.000013706512386868615,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 61,
+    "held_bytes": 1474560,
+    "process_mb": 30.578125
+  },
+  {
+    "trip": 5,
+    "kind": "wall of the hole",
+    "zoom": 613.5907273413176,
+    "seconds": 1.8679295,
+    "frames": 226,
+    "wheel_frame_ms": 7.442605566666667,
+    "drift_in_px": 9.725773019621134e-6,
+    "drift_out_px": 9.725861730134389e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1474560,
+    "process_mb": 30.65625
+  },
+  {
+    "trip": 6,
+    "kind": "ring of the pad",
+    "zoom": 68.12920690579611,
+    "seconds": 1.697653459,
+    "frames": 190,
+    "wheel_frame_ms": 8.725101063829788,
+    "drift_in_px": 0.000023365065407454657,
+    "drift_out_px": 0.0000233650673808843,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 59,
+    "held_bytes": 1474560,
+    "process_mb": 30.765625
+  },
+  {
+    "trip": 7,
+    "kind": "wall of the hole",
+    "zoom": 247.70763559917114,
+    "seconds": 1.9183505410000001,
+    "frames": 209,
+    "wheel_frame_ms": 10.007185185185186,
+    "drift_in_px": 9.537491166616424e-6,
+    "drift_out_px": 9.537476483805212e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1474560,
+    "process_mb": 30.78125
+  },
+  {
+    "trip": 8,
+    "kind": "ring of the pad",
+    "zoom": 900.6280202112786,
+    "seconds": 2.016012291,
+    "frames": 231,
+    "wheel_frame_ms": 8.204614919354839,
+    "drift_in_px": 0.00002997776697563052,
+    "drift_out_px": 0.000029977526456498764,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1474560,
+    "process_mb": 30.78125
+  },
+  {
+    "trip": 9,
+    "kind": "wall of the hole",
+    "zoom": 100.0,
+    "seconds": 1.9475679160000001,
+    "frames": 215,
+    "wheel_frame_ms": 9.223478755102041,
+    "drift_in_px": 5.025249156324634e-6,
+    "drift_out_px": 5.025234824778964e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 1,
+    "evicted": 0,
+    "cancelled": 65,
+    "held_bytes": 1490944,
+    "process_mb": 30.8125
+  },
+  {
+    "trip": 10,
+    "kind": "ring of the pad",
+    "zoom": 363.5850861168578,
+    "seconds": 1.87435975,
+    "frames": 217,
+    "wheel_frame_ms": 7.801315789473684,
+    "drift_in_px": 0.000012848569249109667,
+    "drift_out_px": 0.000012848680876082093,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 30.8125
+  },
+  {
+    "trip": 11,
+    "kind": "wall of the hole",
+    "zoom": 40.37017258596554,
+    "seconds": 1.761761542,
+    "frames": 182,
+    "wheel_frame_ms": 8.661135431818181,
+    "drift_in_px": 0.00004081972485297001,
+    "drift_out_px": 0.00004081972313391207,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 52,
+    "held_bytes": 1490944,
+    "process_mb": 30.8125
+  },
+  {
+    "trip": 12,
+    "kind": "ring of the pad",
+    "zoom": 146.7799267622069,
+    "seconds": 1.778773041,
+    "frames": 201,
+    "wheel_frame_ms": 8.148739392156862,
+    "drift_in_px": 1.940572200602486e-6,
+    "drift_out_px": 1.9405852477027295e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 55,
+    "held_bytes": 1490944,
+    "process_mb": 30.8125
+  },
+  {
+    "trip": 13,
+    "kind": "wall of the hole",
+    "zoom": 533.6699231206312,
+    "seconds": 1.4268615,
+    "frames": 223,
+    "wheel_frame_ms": 6.456317796610168,
+    "drift_in_px": 0.000012794500418974249,
+    "drift_out_px": 0.00001279443550016927,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 56,
+    "held_bytes": 1490944,
+    "process_mb": 30.8125
+  },
+  {
+    "trip": 14,
+    "kind": "ring of the pad",
+    "zoom": 59.25530975545678,
+    "seconds": 1.7849753750000001,
+    "frames": 207,
+    "wheel_frame_ms": 7.49677897826087,
+    "drift_in_px": 0.000012654150320845186,
+    "drift_out_px": 0.000012654150326495827,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1490944,
+    "process_mb": 30.8125
+  },
+  {
+    "trip": 15,
+    "kind": "wall of the hole",
+    "zoom": 215.44346900318845,
+    "seconds": 1.682005791,
+    "frames": 206,
+    "wheel_frame_ms": 7.529701264150943,
+    "drift_in_px": 0.00001395315592004528,
+    "drift_out_px": 0.000013953157776101486,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 30.8125
+  },
+  {
+    "trip": 16,
+    "kind": "ring of the pad",
+    "zoom": 783.3203223083884,
+    "seconds": 2.058523875,
+    "frames": 228,
+    "wheel_frame_ms": 8.419275278688524,
+    "drift_in_px": 0.0000273100746279265,
+    "drift_out_px": 0.00002730973299342108,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 30.828125
+  },
+  {
+    "trip": 17,
+    "kind": "wall of the hole",
+    "zoom": 86.97490026177834,
+    "seconds": 1.638400584,
+    "frames": 193,
+    "wheel_frame_ms": 7.939115458333333,
+    "drift_in_px": 0.000013415651780596821,
+    "drift_out_px": 0.000013415687718932926,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 61,
+    "held_bytes": 1490944,
+    "process_mb": 30.84375
+  },
+  {
+    "trip": 18,
+    "kind": "ring of the pad",
+    "zoom": 316.22776601683796,
+    "seconds": 1.8495270000000001,
+    "frames": 215,
+    "wheel_frame_ms": 8.089903285714286,
+    "drift_in_px": 6.1988520064934626e-6,
+    "drift_out_px": 6.1989201911131485e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 52,
+    "held_bytes": 1490944,
+    "process_mb": 30.859375
+  },
+  {
+    "trip": 19,
+    "kind": "wall of the hole",
+    "zoom": 35.11191734215131,
+    "seconds": 1.63170375,
+    "frames": 198,
+    "wheel_frame_ms": 7.932317837209301,
+    "drift_in_px": 9.632396425431271e-6,
+    "drift_out_px": 9.632408230228115e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 66,
+    "held_bytes": 1490944,
+    "process_mb": 30.84375
+  },
+  {
+    "trip": 20,
+    "kind": "ring of the pad",
+    "zoom": 127.66169490574076,
+    "seconds": 1.8346369999999999,
+    "frames": 198,
+    "wheel_frame_ms": 9.102432499999999,
+    "drift_in_px": 0.0000215594244188856,
+    "drift_out_px": 0.000021559412254399585,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 56,
+    "held_bytes": 1490944,
+    "process_mb": 30.84375
+  },
+  {
+    "trip": 21,
+    "kind": "wall of the hole",
+    "zoom": 464.1588833612782,
+    "seconds": 1.908196792,
+    "frames": 220,
+    "wheel_frame_ms": 8.26384698275862,
+    "drift_in_px": 0.000025942913528253704,
+    "drift_out_px": 0.000025942895511606187,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 30.84375
+  },
+  {
+    "trip": 22,
+    "kind": "ring of the pad",
+    "zoom": 51.53724655961634,
+    "seconds": 1.418416416,
+    "frames": 185,
+    "wheel_frame_ms": 7.029365733333334,
+    "drift_in_px": 0.000012909918795816242,
+    "drift_out_px": 0.000012909913782461627,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 30.71875
+  },
+  {
+    "trip": 23,
+    "kind": "wall of the hole",
+    "zoom": 187.3817422860383,
+    "seconds": 1.8352715,
+    "frames": 207,
+    "wheel_frame_ms": 9.080776735849057,
+    "drift_in_px": 0.000012434440575156098,
+    "drift_out_px": 0.000012434447333054286,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 30.765625
+  },
+  {
+    "trip": 24,
+    "kind": "ring of the pad",
+    "zoom": 681.2920690579608,
+    "seconds": 1.895193125,
+    "frames": 246,
+    "wheel_frame_ms": 6.830959016666666,
+    "drift_in_px": 0.000025236556608642447,
+    "drift_out_px": 0.00002523687169504379,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 52,
+    "held_bytes": 1490944,
+    "process_mb": 30.765625
+  },
+  {
+    "trip": 25,
+    "kind": "wall of the hole",
+    "zoom": 75.64633275546291,
+    "seconds": 1.476797208,
+    "frames": 190,
+    "wheel_frame_ms": 7.458902468085107,
+    "drift_in_px": 0.000011533142180816297,
+    "drift_out_px": 0.00001153314067480505,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 67,
+    "held_bytes": 1490944,
+    "process_mb": 30.828125
+  },
+  {
+    "trip": 26,
+    "kind": "ring of the pad",
+    "zoom": 275.0387840931946,
+    "seconds": 1.6725122080000001,
+    "frames": 212,
+    "wheel_frame_ms": 8.270005290909092,
+    "drift_in_px": 0.00002159803164019504,
+    "drift_out_px": 0.000021598075514765528,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1490944,
+    "process_mb": 30.828125
+  },
+  {
+    "trip": 27,
+    "kind": "wall of the hole",
+    "zoom": 1000.0,
+    "seconds": 1.729015666,
+    "frames": 234,
+    "wheel_frame_ms": 6.657208333333334,
+    "drift_in_px": 9.142547868664444e-6,
+    "drift_out_px": 9.14275816087907e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1490944,
+    "process_mb": 30.828125
+  },
+  {
+    "trip": 28,
+    "kind": "ring of the pad",
+    "zoom": 111.03363181676379,
+    "seconds": 1.583070083,
+    "frames": 198,
+    "wheel_frame_ms": 6.94158084,
+    "drift_in_px": 3.339949932172424e-6,
+    "drift_out_px": 3.339934146283426e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 54,
+    "held_bytes": 1490944,
+    "process_mb": 30.828125
+  },
+  {
+    "trip": 29,
+    "kind": "wall of the hole",
+    "zoom": 403.70172585965537,
+    "seconds": 1.821437,
+    "frames": 238,
+    "wheel_frame_ms": 7.1052412280701756,
+    "drift_in_px": 0.000024249507652513472,
+    "drift_out_px": 0.000024249435637661847,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 68,
+    "held_bytes": 1490944,
+    "process_mb": 30.875
+  },
+  {
+    "trip": 30,
+    "kind": "ring of the pad",
+    "zoom": 44.82446879289311,
+    "seconds": 1.550776959,
+    "frames": 182,
+    "wheel_frame_ms": 8.426991477272727,
+    "drift_in_px": 0.00003029320213431607,
+    "drift_out_px": 0.000030293216558586706,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 30.890625
+  },
+  {
+    "trip": 31,
+    "kind": "wall of the hole",
+    "zoom": 162.97508346206433,
+    "seconds": 1.7037689999999999,
+    "frames": 204,
+    "wheel_frame_ms": 7.735104173076923,
+    "drift_in_px": 0.00001742288975780564,
+    "drift_out_px": 0.000017422885400011266,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1490944,
+    "process_mb": 31.140625
+  },
+  {
+    "trip": 32,
+    "kind": "ring of the pad",
+    "zoom": 592.5530975545674,
+    "seconds": 1.9541104169999999,
+    "frames": 226,
+    "wheel_frame_ms": 7.721239583333333,
+    "drift_in_px": 0.000024982447176311255,
+    "drift_out_px": 0.00002498233437186828,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 30.890625
+  },
+  {
+    "trip": 33,
+    "kind": "wall of the hole",
+    "zoom": 65.79332246575679,
+    "seconds": 1.576359584,
+    "frames": 187,
+    "wheel_frame_ms": 8.094707434782608,
+    "drift_in_px": 0.000011533164939138395,
+    "drift_out_px": 0.000011533153009288431,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 63,
+    "held_bytes": 1490944,
+    "process_mb": 30.96875
+  },
+  {
+    "trip": 34,
+    "kind": "ring of the pad",
+    "zoom": 239.21470814626386,
+    "seconds": 1.794501458,
+    "frames": 229,
+    "wheel_frame_ms": 7.6659290185185185,
+    "drift_in_px": 0.00004355761568336433,
+    "drift_out_px": 0.0000435576764209914,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 30.96875
+  },
+  {
+    "trip": 35,
+    "kind": "wall of the hole",
+    "zoom": 869.7490026177834,
+    "seconds": 1.7093355,
+    "frames": 231,
+    "wheel_frame_ms": 6.970846096774193,
+    "drift_in_px": 7.633576551180035e-6,
+    "drift_out_px": 7.633329457897525e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 30.96875
+  },
+  {
+    "trip": 36,
+    "kind": "ring of the pad",
+    "zoom": 96.57139052966049,
+    "seconds": 1.565210625,
+    "frames": 196,
+    "wheel_frame_ms": 7.5082508571428574,
+    "drift_in_px": 0.00001106075341894268,
+    "drift_out_px": 0.000011060735296947013,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 37,
+    "kind": "wall of the hole",
+    "zoom": 351.1191734215131,
+    "seconds": 1.6926415000000001,
+    "frames": 215,
+    "wheel_frame_ms": 7.767558035714286,
+    "drift_in_px": 0.000016270000195374263,
+    "drift_out_px": 0.00001627001077260213,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 38,
+    "kind": "ring of the pad",
+    "zoom": 38.98603702549072,
+    "seconds": 1.5600684999999999,
+    "frames": 179,
+    "wheel_frame_ms": 8.060062976744186,
+    "drift_in_px": 9.536728607467874e-7,
+    "drift_out_px": 9.53668384542056e-7,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 57,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 39,
+    "kind": "wall of the hole",
+    "zoom": 141.74741629268047,
+    "seconds": 1.7718021670000001,
+    "frames": 221,
+    "wheel_frame_ms": 8.042624176470587,
+    "drift_in_px": 0.00001907391788316685,
+    "drift_out_px": 0.000019073902362314195,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 53,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 40,
+    "kind": "ring of the pad",
+    "zoom": 515.3724655961631,
+    "seconds": 2.055242666,
+    "frames": 223,
+    "wheel_frame_ms": 9.444101694915254,
+    "drift_in_px": 0.000010185282058346868,
+    "drift_out_px": 0.00001018530075905891,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 41,
+    "kind": "wall of the hole",
+    "zoom": 57.22367659350217,
+    "seconds": 1.46516775,
+    "frames": 187,
+    "wheel_frame_ms": 7.50941847826087,
+    "drift_in_px": 0.00001239779885763982,
+    "drift_out_px": 0.00001239781302861834,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 62,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 42,
+    "kind": "ring of the pad",
+    "zoom": 208.05675382171717,
+    "seconds": 1.8099715,
+    "frames": 206,
+    "wheel_frame_ms": 8.606713056603773,
+    "drift_in_px": 0.000018931366678526666,
+    "drift_out_px": 0.000018931400465743363,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 43,
+    "kind": "wall of the hole",
+    "zoom": 756.463327554629,
+    "seconds": 1.8801566250000001,
+    "frames": 228,
+    "wheel_frame_ms": 7.792299868852459,
+    "drift_in_px": 0.000018211369135336764,
+    "drift_out_px": 0.000018211399756151,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 44,
+    "kind": "ring of the pad",
+    "zoom": 83.99287059458466,
+    "seconds": 1.892951584,
+    "frames": 212,
+    "wheel_frame_ms": 8.287109375,
+    "drift_in_px": 0.000021064952698338507,
+    "drift_out_px": 0.000021064966932523074,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 62,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 45,
+    "kind": "wall of the hole",
+    "zoom": 305.3855508833416,
+    "seconds": 1.693596042,
+    "frames": 215,
+    "wheel_frame_ms": 8.385231410714287,
+    "drift_in_px": 0.00004234989127388446,
+    "drift_out_px": 0.00004234990040646908,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 52,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 46,
+    "kind": "ring of the pad",
+    "zoom": 33.908066818940526,
+    "seconds": 1.3855925,
+    "frames": 176,
+    "wheel_frame_ms": 7.113865071428571,
+    "drift_in_px": 0.000020997431347541492,
+    "drift_out_px": 0.00002099743245280256,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 63,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 47,
+    "kind": "wall of the hole",
+    "zoom": 123.28467394420659,
+    "seconds": 1.57341025,
+    "frames": 198,
+    "wheel_frame_ms": 7.69592084,
+    "drift_in_px": 0.000010507364927543905,
+    "drift_out_px": 0.000010507353633420593,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 48,
+    "kind": "ring of the pad",
+    "zoom": 448.24468792893083,
+    "seconds": 1.633142459,
+    "frames": 220,
+    "wheel_frame_ms": 6.93805674137931,
+    "drift_in_px": 0.000017225413020812428,
+    "drift_out_px": 0.000017225381253263913,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 57,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 49,
+    "kind": "wall of the hole",
+    "zoom": 49.770235643321115,
+    "seconds": 1.638925792,
+    "frames": 204,
+    "wheel_frame_ms": 8.0219426,
+    "drift_in_px": 0.000014896879242375793,
+    "drift_out_px": 0.000014896875520267026,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 64,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 50,
+    "kind": "ring of the pad",
+    "zoom": 180.9571541243322,
+    "seconds": 1.713239792,
+    "frames": 204,
+    "wheel_frame_ms": 8.1340625,
+    "drift_in_px": 0.00003219357608257749,
+    "drift_out_px": 0.00003219352550987307,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 51,
+    "kind": "wall of the hole",
+    "zoom": 657.9332246575682,
+    "seconds": 1.6531505420000001,
+    "frames": 225,
+    "wheel_frame_ms": 7.721211116666667,
+    "drift_in_px": 6.079525534378771e-6,
+    "drift_out_px": 6.079441716528395e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 52,
+    "kind": "ring of the pad",
+    "zoom": 73.05271542664457,
+    "seconds": 1.5666665,
+    "frames": 190,
+    "wheel_frame_ms": 7.868876765957446,
+    "drift_in_px": 8.190821341648568e-6,
+    "drift_out_px": 8.190842054066575e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 63,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 53,
+    "kind": "wall of the hole",
+    "zoom": 265.6087782946687,
+    "seconds": 1.710091917,
+    "frames": 212,
+    "wheel_frame_ms": 7.6946022727272725,
+    "drift_in_px": 0.00003439958867392237,
+    "drift_out_px": 0.000034399468345461284,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 54,
+    "kind": "ring of the pad",
+    "zoom": 965.7139052966048,
+    "seconds": 2.051828541,
+    "frames": 252,
+    "wheel_frame_ms": 7.741601467741935,
+    "drift_in_px": 0.000010533866719163776,
+    "drift_out_px": 0.000010533774317168251,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 57,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 55,
+    "kind": "wall of the hole",
+    "zoom": 107.22672220103232,
+    "seconds": 1.680658083,
+    "frames": 195,
+    "wheel_frame_ms": 7.910544224489796,
+    "drift_in_px": 0.00002688220274771574,
+    "drift_out_px": 0.00002688218890991437,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 30.984375
+  },
+  {
+    "trip": 56,
+    "kind": "ring of the pad",
+    "zoom": 389.8603702549072,
+    "seconds": 1.827668,
+    "frames": 217,
+    "wheel_frame_ms": 8.375671789473685,
+    "drift_in_px": 0.000016932674468116015,
+    "drift_out_px": 0.00001693265095164927,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 30.96875
+  },
+  {
+    "trip": 57,
+    "kind": "wall of the hole",
+    "zoom": 43.28761281083057,
+    "seconds": 1.443323875,
+    "frames": 182,
+    "wheel_frame_ms": 6.958619318181818,
+    "drift_in_px": 0.000017584880683706188,
+    "drift_out_px": 0.0000175848826676902,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.0
+  },
+  {
+    "trip": 58,
+    "kind": "ring of the pad",
+    "zoom": 157.38730431619044,
+    "seconds": 1.908917458,
+    "frames": 204,
+    "wheel_frame_ms": 9.849316519230769,
+    "drift_in_px": 0.000024824104507873633,
+    "drift_out_px": 0.000024824079985771375,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1490944,
+    "process_mb": 31.015625
+  },
+  {
+    "trip": 59,
+    "kind": "wall of the hole",
+    "zoom": 572.236765935022,
+    "seconds": 2.090449584,
+    "frames": 243,
+    "wheel_frame_ms": 9.422786728813557,
+    "drift_in_px": 0.000016016634990697085,
+    "drift_out_px": 0.000016016497170022925,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 31.015625
+  },
+  {
+    "trip": 60,
+    "kind": "ring of the pad",
+    "zoom": 63.53752638084484,
+    "seconds": 1.546187167,
+    "frames": 187,
+    "wheel_frame_ms": 7.460420304347826,
+    "drift_in_px": 0.00002954176346114771,
+    "drift_out_px": 0.000029541773161889557,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 62,
+    "held_bytes": 1490944,
+    "process_mb": 31.015625
+  },
+  {
+    "trip": 61,
+    "kind": "wall of the hole",
+    "zoom": 231.01297000831605,
+    "seconds": 1.691907375,
+    "frames": 209,
+    "wheel_frame_ms": 8.044182092592592,
+    "drift_in_px": 0.000029242903220439812,
+    "drift_out_px": 0.000029242818936844833,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.015625
+  },
+  {
+    "trip": 62,
+    "kind": "ring of the pad",
+    "zoom": 839.9287059458467,
+    "seconds": 1.8982269170000001,
+    "frames": 231,
+    "wheel_frame_ms": 8.073772177419354,
+    "drift_in_px": 9.085604508420887e-6,
+    "drift_out_px": 9.085679801829947e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 31.015625
+  },
+  {
+    "trip": 63,
+    "kind": "wall of the hole",
+    "zoom": 93.26033468832199,
+    "seconds": 1.649107208,
+    "frames": 193,
+    "wheel_frame_ms": 7.984424479166666,
+    "drift_in_px": 0.00004328220132812273,
+    "drift_out_px": 0.000043282190591552946,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 61,
+    "held_bytes": 1490944,
+    "process_mb": 31.015625
+  },
+  {
+    "trip": 64,
+    "kind": "ring of the pad",
+    "zoom": 339.0806681894053,
+    "seconds": 2.09467575,
+    "frames": 235,
+    "wheel_frame_ms": 9.462603428571429,
+    "drift_in_px": 0.00001561946296163214,
+    "drift_out_px": 0.000015619394226609677,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 54,
+    "held_bytes": 1490944,
+    "process_mb": 31.015625
+  },
+  {
+    "trip": 65,
+    "kind": "wall of the hole",
+    "zoom": 37.64935806792467,
+    "seconds": 1.472525208,
+    "frames": 179,
+    "wheel_frame_ms": 8.552303302325582,
+    "drift_in_px": 0.000020197095769376794,
+    "drift_out_px": 0.000020197101041519373,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 66,
+    "kind": "ring of the pad",
+    "zoom": 136.88745095370805,
+    "seconds": 1.8205211669999999,
+    "frames": 201,
+    "wheel_frame_ms": 8.856197705882353,
+    "drift_in_px": 0.000011533133615857222,
+    "drift_out_px": 0.00001153310287781624,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1490944,
+    "process_mb": 31.40625
+  },
+  {
+    "trip": 67,
+    "kind": "wall of the hole",
+    "zoom": 497.7023564332114,
+    "seconds": 1.770860042,
+    "frames": 220,
+    "wheel_frame_ms": 8.434116379310344,
+    "drift_in_px": 0.00001627027284186726,
+    "drift_out_px": 0.000016270377173354078,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 68,
+    "kind": "ring of the pad",
+    "zoom": 55.2617001985409,
+    "seconds": 1.552652208,
+    "frames": 185,
+    "wheel_frame_ms": 9.532957399999999,
+    "drift_in_px": 0.000028646220415634885,
+    "drift_out_px": 0.000028646209986043876,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 53,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 69,
+    "kind": "wall of the hole",
+    "zoom": 200.92330025650458,
+    "seconds": 1.802517916,
+    "frames": 226,
+    "wheel_frame_ms": 7.911879716981131,
+    "drift_in_px": 0.000029696400261670052,
+    "drift_out_px": 0.00002969637694250437,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 70,
+    "kind": "ring of the pad",
+    "zoom": 730.5271542664449,
+    "seconds": 1.8513698330000001,
+    "frames": 228,
+    "wheel_frame_ms": 8.056582655737705,
+    "drift_in_px": 8.75475103086528e-6,
+    "drift_out_px": 8.754700993141698e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 71,
+    "kind": "wall of the hole",
+    "zoom": 81.11308307896873,
+    "seconds": 1.636646542,
+    "frames": 193,
+    "wheel_frame_ms": 7.455065979166666,
+    "drift_in_px": 0.00003057713061265299,
+    "drift_out_px": 0.000030577126383460164,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 69,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 72,
+    "kind": "ring of the pad",
+    "zoom": 294.91507296470684,
+    "seconds": 1.669570583,
+    "frames": 212,
+    "wheel_frame_ms": 7.441725,
+    "drift_in_px": 9.175147367876346e-6,
+    "drift_out_px": 9.175138505015158e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 54,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 73,
+    "kind": "wall of the hole",
+    "zoom": 32.74549162877728,
+    "seconds": 1.519569416,
+    "frames": 176,
+    "wheel_frame_ms": 8.879771833333333,
+    "drift_in_px": 7.785203904046734e-6,
+    "drift_out_px": 7.785208918994791e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 74,
+    "kind": "ring of the pad",
+    "zoom": 119.05772393787834,
+    "seconds": 1.9943466669999999,
+    "frames": 218,
+    "wheel_frame_ms": 9.65934166,
+    "drift_in_px": 0.00001735711029634969,
+    "drift_out_px": 0.000017357095624190783,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 75,
+    "kind": "wall of the hole",
+    "zoom": 432.87612810830615,
+    "seconds": 1.801300292,
+    "frames": 220,
+    "wheel_frame_ms": 7.662852724137932,
+    "drift_in_px": 9.543448548629447e-6,
+    "drift_out_px": 9.543563766810433e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 31.046875
+  },
+  {
+    "trip": 76,
+    "kind": "ring of the pad",
+    "zoom": 48.06380863064391,
+    "seconds": 1.607250333,
+    "frames": 185,
+    "wheel_frame_ms": 7.878623155555556,
+    "drift_in_px": 5.135702154192861e-6,
+    "drift_out_px": 5.135712853519724e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 52,
+    "held_bytes": 1490944,
+    "process_mb": 31.046875
+  },
+  {
+    "trip": 77,
+    "kind": "wall of the hole",
+    "zoom": 174.7528400007683,
+    "seconds": 1.685790042,
+    "frames": 204,
+    "wheel_frame_ms": 7.595266826923076,
+    "drift_in_px": 7.785123030305984e-6,
+    "drift_out_px": 7.78510457816035e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 61,
+    "held_bytes": 1490944,
+    "process_mb": 31.046875
+  },
+  {
+    "trip": 78,
+    "kind": "ring of the pad",
+    "zoom": 635.375263808448,
+    "seconds": 1.888925416,
+    "frames": 226,
+    "wheel_frame_ms": 7.863688883333333,
+    "drift_in_px": 0.00003067454803132091,
+    "drift_out_px": 0.00003067457363200773,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.03125
+  },
+  {
+    "trip": 79,
+    "kind": "wall of the hole",
+    "zoom": 70.54802310718645,
+    "seconds": 1.833235917,
+    "frames": 209,
+    "wheel_frame_ms": 9.281417553191488,
+    "drift_in_px": 9.959523886608967e-6,
+    "drift_out_px": 9.959532610743787e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 63,
+    "held_bytes": 1490944,
+    "process_mb": 31.0625
+  },
+  {
+    "trip": 80,
+    "kind": "ring of the pad",
+    "zoom": 256.5020905680046,
+    "seconds": 1.8631711659999999,
+    "frames": 212,
+    "wheel_frame_ms": 7.825644709090909,
+    "drift_in_px": 0.00001545309301618106,
+    "drift_out_px": 0.000015453113707376115,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 31.0625
+  },
+  {
+    "trip": 81,
+    "kind": "wall of the hole",
+    "zoom": 932.60334688322,
+    "seconds": 1.790216834,
+    "frames": 231,
+    "wheel_frame_ms": 7.1543373548387095,
+    "drift_in_px": 0.000024430922778742492,
+    "drift_out_px": 0.000024431005684088664,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 82,
+    "kind": "ring of the pad",
+    "zoom": 103.55033664891307,
+    "seconds": 1.5068657079999999,
+    "frames": 196,
+    "wheel_frame_ms": 6.9840527346938766,
+    "drift_in_px": 0.000021758904622927068,
+    "drift_out_px": 0.00002175888564357392,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 57,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 83,
+    "kind": "wall of the hole",
+    "zoom": 376.49358067924675,
+    "seconds": 1.629348333,
+    "frames": 217,
+    "wheel_frame_ms": 7.007357456140351,
+    "drift_in_px": 0.00002089949674735328,
+    "drift_out_px": 0.000020899373122041596,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 84,
+    "kind": "ring of the pad",
+    "zoom": 41.803449618514534,
+    "seconds": 1.651092792,
+    "frames": 201,
+    "wheel_frame_ms": 7.7298380681818175,
+    "drift_in_px": 0.00002731321590510256,
+    "drift_out_px": 0.000027313209958820645,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 61,
+    "held_bytes": 1490944,
+    "process_mb": 31.09375
+  },
+  {
+    "trip": 85,
+    "kind": "wall of the hole",
+    "zoom": 151.99110829529332,
+    "seconds": 1.6476095,
+    "frames": 201,
+    "wheel_frame_ms": 7.781937901960784,
+    "drift_in_px": 3.741365879416167e-6,
+    "drift_out_px": 3.7413643954750186e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.09375
+  },
+  {
+    "trip": 86,
+    "kind": "ring of the pad",
+    "zoom": 552.6170019854087,
+    "seconds": 1.721799334,
+    "frames": 223,
+    "wheel_frame_ms": 6.997637,
+    "drift_in_px": 0.000015080898816468356,
+    "drift_out_px": 0.000015080811378597295,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1490944,
+    "process_mb": 31.09375
+  },
+  {
+    "trip": 87,
+    "kind": "wall of the hole",
+    "zoom": 61.35907273413173,
+    "seconds": 1.508104875,
+    "frames": 187,
+    "wheel_frame_ms": 6.7480308043478265,
+    "drift_in_px": 0.000011050527822191457,
+    "drift_out_px": 0.000011050527671854532,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 68,
+    "held_bytes": 1490944,
+    "process_mb": 31.09375
+  },
+  {
+    "trip": 88,
+    "kind": "ring of the pad",
+    "zoom": 223.09243744089835,
+    "seconds": 1.6735509579999999,
+    "frames": 209,
+    "wheel_frame_ms": 8.075452925925926,
+    "drift_in_px": 0.000020247757138108253,
+    "drift_out_px": 0.00002024780454662753,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 49,
+    "held_bytes": 1490944,
+    "process_mb": 31.09375
+  },
+  {
+    "trip": 89,
+    "kind": "wall of the hole",
+    "zoom": 811.1308307896873,
+    "seconds": 1.95331525,
+    "frames": 249,
+    "wheel_frame_ms": 8.529889344262296,
+    "drift_in_px": 0.000010609291481044651,
+    "drift_out_px": 0.000010609458962984735,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.09375
+  },
+  {
+    "trip": 90,
+    "kind": "ring of the pad",
+    "zoom": 90.06280202112787,
+    "seconds": 1.675486375,
+    "frames": 193,
+    "wheel_frame_ms": 8.171360250000001,
+    "drift_in_px": 0.000016326057897069096,
+    "drift_out_px": 0.00001632605203767148,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 64,
+    "held_bytes": 1490944,
+    "process_mb": 31.46875
+  },
+  {
+    "trip": 91,
+    "kind": "wall of the hole",
+    "zoom": 327.45491628777285,
+    "seconds": 1.8063915000000001,
+    "frames": 215,
+    "wheel_frame_ms": 7.966771571428572,
+    "drift_in_px": 9.802173575892722e-6,
+    "drift_out_px": 9.80213165636526e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 30.96875
+  },
+  {
+    "trip": 92,
+    "kind": "ring of the pad",
+    "zoom": 36.35850861168578,
+    "seconds": 1.379608,
+    "frames": 179,
+    "wheel_frame_ms": 7.880244186046512,
+    "drift_in_px": 0.000020055523743796817,
+    "drift_out_px": 0.000020055521808794525,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 52,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 93,
+    "kind": "wall of the hole",
+    "zoom": 132.19411484660287,
+    "seconds": 1.6593445,
+    "frames": 201,
+    "wheel_frame_ms": 8.156848862745099,
+    "drift_in_px": 0.000020366296164278236,
+    "drift_out_px": 0.000020366315035970873,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 56,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 94,
+    "kind": "ring of the pad",
+    "zoom": 480.6380863064389,
+    "seconds": 1.999223958,
+    "frames": 241,
+    "wheel_frame_ms": 7.546288086206896,
+    "drift_in_px": 0.000021369001198022043,
+    "drift_out_px": 0.000021368989065438304,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 62,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 95,
+    "kind": "wall of the hole",
+    "zoom": 53.3669923120631,
+    "seconds": 1.565650292,
+    "frames": 185,
+    "wheel_frame_ms": 7.508566666666666,
+    "drift_in_px": 0.000027941020129187914,
+    "drift_out_px": 0.000027941000572658978,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 51,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 96,
+    "kind": "ring of the pad",
+    "zoom": 194.03442495579156,
+    "seconds": 1.707610375,
+    "frames": 206,
+    "wheel_frame_ms": 8.178970924528302,
+    "drift_in_px": 0.000021747166651886373,
+    "drift_out_px": 0.000021747144028152157,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 60,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 97,
+    "kind": "wall of the hole",
+    "zoom": 705.4802310718645,
+    "seconds": 1.8340203339999999,
+    "frames": 228,
+    "wheel_frame_ms": 7.140862704918033,
+    "drift_in_px": 0.000023429379648000976,
+    "drift_out_px": 0.000023429264038361584,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 98,
+    "kind": "ring of the pad",
+    "zoom": 78.33203223083885,
+    "seconds": 1.610583792,
+    "frames": 190,
+    "wheel_frame_ms": 7.043500893617021,
+    "drift_in_px": 0.00002942902108215397,
+    "drift_out_px": 0.000029428992344917065,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 48,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  },
+  {
+    "trip": 99,
+    "kind": "wall of the hole",
+    "zoom": 284.8035868435802,
+    "seconds": 1.973512167,
+    "frames": 232,
+    "wheel_frame_ms": 8.508200745454547,
+    "drift_in_px": 3.962638741098527e-6,
+    "drift_out_px": 3.962664954339124e-6,
+    "entity": "J1.1 barrel",
+    "cell": [
+      512,
+      4096
+    ],
+    "made": 0,
+    "evicted": 0,
+    "cancelled": 50,
+    "held_bytes": 1490944,
+    "process_mb": 31.078125
+  }
+]

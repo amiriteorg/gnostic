@@ -1,0 +1,7 @@
+/target
+/out
+/web/dist
+.DS_Store
+/.tools
+/runs
+__pycache__/

@@ -1,0 +1,6 @@
+One gate of this pass failed: E05 Board, "largest error in the place of a face", 2.7138 px against a limit of 0.02 px.
+Cause: in one of 144000 pixels (63, 182) the ray grazes the rim of barrel J1.2. Double precision meets the rim, single
+precision the wall just inside it, 1.1 mm further along the ray. The gate took this distance along the ray for an error
+in the place of the face. The exact ray, moved by 0.001 px, meets the same face at the same distance.
+The gate now asks how far the exact ray has to move to meet the face on the screen. The limit is still 0.02 px. The
+result with the changed gate is in the later pass; this one stays as it was.

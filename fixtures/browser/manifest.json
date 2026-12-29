@@ -1,0 +1,568 @@
+{
+  "schema": 1,
+  "written_by": "gnostic-cli audit --write, from the archive itself",
+  "inputs": [
+    {
+      "path": "inputs/gnostic-studio.zip",
+      "bytes": 14439815,
+      "sha256": "08213ba55d88a3213d14147ab72bee16fd36312c21644e9e5f6289e95d9475d9"
+    },
+    {
+      "path": "inputs/gnostic-source-register.csv",
+      "bytes": 26732,
+      "sha256": "05aab96d93035b60c40cd44ad4b834103812f043e290134b279a15180d0726fe"
+    }
+  ],
+  "waived": [
+    "gnostic-3D.html",
+    "gnostic-seven.html",
+    "gnostic-rings.html"
+  ],
+  "archive": [
+    {
+      "path": "generated_images/exec-6aaa-CPU.png",
+      "bytes": 3029404,
+      "sha256": "b015cf788628e3ceb19cfa392740bfcbddb122769c3436433a367608dd771edf"
+    },
+    {
+      "path": "generated_images/exec-586c-DRAM.png",
+      "bytes": 2660641,
+      "sha256": "b06d1d7635476ea7046212f87fc456b8523ba2eb10d5433085b4ce368d991369"
+    },
+    {
+      "path": "generated_images/exec-36e5-GPU.png",
+      "bytes": 3370561,
+      "sha256": "7bf1efa00e43afce9f201b8245a909ddb27a6d5d93d9536ddf8f11193c4bcdd5"
+    },
+    {
+      "path": "generated_images/exec-c8f9-PCB.png",
+      "bytes": 2457372,
+      "sha256": "595451dfa210d1ac3386352fa9ca9db08bcc8e64ba3f0af6250d9bd0640922b6"
+    },
+    {
+      "path": "generated_images/exec-515d-CMOS.png",
+      "bytes": 2772395,
+      "sha256": "af9e7424451a86b873b8b10eb9904d806e482b4266d318156afecbea88539284"
+    },
+    {
+      "path": "engine/README.md",
+      "bytes": 2003,
+      "sha256": "52932a73b8031c8886dd0cb149fedeb2cb0ce2821550269a4ba0bf841ae85be6"
+    },
+    {
+      "path": "engine/main.js",
+      "bytes": 34533,
+      "sha256": "a5166f30ce6cb56a97d7ff74d3f98c606f3007abe6b145c78d33e193f0a2469b"
+    },
+    {
+      "path": "engine/ui",
+      "bytes": 5384,
+      "sha256": "5893af50fc2ac086e52a6bea5f5a1dbb41bfb2cf4c3beecee48e2c24cb4a693d"
+    },
+    {
+      "path": "engine/data.py",
+      "bytes": 1236,
+      "sha256": "7c7c8c7986e8d1579b1dc7d67169cd209ae723303af35f58235c305d292f0a41"
+    },
+    {
+      "path": "engine/make",
+      "bytes": 533,
+      "sha256": "22710b3cc2ad75bf6f09703c09bc3736fff3be33eba459ce4eadfc2ab809ec2f"
+    },
+    {
+      "path": "engine/mol.json",
+      "bytes": 534496,
+      "sha256": "8392fdf5a224ca9a38b5672c302a5876d095bbb2cd184d67a9d35bf47835e325"
+    },
+    {
+      "path": "engine/nerve.json",
+      "bytes": 1268974,
+      "sha256": "d1372fd2ec55016b874e1fcb426ec1a3d54ae025a8056c7284b4467c42620995"
+    },
+    {
+      "path": "engine/package-lock.json",
+      "bytes": 14177,
+      "sha256": "957c21c882eb56dfb1ce9d386927b9e314d3ac122df2ae0d2d06b5dfe51b0d35"
+    },
+    {
+      "path": "engine/package.json",
+      "bytes": 78,
+      "sha256": "b9dd3156dcc8fc6178930475875636c4981f574b9ca587be542020af2e3022c4"
+    },
+    {
+      "path": "engine/THREE-LICENSE.txt",
+      "bytes": 1081,
+      "sha256": "852e0e8699169bf9f6fdc6bda3e682d078dcbc738b5d33e74df594721bff271d"
+    }
+  ],
+  "stops": [
+    {
+      "id": "electricity/cable",
+      "pack": "electricity",
+      "chapter": 0,
+      "stop": 0,
+      "name": "Cable",
+      "title": "Coaxial line",
+      "reference": "https://hep.physics.illinois.edu/home/serrede/P436/Lecture_Notes/P436_Lect_02.pdf"
+    },
+    {
+      "id": "electricity/signal",
+      "pack": "electricity",
+      "chapter": 0,
+      "stop": 1,
+      "name": "Signal",
+      "title": "One travelling cycle",
+      "reference": "https://hep.physics.illinois.edu/home/serrede/P436/Lecture_Notes/P436_Lect_02.pdf"
+    },
+    {
+      "id": "electricity/power",
+      "pack": "electricity",
+      "chapter": 0,
+      "stop": 2,
+      "name": "Power",
+      "title": "Between conductors",
+      "reference": "https://hep.physics.illinois.edu/home/serrede/P436/Lecture_Notes/P436_Lect_02.pdf"
+    },
+    {
+      "id": "electricity/skin",
+      "pack": "electricity",
+      "chapter": 0,
+      "stop": 3,
+      "name": "Skin",
+      "title": "Skin effect",
+      "reference": "https://hep.physics.illinois.edu/home/serrede/P436/Lecture_Notes/P436_Lect_02.pdf"
+    },
+    {
+      "id": "muscle/bundle",
+      "pack": "muscle",
+      "chapter": 1,
+      "stop": 0,
+      "name": "Bundle",
+      "title": "Muscle fibres",
+      "reference": "https://www.rcsb.org/structure/1VOM"
+    },
+    {
+      "id": "muscle/sarcomere",
+      "pack": "muscle",
+      "chapter": 1,
+      "stop": 1,
+      "name": "Sarcomere",
+      "title": "Sliding filaments",
+      "reference": "https://www.rcsb.org/structure/1VOM"
+    },
+    {
+      "id": "muscle/motor",
+      "pack": "muscle",
+      "chapter": 1,
+      "stop": 2,
+      "name": "Motor",
+      "title": "Myosin motor",
+      "reference": "https://www.rcsb.org/structure/1VOM"
+    },
+    {
+      "id": "muscle/pocket",
+      "pack": "muscle",
+      "chapter": 1,
+      "stop": 3,
+      "name": "Pocket",
+      "title": "Nucleotide pocket",
+      "reference": "https://www.rcsb.org/structure/1VOM"
+    },
+    {
+      "id": "copper/wire",
+      "pack": "copper",
+      "chapter": 2,
+      "stop": 0,
+      "name": "Wire",
+      "title": "A permanent bend",
+      "reference": "https://www.npl.washington.edu/majorana/sites/sand.npl.washington.edu.majorana/files/Suriano_Dissertation.pdf"
+    },
+    {
+      "id": "copper/slip",
+      "pack": "copper",
+      "chapter": 2,
+      "stop": 1,
+      "name": "Slip",
+      "title": "A slip step",
+      "reference": "https://www.npl.washington.edu/majorana/sites/sand.npl.washington.edu.majorana/files/Suriano_Dissertation.pdf"
+    },
+    {
+      "id": "copper/plane",
+      "pack": "copper",
+      "chapter": 2,
+      "stop": 2,
+      "name": "Plane",
+      "title": "Crystal glide",
+      "reference": "https://www.npl.washington.edu/majorana/sites/sand.npl.washington.edu.majorana/files/Suriano_Dissertation.pdf"
+    },
+    {
+      "id": "copper/core",
+      "pack": "copper",
+      "chapter": 2,
+      "stop": 3,
+      "name": "Core",
+      "title": "Inside the front",
+      "reference": "https://www.npl.washington.edu/majorana/sites/sand.npl.washington.edu.majorana/files/Suriano_Dissertation.pdf"
+    },
+    {
+      "id": "magnetism/coil",
+      "pack": "magnetism",
+      "chapter": 3,
+      "stop": 0,
+      "name": "Coil",
+      "title": "A wound core",
+      "reference": "https://smfi.unipr.it/sites/smfi/files/2024-05/Valeriy_Slastikov-Lecture1.pdf"
+    },
+    {
+      "id": "magnetism/domains",
+      "pack": "magnetism",
+      "chapter": 3,
+      "stop": 1,
+      "name": "Domains",
+      "title": "Domains expand",
+      "reference": "https://smfi.unipr.it/sites/smfi/files/2024-05/Valeriy_Slastikov-Lecture1.pdf"
+    },
+    {
+      "id": "magnetism/wall",
+      "pack": "magnetism",
+      "chapter": 3,
+      "stop": 2,
+      "name": "Wall",
+      "title": "A Bloch wall",
+      "reference": "https://smfi.unipr.it/sites/smfi/files/2024-05/Valeriy_Slastikov-Lecture1.pdf"
+    },
+    {
+      "id": "magnetism/moments",
+      "pack": "magnetism",
+      "chapter": 3,
+      "stop": 3,
+      "name": "Moments",
+      "title": "Local moments",
+      "reference": "https://smfi.unipr.it/sites/smfi/files/2024-05/Valeriy_Slastikov-Lecture1.pdf"
+    },
+    {
+      "id": "nerve/fascicle",
+      "pack": "nerve",
+      "chapter": 4,
+      "stop": 0,
+      "name": "Fascicle",
+      "title": "Nerve fibres",
+      "reference": "https://www.rcsb.org/structure/6J8J"
+    },
+    {
+      "id": "nerve/impulse",
+      "pack": "nerve",
+      "chapter": 4,
+      "stop": 1,
+      "name": "Impulse",
+      "title": "A voltage pulse",
+      "reference": "https://www.rcsb.org/structure/6J8J"
+    },
+    {
+      "id": "nerve/channel",
+      "pack": "nerve",
+      "chapter": 4,
+      "stop": 2,
+      "name": "Channel",
+      "title": "Sodium channel",
+      "reference": "https://www.rcsb.org/structure/6J8J"
+    },
+    {
+      "id": "nerve/filter",
+      "pack": "nerve",
+      "chapter": 4,
+      "stop": 3,
+      "name": "Filter",
+      "title": "Selectivity filter",
+      "reference": "https://www.rcsb.org/structure/6J8J"
+    },
+    {
+      "id": "tunnelling/probe",
+      "pack": "tunnelling",
+      "chapter": 5,
+      "stop": 0,
+      "name": "Probe",
+      "title": "Scanning probe",
+      "reference": "https://web.stanford.edu/group/photontheory/STM.html"
+    },
+    {
+      "id": "tunnelling/apex",
+      "pack": "tunnelling",
+      "chapter": 5,
+      "stop": 1,
+      "name": "Apex",
+      "title": "Tip over a terrace",
+      "reference": "https://web.stanford.edu/group/photontheory/STM.html"
+    },
+    {
+      "id": "tunnelling/atoms",
+      "pack": "tunnelling",
+      "chapter": 5,
+      "stop": 2,
+      "name": "Atoms",
+      "title": "The last few atoms",
+      "reference": "https://web.stanford.edu/group/photontheory/STM.html"
+    },
+    {
+      "id": "tunnelling/barrier",
+      "pack": "tunnelling",
+      "chapter": 5,
+      "stop": 3,
+      "name": "Barrier",
+      "title": "Across the gap",
+      "reference": "https://web.stanford.edu/group/photontheory/STM.html"
+    },
+    {
+      "id": "gravity/field",
+      "pack": "gravity",
+      "chapter": 6,
+      "stop": 0,
+      "name": "Field",
+      "title": "Foreground mass",
+      "reference": "https://www.astro.sunysb.edu/lattimer/AST390/gr_lens.pdf"
+    },
+    {
+      "id": "gravity/paths",
+      "pack": "gravity",
+      "chapter": 6,
+      "stop": 1,
+      "name": "Paths",
+      "title": "Two ways around",
+      "reference": "https://www.astro.sunysb.edu/lattimer/AST390/gr_lens.pdf"
+    },
+    {
+      "id": "gravity/ring",
+      "pack": "gravity",
+      "chapter": 6,
+      "stop": 2,
+      "name": "Ring",
+      "title": "Einstein ring",
+      "reference": "https://www.astro.sunysb.edu/lattimer/AST390/gr_lens.pdf"
+    },
+    {
+      "id": "gravity/arc",
+      "pack": "gravity",
+      "chapter": 6,
+      "stop": 3,
+      "name": "Arc",
+      "title": "A stretched image",
+      "reference": "https://www.astro.sunysb.edu/lattimer/AST390/gr_lens.pdf"
+    },
+    {
+      "id": "cpu/package",
+      "pack": "cpu",
+      "chapter": 7,
+      "stop": 0,
+      "name": "Package",
+      "title": "Under the lid",
+      "reference": "https://courses.cs.umbc.edu/graduate/CMPE640/Fall20/cpatel2/lectures/lect06_mos.pdf"
+    },
+    {
+      "id": "cpu/core",
+      "pack": "cpu",
+      "chapter": 7,
+      "stop": 1,
+      "name": "Core",
+      "title": "Logic and cache",
+      "reference": "https://courses.cs.umbc.edu/graduate/CMPE640/Fall20/cpatel2/lectures/lect06_mos.pdf"
+    },
+    {
+      "id": "cpu/wiring",
+      "pack": "cpu",
+      "chapter": 7,
+      "stop": 2,
+      "name": "Wiring",
+      "title": "Interconnect stack",
+      "reference": "https://courses.cs.umbc.edu/graduate/CMPE640/Fall20/cpatel2/lectures/lect06_mos.pdf"
+    },
+    {
+      "id": "cpu/gate",
+      "pack": "cpu",
+      "chapter": 7,
+      "stop": 3,
+      "name": "Gate",
+      "title": "Forming a channel",
+      "reference": "https://courses.cs.umbc.edu/graduate/CMPE640/Fall20/cpatel2/lectures/lect06_mos.pdf"
+    },
+    {
+      "id": "dram/dimm",
+      "pack": "dram",
+      "chapter": 8,
+      "stop": 0,
+      "name": "DIMM",
+      "title": "A memory module",
+      "reference": "https://www.cs.toronto.edu/~pekhimenko/Papers/aldram-hpca21.pdf"
+    },
+    {
+      "id": "dram/bank",
+      "pack": "dram",
+      "chapter": 8,
+      "stop": 1,
+      "name": "Bank",
+      "title": "Repeated banks",
+      "reference": "https://www.cs.toronto.edu/~pekhimenko/Papers/aldram-hpca21.pdf"
+    },
+    {
+      "id": "dram/row",
+      "pack": "dram",
+      "chapter": 8,
+      "stop": 2,
+      "name": "Row",
+      "title": "Selecting a row",
+      "reference": "https://www.cs.toronto.edu/~pekhimenko/Papers/aldram-hpca21.pdf"
+    },
+    {
+      "id": "dram/cell",
+      "pack": "dram",
+      "chapter": 8,
+      "stop": 3,
+      "name": "Cell",
+      "title": "Reading one bit",
+      "reference": "https://www.cs.toronto.edu/~pekhimenko/Papers/aldram-hpca21.pdf"
+    },
+    {
+      "id": "gpu/board",
+      "pack": "gpu",
+      "chapter": 9,
+      "stop": 0,
+      "name": "Board",
+      "title": "A wide memory bus",
+      "reference": "https://docs.nvidia.com/cuda/cuda-programming-guide/03-advanced/advanced-kernel-programming.html"
+    },
+    {
+      "id": "gpu/die",
+      "pack": "gpu",
+      "chapter": 9,
+      "stop": 1,
+      "name": "Die",
+      "title": "Repeated compute tiles",
+      "reference": "https://docs.nvidia.com/cuda/cuda-programming-guide/03-advanced/advanced-kernel-programming.html"
+    },
+    {
+      "id": "gpu/cluster",
+      "pack": "gpu",
+      "chapter": 9,
+      "stop": 2,
+      "name": "Cluster",
+      "title": "Inside a cluster",
+      "reference": "https://docs.nvidia.com/cuda/cuda-programming-guide/03-advanced/advanced-kernel-programming.html"
+    },
+    {
+      "id": "gpu/warp",
+      "pack": "gpu",
+      "chapter": 9,
+      "stop": 3,
+      "name": "Warp",
+      "title": "A divergent branch",
+      "reference": "https://docs.nvidia.com/cuda/cuda-programming-guide/03-advanced/advanced-kernel-programming.html"
+    },
+    {
+      "id": "pcb/board",
+      "pack": "pcb",
+      "chapter": 10,
+      "stop": 0,
+      "name": "Board",
+      "title": "Board routing",
+      "reference": "https://www.ti.com/lit/ug/snla187/snla187.pdf"
+    },
+    {
+      "id": "pcb/stack",
+      "pack": "pcb",
+      "chapter": 10,
+      "stop": 1,
+      "name": "Stack",
+      "title": "Separate layers",
+      "reference": "https://www.ti.com/lit/ug/snla187/snla187.pdf"
+    },
+    {
+      "id": "pcb/via",
+      "pack": "pcb",
+      "chapter": 10,
+      "stop": 2,
+      "name": "Via",
+      "title": "A plated barrel",
+      "reference": "https://www.ti.com/lit/ug/snla187/snla187.pdf"
+    },
+    {
+      "id": "pcb/trace",
+      "pack": "pcb",
+      "chapter": 10,
+      "stop": 3,
+      "name": "Trace",
+      "title": "Signal and return",
+      "reference": "https://www.ti.com/lit/ug/snla187/snla187.pdf"
+    },
+    {
+      "id": "camera/sensor",
+      "pack": "camera",
+      "chapter": 11,
+      "stop": 0,
+      "name": "Sensor",
+      "title": "Behind the lens",
+      "reference": "https://www.sony-semicon.com/en/technology/is/back-illuminated.html"
+    },
+    {
+      "id": "camera/mosaic",
+      "pack": "camera",
+      "chapter": 11,
+      "stop": 1,
+      "name": "Mosaic",
+      "title": "A Bayer mosaic",
+      "reference": "https://www.sony-semicon.com/en/technology/is/back-illuminated.html"
+    },
+    {
+      "id": "camera/pixel",
+      "pack": "camera",
+      "chapter": 11,
+      "stop": 2,
+      "name": "Pixel",
+      "title": "One photosite",
+      "reference": "https://www.sony-semicon.com/en/technology/is/back-illuminated.html"
+    },
+    {
+      "id": "camera/exposure",
+      "pack": "camera",
+      "chapter": 11,
+      "stop": 3,
+      "name": "Exposure",
+      "title": "Collecting charge",
+      "reference": "https://www.sony-semicon.com/en/technology/is/back-illuminated.html"
+    },
+    {
+      "id": "nand/ssd",
+      "pack": "nand",
+      "chapter": 12,
+      "stop": 0,
+      "name": "SSD",
+      "title": "Solid-state storage",
+      "reference": "https://www.kioxia.com/en-jp/rd/technology/topics/topics-95.html"
+    },
+    {
+      "id": "nand/stack",
+      "pack": "nand",
+      "chapter": 12,
+      "stop": 1,
+      "name": "Stack",
+      "title": "Layers of dies",
+      "reference": "https://www.kioxia.com/en-jp/rd/technology/topics/topics-95.html"
+    },
+    {
+      "id": "nand/string",
+      "pack": "nand",
+      "chapter": 12,
+      "stop": 2,
+      "name": "String",
+      "title": "A vertical string",
+      "reference": "https://www.kioxia.com/en-jp/rd/technology/topics/topics-95.html"
+    },
+    {
+      "id": "nand/trap",
+      "pack": "nand",
+      "chapter": 12,
+      "stop": 3,
+      "name": "Trap",
+      "title": "Charge trapping",
+      "reference": "https://www.kioxia.com/en-jp/rd/technology/topics/topics-95.html"
+    }
+  ]
+}

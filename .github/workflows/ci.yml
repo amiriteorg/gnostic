@@ -1,0 +1,33 @@
+name: checks
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+jobs:
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt clippy && rustup target add wasm32-unknown-unknown
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy -p gnostic --target wasm32-unknown-unknown --locked -- -D warnings
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fetch --locked
+      # Everything after this has to work without a network.
+      - run: cargo test --workspace --locked --offline
+      - run: cargo run -p gnostic-cli --locked --offline -- audit fixtures/browser --expect-stops 52
+      - run: cargo run --release -p gnostic-cli --locked --offline -- verify all --require-ledgers --report out/qualification
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-${{ matrix.os }}
+          path: out/qualification

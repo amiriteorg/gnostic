@@ -1,0 +1,16 @@
+{
+ "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+ "samples_per_half": 16384,
+ "size": [
+  160,
+  120
+ ],
+ "seconds": {
+  "16384 samples, seed 1": 55.53,
+  "16384 samples, seed 2": 54.237,
+  "4 samples, seed 54": 0.013,
+  "16 samples, seed 66": 0.051,
+  "64 samples, seed 114": 0.203,
+  "256 samples, seed 306": 0.82
+ }
+}

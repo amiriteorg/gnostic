@@ -1,0 +1,12 @@
+Window 1920x1018, 2026-12-29 about 10:48. Beside it ran another program (about 90 % of the card when alone) and, in a
+loop, gnostic-cli picture "memory cell" --size 1280x800 --samples 128. Old: source 660505901249. New: the same with the
+change in apps/gnostic/src/desk/paint.rs that is part of 042b5ef5b403.
+| Stop | Eye | Frame, median / 95 % / 99 % ms | Refreshes missed | Card done, median / 95 % ms | Own work, 95 % ms | Pixels traced | Samples |
+old | Board | moving | 33.4 / 66.9 / 83.5 | 56.6 % | 66.0 / 115.5 | 1.7 | 1920x1024 (1200x640 to 1920x1024) | 1 |
+old | Board | at rest | 33.4 / 67.8 / 83.8 | 54.6 % | 61.8 / 113.1 | 1.9 | 1920x1018 | 164 |
+new | Board | moving | 16.7 / 33.5 / 50.0 | 23.1 % | 28.9 / 57.0 | 1.2 | 720x384 (480x256 to 1200x640) | 1 |
+new | Board | at rest | 16.7 / 50.0 / 66.9 | 23.7 % | 19.8 / 58.3 | 1.0 | 1920x1018 | 52 |
+old | Memory cell | moving | 16.9 / 50.0 / 50.3 | 33.8 % | 37.1 / 64.3 | 1.5 | 480x256 (480x256 to 720x384) | 1 |
+old | Memory cell | at rest | 16.7 / 50.0 / 83.1 | 28.7 % | 28.6 / 66.2 | 1.1 | 1920x1018 (480x256 to 1920x1018) | 18 |
+new | Memory cell | moving | 16.8 / 33.9 / 50.3 | 30.3 % | 37.1 / 59.9 | 0.9 | 480x256 | 1 |
+new | Memory cell | at rest | 16.7 / 17.1 / 33.3 | 4.1 % | 10.9 / 28.2 | 0.7 | 1920x1018 (480x256 to 1920x1018) | 6 |

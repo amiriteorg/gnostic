@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "board-read-01",
+  "clock": { "tick_s": "1e-15", "first_window_ticks": 10000 },
+  "participants": ["supply", "pcb", "package", "dram", "heat"],
+  "ports": [
+    ["supply.out", "pcb.in", "electrical_pair"],
+    ["pcb.out", "package.in", "electrical_pair"],
+    ["package.out", "dram.vdd", "electrical_pair"],
+    ["pcb.loss", "heat.board", "energy_J"],
+    ["package.loss", "heat.package", "energy_J"],
+    ["dram.loss", "heat.die", "energy_J"],
+    ["heat.local_T", "pcb.temperature", "temperature_K"],
+    ["heat.package_T", "package.temperature", "temperature_K"],
+    ["heat.die_T", "dram.temperature", "temperature_K"]
+  ],
+  "probes": ["pcb.pad.V", "dram.BL.V", "heat.die_T"],
+  "parameters": {
+    "supply.voltage_V": 1.0,
+    "supply.resistance_ohm": 0.005,
+    "supply.inductance_H": 2e-8,
+    "pcb.copper_tcr_per_K": 0.00393,
+    "package.copper_tcr_per_K": 0.00393,
+    "dram.columns_n": 8192,
+    "dram.ones_ratio": 0.5,
+    "dram.capacitance_F": 1e-8,
+    "dram.periphery_ohm": 8.0,
+    "dram.periphery_tcr_per_K": -0.005,
+    "heat.h_W_m2K": 10.0,
+    "heat.ambient_K": 300.0,
+    "heat.start_K": 300.0
+  },
+  "sources": {
+    "supply": "assumed bench supply with a short cable",
+    "pcb": "fixtures/board-read-01/board.kicad_pcb, copper near 300 K",
+    "package": "fixtures/board-read-01/memory-16.json, copper near 300 K",
+    "dram": "synthetic device, packs/dram; one page of 1 KB is opened again and again; the rest of the die is an assumed resistance",
+    "heat": "free convection in still air, assumed; no measurement"
+  }
+}

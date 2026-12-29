@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "files": {
+    "board-read-01/board-slot.drl": {
+      "sha256": "543277b8088cba28c6d5783b7fa8579f7f4d2f8f054eb77267b6edefeee9e627",
+      "licence": "MIT",
+      "source": "tools/make-board.py"
+    },
+    "board-read-01/board-slot.kicad_pcb": {
+      "sha256": "96d0222fef3e1710afc2910de48b80000b570854914c421956c7aa13987bdac7",
+      "licence": "MIT",
+      "source": "tools/make-board.py"
+    },
+    "board-read-01/board.drl": {
+      "sha256": "543277b8088cba28c6d5783b7fa8579f7f4d2f8f054eb77267b6edefeee9e627",
+      "licence": "MIT",
+      "source": "tools/make-board.py"
+    },
+    "board-read-01/board.kicad_pcb": {
+      "sha256": "9faf99ca865cfa767f38a76bf7b86140f646246041845801e5e3d665082bc968",
+      "licence": "MIT",
+      "source": "tools/make-board.py"
+    },
+    "board-read-01/derived.json": {
+      "sha256": "aafb6123f218f1d4882511e85f5362876f1825a7302de01b4f25bcb42a63c071",
+      "licence": "MIT",
+      "source": "gnostic-cli derive --write"
+    },
+    "board-read-01/die-stack.json": {
+      "sha256": "b04c2d5b7911af3e244b2bdec40859e236bd3aa0f900bd15a576cf07241d5261",
+      "licence": "MIT",
+      "source": "tools/make-die.py"
+    },
+    "board-read-01/die.gds": {
+      "sha256": "06479011a9c370493e9dc60535ee197a0ebe3ae6a10f1de26bce43700b5530b1",
+      "licence": "MIT",
+      "source": "tools/make-die.py"
+    },
+    "board-read-01/die.oas": {
+      "sha256": "4746453fe5c0673513d8977993bbe514e81e034e36e448b32a89532360bc5087",
+      "licence": "MIT",
+      "source": "tools/make-die.py"
+    },
+    "board-read-01/memory-16.json": {
+      "sha256": "b1d52063c0779b3ebc6606bc76e0c9e29fea306620291a340b9a3d1924051ba6",
+      "licence": "MIT",
+      "source": "tools/make-board.py"
+    },
+    "board-read-01/memory-16.step": {
+      "sha256": "782fca3382c3d7c40259fbf0274af5e6611d569ed0cc985c52b6506adbb262f3",
+      "licence": "MIT",
+      "source": "tools/make-step.py"
+    },
+    "materials/ilm_l3_37_metallic.f32": {
+      "sha256": "d8291d2bcb4a4e737c6a5f4479af9aca1693c0ff2f874db6dfbdab207a877795",
+      "licence": "CC0-1.0",
+      "source": "bench/E05/r02/render.py table, from ilm_l3_37_metallic_rgb.bsdf of the RGL material database (EPFL), sha256 5a6a5ed609d718f4fd752038fa091644c13d23816994a0bfbd6fad505e7c2fa6"
+    },
+    "r02/scenes.json": {
+      "sha256": "23bdb7c1904fb993a8b3d956bbaddd4f1b9cde72a3de23582b7d3288010635ff",
+      "licence": "MIT",
+      "source": "written by hand for R02"
+    }
+  }
+}

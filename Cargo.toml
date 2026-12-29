@@ -1,0 +1,79 @@
+[workspace]
+resolver = "3"
+members = ["apps/*", "crates/*", "packs/*", "experiments", "fixtures/oracles", "tests/system"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license = "MIT"
+authors = ["Apostate Research"]
+
+[workspace.dependencies]
+gnostic-units = { path = "crates/units" }
+gnostic-frames = { path = "crates/frames" }
+gnostic-world = { path = "crates/world" }
+gnostic-coupler = { path = "crates/coupler" }
+gnostic-navigation = { path = "crates/navigation" }
+gnostic-store = { path = "crates/store" }
+gnostic-workers = { path = "crates/workers" }
+gnostic-observe = { path = "crates/observe" }
+gnostic-render = { path = "crates/render" }
+gnostic-reference = { path = "crates/reference" }
+gnostic-electricity = { path = "packs/electricity" }
+gnostic-board = { path = "packs/board" }
+gnostic-dram = { path = "packs/dram" }
+gnostic-optics = { path = "packs/optics" }
+gnostic-rings = { path = "packs/rings" }
+gnostic-circuit = { path = "crates/circuit" }
+gnostic-experiments = { path = "experiments" }
+gnostic-oracles = { path = "fixtures/oracles" }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+libm = "0.2"
+sha2 = "0.10"
+bytemuck = { version = "1", features = ["derive"] }
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "wgsl", "metal", "dx12", "vulkan", "webgpu", "webgl"] }
+winit = "=0.30.13"
+egui = { version = "=0.38.1", default-features = false }
+egui-winit = { version = "=0.38.1", default-features = false }
+egui-wgpu = { version = "=0.38.1", default-features = false }
+pollster = "0.4"
+log = "0.4"
+web-time = "1"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+# Science crates stay optimised in development: tests integrate and convolve.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+# Field solutions on a hundred thousand nodes, and circuits solved millions of times.
+[profile.dev.package.gnostic-board]
+opt-level = 3
+[profile.dev.package.gnostic-circuit]
+opt-level = 3
+[profile.dev.package.gnostic-coupler]
+opt-level = 3
+[profile.dev.package.gnostic-dram]
+opt-level = 3
+[profile.dev.package.gnostic-experiments]
+opt-level = 3
+[profile.dev.package.gnostic-reference]
+opt-level = 3
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

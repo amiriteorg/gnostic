@@ -1,0 +1,2 @@
+work 188.623544254
+# checkpoints written 200, restored 600

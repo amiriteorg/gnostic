@@ -1,0 +1,24 @@
+11:08:50 gnostic[22152]=65% WindowServer[173]=10% python3.13[20286]=5%
+11:08:55 gnostic[22152]=80% WindowServer[173]=11% python3.13[20286]=8%
+11:09:01 gnostic[22152]=64% WindowServer[173]=25% python3.13[20285]=5%
+11:09:06 gnostic[22152]=50% WindowServer[173]=41% python3.13[20285]=4% python3.13[20286]=1%
+11:09:11 gnostic[22152]=60% WindowServer[173]=27% python3.13[20285]=7% python3.13[20286]=5%
+11:09:16 gnostic[22152]=52% WindowServer[173]=36% python3.13[20286]=9%
+11:09:22 gnostic[22152]=47% WindowServer[173]=46% python3.13[20285]=5%
+11:09:27 gnostic[22152]=60% WindowServer[173]=34% python3.13[20286]=3% python3.13[20285]=1%
+11:09:32 gnostic[22152]=51% WindowServer[173]=39% python3.13[20285]=6% python3.13[20286]=3%
+11:09:37 gnostic[22152]=65% WindowServer[173]=27% python3.13[20286]=7% python3.13[20285]=1%
+11:09:43 gnostic[22152]=48% WindowServer[173]=36% python3.13[20285]=9% python3.13[20286]=6%
+11:09:48 WindowServer[173]=45% gnostic[22152]=43% python3.13[20286]=5% python3.13[20285]=2%
+11:09:53 gnostic[22152]=47% WindowServer[173]=42% python3.13[20286]=6% python3.13[20285]=5%
+11:09:58 gnostic[22152]=43% WindowServer[173]=36% python3.13[20286]=10% python3.13[20285]=8%
+11:10:03 gnostic[22152]=51% WindowServer[173]=40% python3.13[20285]=5% python3.13[20286]=3%
+11:10:08 WindowServer[173]=47% gnostic[22152]=41% python3.13[20286]=6% python3.13[20285]=3% NotificationCent[80787]=1%
+11:10:14 WindowServer[173]=46% gnostic[22152]=42% python3.13[20285]=8% python3.13[20286]=2%
+11:10:19 WindowServer[173]=61% gnostic[22152]=33% python3.13[20286]=4% python3.13[20285]=2%
+11:10:24 WindowServer[173]=46% gnostic[22152]=37% python3.13[20286]=9% python3.13[20285]=7%
+11:10:29 gnostic[22152]=49% WindowServer[173]=44% python3.13[20285]=5% python3.13[20286]=1%
+11:10:34 gnostic[22152]=44% WindowServer[173]=40% python3.13[20285]=8% python3.13[20286]=7%
+11:10:39 gnostic[22152]=46% WindowServer[173]=44% python3.13[20286]=7% python3.13[20285]=1%
+11:10:44 WindowServer[173]=57% gnostic[22152]=35% python3.13[20285]=5% python3.13[20286]=1%
+11:10:49 gnostic[23046]=23% WindowServer[173]=13% python3.13[20286]=10% python3.13[20285]=5%
