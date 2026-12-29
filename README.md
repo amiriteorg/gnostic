@@ -2,4 +2,63 @@
 
 # Gnostic
 
+[Open the atlas](https://gnostic.sh) · Part of [Apostate Research](https://apostate.sh), an independent lab sponsored by [amiriteorg](https://github.com/amiriteorg) · MIT licensed
+
+Eight things drawn at their real size and in their real motion, from a hydrogen atom to a black hole. Every scene is computed from the governing equations or built from measured data, live in the browser. Each one has a section called "What is real in this picture" that says what was measured, what was computed, what was assumed and what is false.
+
+![All eight scenes](stills/atlas.jpg)
+
+| Scene | Field | What drives the picture |
+|---|---|---|
+| Hydrogen | Quantum physics | Exact solutions of the Schrödinger equation, superposed; exact field of the radiating dipole |
+| Salt in water | Chemistry | Molecular dynamics of 216 ions and 3,484 water molecules |
+| ATP synthase | Biochemistry | Three cryo-electron microscopy structures, every atom, with motion between them |
+| Transistor | Electrical engineering | Poisson and drift–diffusion solver, plus one particle per conduction electron, in an atom-by-atom device |
+| Neuron | Neuroscience | A traced human cell; cable equation with sodium and potassium channels on 2,763 pieces |
+| The sky | Earth science | Light at eight wavelengths through an atmosphere of true thickness, scattered many times |
+| Black hole | Astrophysics | Light rays traced through the Kerr metric |
+| Curved space | Mathematics | Exact tilings of hyperbolic, flat and spherical space, seen from inside |
+
+## Run it
+
+```sh
+npm start      # serves the folder at http://localhost:8080
+npm test       # checks the physics against known values (Node 22 or later)
+```
+
+There is nothing to install or build. It needs a browser with WebGL2. Drag to turn, scroll to zoom, shift-drag to move, left and right arrows to change part, space to pause.
+
+## How it is put together
+
+- `js/main.js` is the page: routing, camera, controls, scale bar and the ruler.
+- `js/scenes/` holds one file per scene, with its text, its physics and its shaders.
+- `js/device.js` and `js/swarm.js` are the transistor solver and its electrons.
+- `js/bodies.js` draws atoms, ions and nerve branches as exact spheres and cones. `js/post.js` does focus, anti-aliasing and tone.
+- `data/` is what the scenes load. `tools/` holds the Python scripts that made it.
+
+## What the tests check
+
+Normalisation and dipole moments of the hydrogen states; cell sizes and angles of the tilings; Rayleigh scattering and the air column; resting voltage, spike height, spike width and conduction speed of the neuron; slope, current and electron count of the transistor, from both the solver and the particles; and the black hole's shadow, innermost orbit and conserved quantities.
+
+## Sources
+
+- ATP synthase: PDB [6OQR](https://www.rcsb.org/structure/6OQR), [6OQV](https://www.rcsb.org/structure/6OQV), [6OQW](https://www.rcsb.org/structure/6OQW) (Sobti et al., 2020). Its membrane is the equilibrated POPE bilayer shipped with OpenMM.
+- Neuron: [Allen Cell Types Database](https://celltypes.brain-map.org/experiment/morphology/562381210), specimen 562381210, © Allen Institute for Brain Science. Its [terms](https://alleninstitute.org/terms-of-use/) allow noncommercial use with citation. Channel kinetics from Pospischil et al., 2008.
+- Stars: NASA [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851). Earth by day and night, and its [clouds](https://visibleearth.nasa.gov/images/57747/blue-marble-clouds): NASA.
+- Salt: simulated for this project with [OpenMM](https://openmm.org), SPC/E water and Joung–Cheatham ions.
+- Type: STIX Two Text and Instrument Sans, both under the SIL Open Font License. The files and licenses are in `css/fonts/`.
+
+## License
+
+The code, text and salt simulation are under the [MIT License](LICENSE), copyright Apostate Research. Some files came from elsewhere and keep their own terms:
+
+| Files | Terms |
+|---|---|
+| `data/neuron.*` | © Allen Institute for Brain Science. [Noncommercial use with citation](https://alleninstitute.org/terms-of-use/). Replace these files before any commercial use. |
+| `data/atpase.*` | Protein structures from the Protein Data Bank, [CC0](https://www.rcsb.org/pages/policies). Membrane from [OpenMM](https://github.com/openmm/openmm). |
+| `data/earth.jpg`, `night.jpg`, `clouds.jpg`, `sky.jpg` | NASA imagery, free to use under its [media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). NASA does not endorse this project. |
+| `css/fonts/` | SIL Open Font License, included beside the fonts. |
+
+To host your own copy, change the name and route in `wrangler.jsonc` and set `CLOUDFLARE_ACCOUNT_ID` in a `.env` file, then run `npm run deploy`. Any static file host works too: serve what `npm run site` puts in `dist/`.
+
 Created in [T3 Code](https://t3.codes).

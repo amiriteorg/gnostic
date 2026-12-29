@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gnostic atlas</title>
+<meta name="claude:search" content="An interactive science atlas of full-screen, computed 3D scenes arranged by physical size, from a hydrogen atom to a black hole. Drag to orbit, zoom, step through each scene, and change its variables. Covers physics, chemistry, biochemistry, electronics, neuroscience, earth science, astrophysics and mathematics. Also: science visualiser, powers of ten, physics simulator.">
+<meta name="description" content="Eight things drawn at their real size and in their real motion, from a hydrogen atom to a black hole. Each one is computed or measured, live in your browser.">
+<meta property="og:title" content="Gnostic">
+<meta property="og:description" content="Eight things at their real size, from a hydrogen atom to a black hole, computed live in your browser.">
+<meta property="og:image" content="https://gnostic.sh/assets/share.jpg">
+<meta property="og:url" content="https://gnostic.sh/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="assets/icon.svg">
+<link rel="preload" href="css/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="css/fonts/stix-two-text.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="view" tabindex="0" aria-label="Interactive 3D view. Drag to turn, scroll or pinch to zoom."></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="load" role="status"><p id="loadtext">Starting</p><div id="bar"><i></i></div></div>
+  <div id="meter">
+    <button id="play" aria-label="Pause time"></button>
+    <p id="clock"></p>
+    <div id="scale"><i></i><span></span></div>
+  </div>
+</main>
+<section id="panel" aria-live="polite">
+  <p id="field"></p>
+  <h1 id="title">Eight things, at their real size</h1>
+  <nav id="steps" aria-label="Parts of this scene"></nav>
+  <div id="text"><p>Each scene is computed from the equations or the measurements of the thing itself.</p></div>
+  <form id="controls"></form>
+  <dl id="facts"></dl>
+  <details id="real"><summary>What is real in this picture</summary><div></div></details>
+  <p id="credit"><a href="https://github.com/amiriteorg/gnostic">Open source</a>, part of <a href="https://apostate.sh">Apostate Research</a></p>
+</section>
+<nav id="ruler" aria-label="Scenes by size"></nav>
+<script>
+// If a script is lost on the way, load the page again, three times at most, then say so. main.js clears the count.
+const say = m => { document.getElementById('loadtext').textContent = m; };
+function lost() {
+  let n = 9; try { n = +sessionStorage.getItem('tries'); sessionStorage.setItem('tries', n + 1); } catch {}
+  if (n < 3) { say('Part of the page was lost. Trying again'); setTimeout(() => location.reload(), 500 << n); }
+  else { try { sessionStorage.removeItem('tries'); } catch {} say('Part of the page did not arrive. Check the connection and reload.'); }
+}
+setTimeout(() => { if (!globalThis.gnostic) say('This is taking longer than usual. If nothing changes, reload the page.'); }, 12000);
+</script>
+<script type="module" src="js/main.js" onerror="lost()"></script>
+</body>
+</html>
