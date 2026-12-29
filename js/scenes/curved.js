@@ -58,24 +58,20 @@ class Traveller {
     const at = this.fn[2] * P[14] + this.fn[3] * P[15]; if (at < 0) { P = S(P); this.dir = [this.dir[0], this.dir[1], this.dir[2]]; if (this.prev) this.prev = S(this.prev); }
     this.pos = P; const cam = mul(P, mul(rot(1, Math.PI + this.look[0]), rot(0, this.look[1]))), tan = Math.tan(this.fov * Math.PI / 360) * widen ** .5; this.n++;
     const hl = (i, b) => { let f = 1, r = 0; while (i) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }, proj = M.persp(tan, w / h, .01, 100, shift[0], shift[1]), L = this.prev ? mul(inv(this.prev, K), cam) : I4(); this.prev = cam;
-    return { eye: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], tan, dist: 1, shift, jit: [hl(this.n % 16 + 1, 2) - .5, hl(this.n % 16 + 1, 3) - .5], vp: proj, prevVP: M.mul(proj, new Float32Array(L)), frame: this.n, w, h, cam };
+    return { eye: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], tan, dist: 1, shift, jit: [hl(this.n % 32 + 1, 2) - .5, hl(this.n % 32 + 1, 3) - .5], vp: proj, prevVP: M.mul(proj, new Float32Array(L)), frame: this.n, w, h, cam };
   }
 }
 let X; const SPACES = { h: [5, 3, 4], e: [4, 3, 4], s: [5, 3, 3] };
 const reach = (K, R) => (K < 0 ? Math.PI * (Math.sinh(2 * R) - 2 * R) : K > 0 ? Math.PI * (2 * Math.min(R, Math.PI) - Math.sin(2 * Math.min(R, Math.PI))) : 4 / 3 * Math.PI * R ** 3) / VOL[K];
 const big = n => n < 1e4 ? Math.round(n).toLocaleString('en-US') : n < 1e6 ? Math.round(n / 1e3) + ' thousand' : n < 1e9 ? (n / 1e6).toPrecision(3) + ' million' : n < 1e12 ? (n / 1e9).toPrecision(3) + ' billion' : (n / 1e12).toPrecision(3) + ' trillion';
 export default {
-  id: 'curved-space', name: 'Curved space', field: 'Mathematics', mag: null, unit: 1, title: 'A room where the corners are square', loading: 'Building the mirrors', bg: '#dfe6e3', pale: true, accent: '#c2451d', cost: 1, camera: new Traveller(),
+  id: 'curved-space', name: 'Curved space', field: 'Mathematics', mag: null, unit: 1, title: 'A room where the corners are square', loading: 'Building the mirrors', bg: '#dfe6e3', pale: true, accent: '#c2451d', camera: new Traveller(),
   p: { space: 'h', speed: .22, haze: .21, beam: .05, reach: 4 }, look: { tone: 0, exposure: 1.0, bloom: .05, vignette: .22, sharp: .25, blend: .1, grain: .004 },
   plates: [
-    { title: 'Space with too much room', cam: { yaw: -.42, pitch: .2, fov: 74 }, p: { space: 'h', speed: .22, haze: .21 }, controls: ['space', 'speed', 'reach'],
-      text: `<p>These rooms are regular dodecahedra: twelve pentagons each. In ordinary space their walls meet at 116.6 degrees, and you can never pack them without gaps.</p><p>Here they meet at exactly 90 degrees, four round every beam, eight at every joint. Nothing is squashed. Every beam is perfectly straight and every room is identical. It is space itself that is different: it has more room in it than ours.</p><p>This is hyperbolic space, and you are seeing what light would show you inside it.</p>` },
-    { title: 'Flat space, for comparison', cam: { yaw: -.42, pitch: .2, fov: 74 }, p: { space: 'e', speed: .22, haze: .11 }, controls: ['space', 'speed', 'reach'],
-      text: `<p>This is the space you know, packed with cubes. Parallel beams stay the same distance apart for ever, and seem to meet at a point far away.</p><p>Go twice as far and you can reach eight times as many rooms. Keep that number in mind for the next view.</p>` },
-    { title: 'Space that closes up', cam: { yaw: -.42, pitch: .2, fov: 74 }, p: { space: 's', speed: .3, haze: .035 }, controls: ['space', 'speed', 'reach'],
-      text: `<p>Curve space the other way and it runs out. Here 120 dodecahedra, three round every beam, fill the entire universe. There is no wall and no outside.</p><p>Things shrink with distance only up to a quarter of the way round. Past that they look <i>larger</i> again, because light rays that spread apart are drawn back together. Fly straight for long enough and you return to where you began, from behind.</p>` },
-    { title: 'How fast room grows', cam: { yaw: .5, pitch: -.35, fov: 92 }, p: { space: 'h', speed: .1, haze: .15, reach: 8 }, controls: ['reach', 'space', 'speed'],
-      text: `<p>In hyperbolic space the number of rooms you can reach does not grow by powers of the distance. It grows exponentially, by about 7.4 times for each further unit of distance.</p><p>Get lost here and you will not find your way back by wandering. It is also why maps of networks, family trees and the web are often drawn in this space: branching things fit in it naturally.</p>` },
+    { title: 'Space with too much room', cam: { yaw: -.42, pitch: .2, fov: 74 }, p: { space: 'h', speed: .22, haze: .21 }, controls: ['space', 'speed', 'reach'] },
+    { title: 'Flat space, for comparison', cam: { yaw: -.42, pitch: .2, fov: 74 }, p: { space: 'e', speed: .22, haze: .11 }, controls: ['space', 'speed', 'reach'] },
+    { title: 'Space that closes up', cam: { yaw: -.42, pitch: .2, fov: 74 }, p: { space: 's', speed: .3, haze: .035 }, controls: ['space', 'speed', 'reach'] },
+    { title: 'How fast room grows', cam: { yaw: .5, pitch: -.35, fov: 92 }, p: { space: 'h', speed: .1, haze: .15, reach: 6 }, controls: ['reach', 'space', 'speed'] },
   ],
   controls: [
     { id: 'space', label: 'Curvature', options: [['h', 'Hyperbolic'], ['e', 'Flat'], ['s', 'Closed']] },
@@ -86,6 +82,7 @@ export default {
   facts: p => { const G = X.G[p.space]; return [['Rooms within that walk', p.space === 's' && p.reach >= Math.PI ? 'all 120' : big(reach(G.K, p.reach))], ['Angle between walls', { h: '90°, four round a beam', e: '90°, four round a beam', s: '120°, three round a beam' }[p.space]], ['Rooms at each joint', { h: '8', e: '8', s: '4' }[p.space]]]; },
   metresPerPixel: () => NaN,
   real: `<p><b>Exact:</b> the geometry. Each pixel follows a straight line (a geodesic) in a space of constant curvature until it meets a beam. The pattern is generated by four mirrors and goes on for ever, or closes after 120 rooms.</p><p><b>Chosen:</b> the brass, the lamps at the centre of each room, and the mist. The mist is needed: without it, hyperbolic space would fill your view with infinitely many beams.</p><p><b>Is our universe like this?</b> Measured on the largest scales, real space is flat to within about 0.2 percent. If it curves, it does so over distances far larger than we can see.</p>`,
+  hint: 'Drag to look around, scroll to move forward or back.',
   async init({ g, S }, on) { X = { G: Object.fromEntries(Object.entries(SPACES).map(([k, v]) => [k, coxeter(...v)])), P: g.prog(FS, undefined, 'curved space') }; this.camera.space(X.G[S.p.space]); X.cur = S.p.space; on(1); },
   frame(f, p, api) {
     const c = this.camera; if (X.cur !== p.space) { X.cur = p.space; c.space(X.G[p.space]); api.post.reset = true; } c.vel = api.S.paused ? 0 : p.speed; const G = X.G[p.space], pack = a => new Float32Array(a.flat());

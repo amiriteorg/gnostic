@@ -7,7 +7,7 @@ export class GPU {
     const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('This browser has no WebGL2.');
     if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('This graphics driver cannot render to floating-point textures.');
-    gl.getExtension('OES_texture_float_linear');
+    gl.getExtension('OES_texture_float_linear'); this.early = !!gl.getExtension('EXT_conservative_depth');
     this.empty = gl.createVertexArray();
   }
   prog(fs, vs = TRI, name = '') {

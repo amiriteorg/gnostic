@@ -1,7 +1,7 @@
 // Checks the equations behind the pictures against known results. Run: node --test test/
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import zlib from 'node:zlib';
 import { Swarm } from '../js/swarm.js';
-import { Device, VT } from '../js/device.js'; import { radial, polar } from '../js/scenes/hydrogen.js'; import { coxeter } from '../js/scenes/curved.js'; import { rayleigh } from '../js/scenes/sky.js'; import { isco } from '../js/scenes/blackhole.js'; import { Cable } from '../js/scenes/neuron.js';
+import { Device, VT } from '../js/device.js'; import { radial, polar } from '../js/scenes/hydrogen.js'; import { coxeter } from '../js/scenes/curved.js'; import { rayleigh } from '../js/scenes/sky.js'; import { isco, ham as Ham, dH, start, trace } from '../js/kerr.js'; import { LESSONS, WORDS } from '../js/lessons.js'; import { SCENES } from '../js/scenes/index.js'; import { mat, SI, HF, TI, W } from '../js/fin.js'; import { Cable } from '../js/scenes/neuron.js';
 const near = (a, b, tol, what = '') => assert.ok(Math.abs(a - b) <= tol, `${what} got ${a}, expected ${b} within ${tol}`);
 const integ = (f, a, b, n = 4000) => { const h = (b - a) / n; let s = f(a) + f(b); for (let i = 1; i < n; i++) s += f(a + i * h) * (i % 2 ? 4 : 2); return s * h / 3; };
 // data packed in PNG: a small decoder so that tests read the same file as the page
@@ -35,12 +35,7 @@ test('transistor: slope, on-current and electron count are those of a real fin d
   console.log(`   Vd=0.7: ${Object.entries(I).map(([v, i]) => v + 'V ' + i.toPrecision(3)).join(', ')} uA; slope ${ss.toFixed(0)} mV/decade; ${(I[.7] / 1000 / w).toFixed(2)} mA/um; ${D.inChannel().toFixed(0)} electrons; ${it} iterations`);
   const ends = [D.current(8), D.current(D.nx - 10)]; near(ends[0] / ends[1], 1, .01, 'current is conserved along the device'); assert.ok(ss > 59.5 && ss < 95, `slope ${ss}`); assert.ok(I[.7] / I[0] > 1e4, 'on/off'); assert.ok(I[.7] / 1000 / w > .4 && I[.7] / 1000 / w < 2.5, 'drive'); assert.ok(D.inChannel() > 20 && D.inChannel() < 250);
 });
-// ---- Kerr ray integrator, same equations as the shader ----
-const ks = (p, a) => { const [x, y, z] = p, b = x * x + y * y + z * z - a * a, r = Math.sqrt(.5 * (b + Math.sqrt(b * b + 4 * a * a * y * y))), d = r * r + a * a; return { r, f: 2 * r ** 3 / (r ** 4 + a * a * y * y), l: [(r * x + a * z) / d, y / r, (r * z - a * x) / d] }; };
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], Ham = (p, k, E, a) => { const { f, l } = ks(p, a), P = E + dot(l, k); return .5 * (dot(k, k) - E * E - f * P * P); };
-const dH = (p, k, E, a) => { const { r } = ks(p, a), r2 = r * r, d = r2 + a * a, y2 = p[1] ** 2, S = r2 * r2 + a * a * y2, gr = [p[0] * r * r2 / S, p[1] * r * d / S, p[2] * r * r2 / S], f = 2 * r2 * r / S, gf = gr.map((g, i) => 6 * r2 * g / S - 2 * r2 * r / S / S * (4 * r2 * r * g + (i === 1 ? 2 * a * a * p[1] : 0))), l = ks(p, a).l, P = E + dot(l, k), cst = p[0] * k[0] / d + p[2] * k[2] / d - 2 * r / d * (l[0] * k[0] + l[2] * k[2]) - p[1] / r2 * k[1], ad = [(r * k[0] - a * k[2]) / d, k[1] / r, (r * k[2] + a * k[0]) / d]; return gr.map((g, i) => .5 * gf[i] * P * P + f * P * (g * cst + ad[i])); };
-const start = (p, d, a) => { const { f, l } = ks(p, a), v = d.map((x, i) => x - (1 - Math.sqrt(1 - f)) * dot(d, l) * l[i]), b = dot(l, v), A = 1 - f, vv = dot(v, v), t = (f * b + Math.sqrt(f * f * b * b + A * (vv + f * b * b))) / A, P = t + b; return { k: v.map((x, i) => x + f * P * l[i]), E: t - f * P }; };
-const captured = (p, d, a) => { let { k, E } = start(p, d, a), h0 = 1 + Math.sqrt(1 - a * a), R0 = Math.hypot(...p); const vel = (q, m) => { const { f, l } = ks(q, a), P = E + dot(l, m); return m.map((x, i) => x - f * P * l[i]); }; for (let i = 0; i < 6000; i++) { const { r } = ks(p, a); if (r < h0 * 1.01) return true; if (Math.hypot(...p) > R0 * 1.2) return false; const h = Math.min(.02 * r, 1) / E, v = vel(p, k), g = dH(p, k, E, a), q = p.map((x, j) => x + h / 2 * v[j]), m = k.map((x, j) => x + h / 2 * g[j]), v2 = vel(q, m), g2 = dH(q, m, E, a); p = p.map((x, j) => x + h * v2[j]); k = k.map((x, j) => x + h * g2[j]); } return true; };
+const captured = (p, d, a) => trace(p, d, a).end === 'hole';
 test('black hole: rays are null, forces are the true gradient, shadow and inner orbit match theory', () => {
   const p = [3.1, 1.7, -4.2], a = .9, { k, E } = start(p, [.2, -.5, .84].map(x => x / Math.hypot(.2, .5, .84)), a); near(Ham(p, k, E, a), 0, 1e-12, 'null condition');
   const g = dH(p, k, E, a); for (let i = 0; i < 3; i++) { const e = 1e-5, q = [...p], s = [...p]; q[i] += e; s[i] -= e; near(g[i], -(Ham(q, k, E, a) - Ham(s, k, E, a)) / 2 / e, 1e-8, 'gradient ' + i); }
@@ -67,4 +62,27 @@ test('salt: the packed clips keep water rigid, the marked ion trades chloride fo
   assert.equal(salt(start), 3); assert.equal(salt(end), 0); assert.ok(wet(end, m.ion, m.atoms, .32) >= 5);
   const coat = s => { let n = 0, k = 0; for (let i = 0; i < N; i++) if (d.lonely[i] && d.q[i] === s) { n += wet(late, i, m.atoms2, s > 0 ? .32 : .385); k++; } return n / k; }; const na = coat(1), cl = coat(-1);
   console.log(`   marked ion: 3 chloride and ${wet(start, m.ion, m.atoms, .32)} water -> 0 and ${wet(end, m.ion, m.atoms, .32)}; free sodium wears ${na.toFixed(1)}, chloride ${cl.toFixed(1)}; O-H error ${(worst * 1e3).toFixed(1)} pm`); near(na, 5.75, .6, 'sodium coat'); near(cl, 7.1, .8, 'chloride coat');
+});
+test('light bends by the amount general relativity gives, far from the hole', () => {
+  const R = 4000, b = 200, t = trace([0, 0, R], [b / R, 0, -Math.sqrt(1 - (b / R) ** 2)], 0); assert.equal(t.end, 'sky'); near(t.turn, 4 / b + 15 * Math.PI / 4 / b ** 2, 4e-4, 'deflection 4M/b');
+});
+test('transistor: each label that names a material sits inside that material', () => {
+  const want = { 'Insulator, 2.4 nm': HF, 'Silicon dioxide, then hafnium oxide': HF, 'Titanium nitride': TI, Tungsten: W, Silicon: SI, 'Silicon fin': SI };
+  const L = SCENES.find(s => s.id === 'transistor').plates.flatMap(p => p.labels || []).filter(l => want[l.text]); assert.equal(L.length, 6); for (const l of L) assert.equal(mat(...l.at), want[l.text], l.text);
+});
+test('page: every module is asked for at the start, so none waits for another', () => {
+  const at = new URL('../', import.meta.url), list = fs.readdirSync(new URL('js', at), { recursive: true }).map(String).filter(f => f.endsWith('.js') && f !== 'main.js').map(f => 'js/' + f).sort(), html = fs.readFileSync(new URL('index.html', at), 'utf8');
+  assert.deepEqual([...html.matchAll(/modulepreload" href="([^"]+)"/g)].map(m => m[1]).sort(), list);
+});
+test('lessons: every part has its words, every button acts on something that exists, every link opens a part', () => {
+  let q = 0; const parts = Object.fromEntries(SCENES.map(s => [s.id, s.plates.length]));
+  for (const s of SCENES) {
+    const L = LESSONS[s.id], C = Object.fromEntries((s.controls || []).map(c => [c.id, c])), known = new Set(Object.keys(Object.assign({}, s.p, ...s.plates.map(x => x.p)))); assert.equal(L.length, s.plates.length, s.id); assert.ok(s.hint, s.id + ' has a hint');
+    L.forEach((part, i) => { const at = s.id + '-' + (i + 1); assert.ok(part.text.replace(/<[^>]+>/g, '').split(/\s+/).length < 80, at + ' text is short'); assert.ok(part.ask.length >= 2, at);
+      for (const [ask, answer, ...acts] of part.ask) { q++; assert.ok(ask.endsWith('?'), `${at}: ${ask}`); assert.equal((answer.match(/<p>/g) || []).length, (answer.match(/<\/p>/g) || []).length, `${at}: ${ask}`);
+        for (const [, id, n] of (answer.matchAll(/href="#([a-z-]+?)(?:-(\d))?"/g))) assert.ok(parts[id] >= (n || 1), `${at}: link to ${id} ${n || ''}`);
+        for (const [label, a] of acts) { if (a.run) { assert.equal(typeof s.acts[a.run], 'function', label); continue; } assert.ok(a.p || a.cam, label);
+          for (const [k, v] of Object.entries({ ...a.from, ...a.p })) { assert.ok(known.has(k), `${at}: ${label}: ${k}`); if (C[k]?.options) assert.ok(C[k].options.some(o => String(o[0]) === String(v)), `${at}: ${label}: ${k}=${v}`); else if (C[k] && !(k === 'speed' && v < 0)) assert.ok(v >= C[k].min && v <= C[k].max, `${at}: ${label}: ${k}=${v}`); } } } });
+  }
+  for (const [re] of WORDS) assert.ok(!re.global, String(re)); console.log(`   ${q} questions`);
 });

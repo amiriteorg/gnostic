@@ -28,19 +28,18 @@ export class Cable { // implicit (Hines) solver on the branching tree; lengths u
     this.q += na; // mS mV ms = nC... accumulated sodium charge, uA ms
   }
 }
+const REST = ['v', 'm', 'h', 'nn', 'w'];
 let X; const RATE = [.55, .55, 1.2, .55]; // ms of cell time per screen second
+const volley = (n, p, api) => { const c = X.c, R = rng(3); p.drive = 0; api.S.tween = null; api.sync(); REST.forEach((k, i) => c[k].set(X.calm[i])); c.syn.fill(0); X.up = false; const D = X.dend.filter(i => c.path[i] < 250 && c.path[i] > 30); X.volley = Array.from({ length: n }, () => D[Math.floor(R() * D.length)]); X.wait = .9; };
 export default {
   id: 'neuron', name: 'Neuron', field: 'Neuroscience', mag: -2.68, unit: 1e-6, title: 'A thought is a wave of charge', loading: 'Loading a traced human neuron', bg: '#0b0d10', accent: '#ff7b45', min: 25, max: 6000,
   p: { drive: 1, fat: 1, rate: 1 }, look: { tone: 1, exposure: 1.15, bloom: .12, spread: .66, vignette: .25, sharp: .2, blend: .12 },
   plates: [
     { title: 'One cell, two millimetres tall', cam: { t: [30, 560, 40], yaw: .25, pitch: .02, dist: 4450, fov: 30, spin: .03 }, p: { drive: 1 },
-      text: `<p>This is a real cell from the temporal lobe of a 34-year-old. It was filled with dye, traced under a microscope and is drawn here at its true proportions, 2.1 millimetres from top to bottom.</p><p>The thick branches gather signals from about ten thousand other cells. The hair-thin ones, the axon, pass the answer on. The body, where they meet, is only a hundredth of a millimetre across.</p><p>The light is voltage, solved live along every branch.</p>`,
       labels: [{ at: [0, 0, 0], text: 'Cell body', a: 160, l: 90 }, { at: p => X && X.apex, text: 'Dendrite tip, 1.6 mm up', a: -20, l: 60 }, { at: p => X && X.axend, text: 'Axon', a: 30, l: 50 }] },
     { title: 'Many whispers, one shout', cam: { t: [0, 60, 10], yaw: .3, pitch: .1, dist: 620, fov: 30 }, p: { drive: 1 },
-      text: `<p>Each flicker on a branch is one synapse opening for two thousandths of a second. It lifts the voltage by a few millivolts, and most of that leaks away before it arrives.</p><p>Enough of them together bring the start of the axon to about −50 millivolts. There, gates in the membrane open, sodium rushes in, that opens more gates, and the whole thing runs away. The spike is all or nothing.</p><p>Click any branch to fire a burst of synapses there.</p>`,
       labels: [{ at: p => X && X.ais, text: 'The spike starts here', a: 25, l: 70 }] },
-    { title: 'The body, close up', cam: { t: [0, 6, 0], yaw: .5, pitch: .12, dist: 135, fov: 30 }, p: { drive: 1 },
-      text: `<p>At this distance you can see the spines, thousands of tiny knobs along the dendrites. Almost every one is where another cell makes contact.</p><p>A spike lasts about one millisecond. It lets in about two billion sodium ions, which sounds like a flood. The cell already holds some three hundred potassium ions for every one of them. The signal is a change of voltage across a membrane five nanometres thick, with very little moving.</p>` },
+    { title: 'The body, close up', cam: { t: [0, 6, 0], yaw: .5, pitch: .12, dist: 135, fov: 30 }, p: { drive: 1 } },
   ],
   controls: [{ id: 'drive', label: 'Input from other cells', min: 0, max: 3, step: .01, fmt: v => v < .02 ? 'silent' : Math.round(X ? X.hz(v) : 0).toLocaleString('en-US') + ' synapses a second' }],
   clock: (p, i) => `Slowed ${(Math.round(1000 / RATE[i] / 100) * 100).toLocaleString('en-US')} times`,
@@ -56,14 +55,17 @@ export default {
     const K = bodies.kind(CONE, '', 'cone'), mk = (s, e) => ({ kind: K, n: e - s, vao: g.vao([{ data: A.subarray(s * 4, e * 4), size: 4, loc: 0, div: 1 }, { data: B.subarray(s * 4, e * 4), size: 4, loc: 1, div: 1 }, { data: I.subarray(s * 2, e * 2), size: 2, loc: 2, div: 1 }]) });
     const dend = []; for (let i = 1; i < n; i++) if (t[i] !== 2) dend.push(i); let far = 1, ax = 1, ais = 1; for (let i = 1; i < n; i++) { if (t[i] === 4 && x[i * 3 + 1] > x[far * 3 + 1]) far = i; if (t[i] === 2 && c.path[i] > c.path[ax] && x[i * 3 + 1] < 0) ax = i; if (t[i] === 2 && Math.abs(c.path[i] - 28) < Math.abs(c.path[ais] - 28)) ais = i; }
     Object.assign(X, { c, x, t, par, n, dend, tree: mk(0, body), spines: mk(body, N), vm: g.tex({ w: 64, h: Math.ceil(n / 64), fmt: 'R32F', filter: 'NEAREST' }), buf: new Float32Array(64 * Math.ceil(n / 64)), ms: 0, spikes: 0, up: false, R, apex: P(far), axend: P(ax), ais: P(ais), acc: 0, spineCount: N - body, hz: v => v * 9000 });
-    for (let i = 0; i < 400; i++) c.step(.05); X.R = rng(7); for (let i = 0; i < 445; i++) this.tick(1); c.q0 = c.q; on(1); // stops one millisecond before the first spike
+    for (let i = 0; i < 400; i++) c.step(.05); X.calm = REST.map(k => Float64Array.from(c[k])); X.R = rng(7); for (let i = 0; i < 445; i++) this.tick(1); c.q0 = c.q; on(1); // stops one millisecond before the first spike
   },
   tick(drive) { const c = X.c, dt = .02, ev = X.hz(drive) * dt / 1000; let m = Math.floor(ev) + (X.R() < ev % 1 ? 1 : 0); while (m--) c.syn[X.dend[Math.floor(X.R() * X.dend.length)]] += 1.3; c.step(dt); X.ms += dt; },
-  click(ndc, p, api) { // nearest dendrite to the pointer gets a burst
-    let best = 1e9, k = -1; const f = X.f; for (const i of X.dend) { const q = M.apply(f.vp, [X.x[i * 3], X.x[i * 3 + 1], X.x[i * 3 + 2]]); if (q[3] <= 0) continue; const dx = (q[0] / q[3] - ndc[0]) * f.w / f.h, dy = q[1] / q[3] - ndc[1], d = dx * dx + dy * dy; if (d < best) { best = d; k = i; } } if (k > 0 && best < .02) X.c.syn[k] += 60;
+  hint: 'Drag to turn, scroll to zoom. Click a branch to fire a burst of synapses there.',
+  // the same cell at rest, then a number of synapses at once, spread over the nearer dendrites
+  acts: { thirty: (p, api) => volley(30, p, api), sixty: (p, api) => volley(60, p, api) },
+  what(ndc, p, api) { // nearest dendrite to the pointer gets a burst
+    let best = 1e9, k = -1; const f = X.f; for (const i of X.dend) { const q = M.apply(f.vp, [X.x[i * 3], X.x[i * 3 + 1], X.x[i * 3 + 2]]); if (q[3] <= 0) continue; const dx = (q[0] / q[3] - ndc[0]) * f.w / f.h, dy = q[1] / q[3] - ndc[1], d = dx * dx + dy * dy; if (d < best) { best = d; k = i; } } if (k < 0 || best > .004) return null; X.c.syn[k] += 60; const far = X.c.path[k]; return { at: [X.x[k * 3], X.x[k * 3 + 1], X.x[k * 3 + 2]], name: far < 1000 ? `A burst ${Math.round(far / 10) * 10} micrometres from the body` : `A burst ${(far / 1000).toFixed(1)} millimetres from the body`, text: () => `Voltage here: ${X.c.v[k].toFixed(0).replace('-', '−')} mV. At the body: ${X.c.v[0].toFixed(0).replace('-', '−')} mV.` };
   },
   frame(f, p, api) {
-    X.f = f; const c = X.c, dt = .02; X.acc += f.dt * RATE[api.S.plate] * p.rate; let k = 0;
+    X.f = f; const c = X.c, dt = .02; if (X.wait > 0 && (X.wait -= f.dt) <= 0) for (const k of X.volley) c.syn[k] += 1.3; X.acc += f.dt * RATE[api.S.plate] * p.rate; let k = 0;
     while (X.acc > dt && k++ < 60) { X.acc -= dt; this.tick(p.drive);
       if (!X.up && c.v[0] > 0) { X.up = true; X.spikes++; X.q0 = c.q0 ?? 0; X.tEnd = X.ms + 6; } if (X.up && c.v[0] < -45) X.up = false; if (!X.up && c.v[0] < -45 && X.tEnd == null) c.q0 = c.q; if (X.tEnd && X.ms > X.tEnd) { X.ions = (c.q - X.q0) * 1e-9 / 1.602e-19; X.tEnd = null; } }
     for (let i = 0; i < X.n; i++) X.buf[i] = c.v[i]; api.g.update(X.vm, X.buf);

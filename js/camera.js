@@ -24,7 +24,7 @@ export class Camera {
   frame(w, h, shift, opt = {}, widen = 1) {
     const { t, yaw, pitch, dist, fov } = this.at, cp = Math.cos(pitch), z = [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp], x = V.norm([Math.cos(yaw), 0, -Math.sin(yaw)]), y = V.cross(z, x);
     this.x = x; this.y = y; this.z = z; const eye = V.add(t, V.mul(z, dist)), tan = Math.tan(fov * Math.PI / 360) * widen;
-    this.n++; const j = [halton(this.n % 16 + 1, 2) - .5, halton(this.n % 16 + 1, 3) - .5];
+    this.n++; const j = [halton(this.n % 32 + 1, 2) - .5, halton(this.n % 32 + 1, 3) - .5];
     const near = opt.near ?? dist * .02, far = opt.far ?? dist * 20, view = M.view(eye, x, y, z), proj = M.persp(tan, w / h, near, far, shift[0], shift[1]), projJ = M.persp(tan, w / h, near, far, shift[0] - 2 * j[0] / w, shift[1] - 2 * j[1] / h), vp = M.mul(proj, view);
     const f = { eye, x, y, z, tan, dist, target: t, shift, jit: j, view, proj, projJ, vp, prevVP: this.prev || vp, frame: this.n, w, h, yaw, pitch }; this.prev = vp; return f;
   }

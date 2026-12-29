@@ -4,7 +4,7 @@
 
 [Open the atlas](https://gnostic.sh) · Part of [Apostate Research](https://apostate.sh), an independent lab sponsored by [amiriteorg](https://github.com/amiriteorg) · MIT licensed
 
-Eight things drawn at their real size and in their real motion, from a hydrogen atom to a black hole. Every scene is computed from the governing equations or built from measured data, live in the browser. Each one has a section called "What is real in this picture" that says what was measured, what was computed, what was assumed and what is false.
+Eight things drawn at their real size and in their real motion, from a hydrogen atom to a black hole. Every scene is computed from the governing equations or built from measured data, live in the browser. Every part says what you are looking at, then answers the questions it raises: why it happens, how we know, why it matters. Many answers have a button that changes the scene, so you can see for yourself. Click an atom, a branch or a patch of sky and it tells you what it is. Each scene ends with a section called "What is real in this picture" that says what was measured, what was computed, what was assumed and what is false.
 
 ![All eight scenes](stills/atlas.jpg)
 
@@ -26,19 +26,20 @@ npm start      # serves the folder at http://localhost:8080
 npm test       # checks the physics against known values (Node 22 or later)
 ```
 
-There is nothing to install or build. It needs a browser with WebGL2. Drag to turn, scroll to zoom, shift-drag to move, left and right arrows to change part, space to pause.
+There is nothing to install or build. It needs a browser with WebGL2. Drag to turn, scroll to zoom, shift-drag to move, click to name things, left and right arrows to change part, space to pause.
 
 ## How it is put together
 
 - `js/main.js` is the page: routing, camera, controls, scale bar and the ruler.
-- `js/scenes/` holds one file per scene, with its text, its physics and its shaders.
-- `js/device.js` and `js/swarm.js` are the transistor solver and its electrons.
-- `js/bodies.js` draws atoms, ions and nerve branches as exact spheres and cones. `js/post.js` does focus, anti-aliasing and tone.
+- `js/lessons.js` holds the words: every explanation, question and answer, what each answer's button does, and the short definitions. `js/guide.js` puts them on the page.
+- `js/scenes/` holds one file per scene, with its physics, its shaders and its note on what is real.
+- `js/device.js` and `js/swarm.js` are the transistor solver and its electrons. `js/fin.js` places its atoms, in background threads. `js/kerr.js` follows one ray of light past the black hole.
+- `js/bodies.js` draws atoms, ions and nerve branches as exact spheres and cones. `js/post.js` does focus, sharpening over time, and tone. Scenes are drawn smaller than the screen and built up over several frames; `js/main.js` picks the size that keeps the motion smooth on each machine.
 - `data/` is what the scenes load. `tools/` holds the Python scripts that made it.
 
 ## What the tests check
 
-Normalisation and dipole moments of the hydrogen states; cell sizes and angles of the tilings; Rayleigh scattering and the air column; resting voltage, spike height, spike width and conduction speed of the neuron; slope, current and electron count of the transistor, from both the solver and the particles; and the black hole's shadow, innermost orbit and conserved quantities.
+Normalisation and dipole moments of the hydrogen states; cell sizes and angles of the tilings; Rayleigh scattering and the air column; resting voltage, spike height, spike width and conduction speed of the neuron; slope, current and electron count of the transistor, from both the solver and the particles; the black hole's shadow, innermost orbit and conserved quantities; and the bending of light far from it. They also check the lessons: every part has its words, and every button and link leads somewhere.
 
 ## Sources
 
@@ -59,6 +60,6 @@ The code, text and salt simulation are under the [MIT License](LICENSE), copyrig
 | `data/earth.jpg`, `night.jpg`, `clouds.jpg`, `sky.jpg` | NASA imagery, free to use under its [media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). NASA does not endorse this project. |
 | `css/fonts/` | SIL Open Font License, included beside the fonts. |
 
-To host your own copy, change the name and route in `wrangler.jsonc` and set `CLOUDFLARE_ACCOUNT_ID` in a `.env` file, then run `npm run deploy`. Any static file host works too: serve what `npm run site` puts in `dist/`.
+To host your own copy, change the name and route in `wrangler.jsonc` and set `CLOUDFLARE_ACCOUNT_ID` in a `.env` file, then run `npm run deploy`. It publishes the new files first, waits until they answer everywhere, and only then switches the front page, so nobody gets half of two versions. Any static file host works too: serve what `npm run site` puts in `dist/`.
 
 Created in [T3 Code](https://t3.codes).

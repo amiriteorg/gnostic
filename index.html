@@ -15,28 +15,55 @@
 <link rel="preload" href="css/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="css/fonts/stix-two-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
+<link rel="modulepreload" href="js/bodies.js">
+<link rel="modulepreload" href="js/camera.js">
+<link rel="modulepreload" href="js/device.js">
+<link rel="modulepreload" href="js/fin.js">
+<link rel="modulepreload" href="js/gl.js">
+<link rel="modulepreload" href="js/glsl.js">
+<link rel="modulepreload" href="js/guide.js">
+<link rel="modulepreload" href="js/kerr.js">
+<link rel="modulepreload" href="js/lessons.js">
+<link rel="modulepreload" href="js/post.js">
+<link rel="modulepreload" href="js/scenes/atpase.js">
+<link rel="modulepreload" href="js/scenes/blackhole.js">
+<link rel="modulepreload" href="js/scenes/curved.js">
+<link rel="modulepreload" href="js/scenes/hydrogen.js">
+<link rel="modulepreload" href="js/scenes/index.js">
+<link rel="modulepreload" href="js/scenes/neuron.js">
+<link rel="modulepreload" href="js/scenes/salt.js">
+<link rel="modulepreload" href="js/scenes/sky.js">
+<link rel="modulepreload" href="js/scenes/transistor.js">
+<link rel="modulepreload" href="js/swarm.js">
 </head>
 <body>
 <main id="stage">
   <canvas id="view" tabindex="0" aria-label="Interactive 3D view. Drag to turn, scroll or pinch to zoom."></canvas>
   <div id="labels" aria-hidden="true"></div>
   <div id="load" role="status"><p id="loadtext">Starting</p><div id="bar"><i></i></div></div>
+  <p id="hint"></p>
   <div id="meter">
     <button id="play" aria-label="Pause time"></button>
     <p id="clock"></p>
     <div id="scale"><i></i><span></span></div>
   </div>
 </main>
-<section id="panel" aria-live="polite">
-  <p id="field"></p>
+<section id="panel">
+ <div id="scroll">
+  <p id="top"><button id="brand" type="button">Gnostic</button><span id="field"></span></p>
   <h1 id="title">Eight things, at their real size</h1>
   <nav id="steps" aria-label="Parts of this scene"></nav>
   <div id="text"><p>Each scene is computed from the equations or the measurements of the thing itself.</p></div>
+  <div id="ask"></div>
   <form id="controls"></form>
   <dl id="facts"></dl>
   <details id="real"><summary>What is real in this picture</summary><div></div></details>
   <p id="credit"><a href="https://github.com/amiriteorg/gnostic">Open source</a>, part of <a href="https://apostate.sh">Apostate Research</a></p>
+ </div>
+ <button id="next" type="button"></button>
 </section>
+<p id="word" role="status" hidden></p>
+<p id="said" role="status"></p>
 <nav id="ruler" aria-label="Scenes by size"></nav>
 <script>
 // If a script is lost on the way, load the page again, three times at most, then say so. main.js clears the count.

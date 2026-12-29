@@ -1,6 +1,6 @@
 // Hydrogen: exact bound states of the Schrodinger equation, their superposition, and the dipole field it radiates.
 import { HEAD, RAY } from '../glsl.js';
-import { M } from '../gl.js';
+import { M, V, clamp } from '../gl.js';
 const fact = n => n < 2 ? 1 : n * fact(n - 1);
 export function radial(n, l, r) { // R_nl(r), a0 = 1
   const x = 2 * r / n, k = n - l - 1, a = 2 * l + 1; let L0 = 1, L1 = 1 + a - x, L = k === 0 ? 1 : L1; for (let i = 1; i < k; i++) { L = ((2 * i + 1 + a - x) * L1 - (i + a) * L0) / (i + 1); L0 = L1; L1 = L; }
@@ -61,18 +61,14 @@ const SHOW = 2.6; // seconds of screen time for one beat
 const period = () => X && X.line ? X.line.nm * 1e-9 / 299792458 : 1e-15;
 export default {
   id: 'hydrogen', name: 'Hydrogen', field: 'Quantum physics', mag: -9.7, unit: A0, title: 'An atom making light', loading: 'Solving the hydrogen atom', bg: '#0c0c0e', accent: '#ff5a36', min: 2, max: 9e4,
-  p: { line: 'ha', state: '4f', field: 0, dots: 1, mist: .8, cut: 0 }, look: { tone: 1, exposure: 1.5, bloom: .07, vignette: .2, sharp: .1, blend: .07, grain: .006 },
+  p: { line: 'ha', state: '4f', field: 0, dots: 1, mist: .8, cut: 0, finds: Math.log10(NP) }, look: { tone: 1, exposure: 1.5, bloom: .07, vignette: .2, sharp: .1, blend: .07, grain: .006 },
   plates: [
     { title: 'An atom at rest', cam: { t: [0, 0, 0], yaw: .5, pitch: .25, dist: 14, fov: 32 }, p: { field: 0, mist: .8 }, controls: ['dots', 'mist'],
-      text: `<p>This is hydrogen, the commonest atom in the universe, in its lowest state. There is one electron in it, and this cloud is that electron. Nothing orbits. Nothing moves.</p><p>Each dot is one place a measurement could find it: 260,000 of them, spread as the laws of quantum mechanics say. There is no edge. The cloud thins by a factor of 7.4 for every 0.05 nanometres outward.</p><p>The proton is at the centre. At this size it is a sixty-thousandth as wide as the cloud, far too small for any screen to show.</p>`,
       labels: [{ at: [0, 0, 0], text: 'Proton, in here', a: -38, l: 150 }] },
-    { title: 'Between two states', cam: { t: [0, 0, 0], yaw: .5, pitch: .16, dist: 78, fov: 32 }, p: { field: 0, mist: .8 }, controls: ['line', 'dots', 'mist'],
-      text: `<p>Now the atom is part-way through dropping from one state to a lower one. During the change it is in both at once, and the two waves beat against each other.</p><p>So the charge sloshes. The rate is set only by the energy between the two states, and a sloshing charge makes light of exactly that rate. This is why each element has its own colours.</p><p>The atom swings like this millions of times before it settles.</p>` },
+    { title: 'Between two states', cam: { t: [0, 0, 0], yaw: .5, pitch: .16, dist: 78, fov: 32 }, p: { field: 0, mist: .8 }, controls: ['line', 'dots', 'mist'] },
     { title: 'The light, at the same scale', cam: { t: [0, 0, 0], yaw: .5, pitch: .22, dist: 8.6e4, fov: 32 }, p: { field: 1, mist: .8 }, controls: ['line'],
-      text: `<p>We have pulled back a thousand times. The atom is still at the centre, now about 600 times smaller than one wave of the light it is making.</p><p>Each bright shell is one push of the electron, travelling outward at the speed of light. Almost nothing goes out along the line the charge swings on.</p><p>The red wave is the real colour of this light, 656 nanometres. It is the red in photographs of nebulae. A single atom sends it out as one photon, which will be found in one place.</p>`,
       labels: [{ at: [0, 0, 0], text: 'The atom', a: -35, l: 70 }] },
-    { title: 'Every shape it can hold', cam: { t: [0, 0, 0], yaw: .78, pitch: .3, dist: 125, fov: 32, spin: .06 }, p: { field: 0, mist: .8, cut: 0 }, controls: ['state', 'cut', 'mist'],
-      text: `<p>An electron bound to a proton is a standing wave in three dimensions, like a note inside a bell. These are the notes. Higher ones are larger and have more still surfaces, where the electron is never found.</p><p>Orange and blue mark the wave’s crest and trough. Cut the cloud open to see the shells within shells.</p>` },
+    { title: 'Every shape it can hold', cam: { t: [0, 0, 0], yaw: .78, pitch: .3, dist: 125, fov: 32, spin: .06 }, p: { field: 0, mist: .8, cut: 0 }, controls: ['state', 'cut', 'mist'] },
   ],
   controls: [
     { id: 'line', label: 'Which drop', options: [['ha', 'Red line'], ['hac', 'Red, circling'], ['lya', 'Ultraviolet']] },
@@ -82,8 +78,13 @@ export default {
     { id: 'mist', label: 'Probability mist', min: 0, max: 12, step: .05, fmt: v => v < .02 ? 'off' : v < 2 ? 'thin' : v < 6 ? 'thick' : 'nearly solid' },
   ],
   clock: (p, i) => i === 0 || i === 3 ? 'Stationary: no motion to slow' : `Slowed ${(SHOW / period() / 1e15).toFixed(1)} million billion times`,
-  facts: (p, i) => i === 0 ? [['Average distance out', '0.079 nm'], ['Energy to remove the electron', '13.6 eV']] : i === 3 ? [['Average distance out', (mean(X.A[0], X.A[1]) * A0 * 1e9).toFixed(2) + ' nm'], ['Energy to remove the electron', (13.598 / X.A[0] ** 2).toFixed(2) + ' eV']] : [['Light made', X.line.name], ['One swing takes', (period() * 1e15).toFixed(2) + ' fs'], ['Swings before it settles', (X.line.nm < 200 ? '3.9' : '7.1') + ' million'], ['Energy given up', (1239.84 / X.line.nm).toFixed(2) + ' eV']],
+  facts: (p, i) => i === 0 ? [['Finds shown', Math.min(NP, Math.round(10 ** p.finds)).toLocaleString('en-US')], ['Average distance out', '0.079 nm'], ['Energy to remove the electron', '13.6 eV']] : i === 3 ? [['Average distance out', (mean(X.A[0], X.A[1]) * A0 * 1e9).toFixed(2) + ' nm'], ['Energy to remove the electron', (13.598 / X.A[0] ** 2).toFixed(2) + ' eV']] : [['Light made', X.line.name], ['One swing takes', (period() * 1e15).toFixed(2) + ' fs'], ['Swings before it settles', (X.line.nm < 200 ? '3.9' : '7.1') + ' million'], ['Energy given up', (1239.84 / X.line.nm).toFixed(2) + ' eV']],
   real: `<p><b>Computed:</b> the exact solutions of the Schrödinger equation for hydrogen, combined and evolved in time. The dots are random draws from them. The light is the exact field of an oscillating dipole, near field included.</p><p><b>Chosen:</b> the moment. We hold the atom half-way through its change, when the swing is largest. In reality the swing grows and fades over nanoseconds.</p><p><b>False:</b> orange and blue stand for the wave’s phase. The light is drawn equally bright at every distance, without its natural fading, and the ultraviolet is drawn violet. An atom has no surface to light.</p><p><b>Left out:</b> electron spin and relativity, which shift these energies by about one part in 100,000.</p>`,
+  hint: 'Drag to turn, scroll to zoom. Click the cloud to see how likely the electron is to be there.',
+  what(ndc, p, api) { // the point on the line of sight that passes nearest the proton
+    if (api.S.plate) return null; const f = api.S.f, d = api.ray(ndc), t = -V.dot(f.eye, d), at = V.add(f.eye, V.mul(d, t)), r = V.len(at), in_ = 1 - Math.exp(-2 * r) * (1 + 2 * r + 2 * r * r);
+    return { at, name: `${(r * A0 * 1e9).toFixed(r < .2 ? 3 : 2)} nanometres out`, text: in_ < .005 ? 'Right at the proton. The cloud is thickest here.' : in_ > .995 ? 'The electron is almost never this far out, but it can be.' : `The electron turns up closer in than this ${Math.round(in_ * 100)}% of the time.` }; },
+  rest: (i, p) => i === 0, // the lowest state does not change at all
   async init({ g, S }, on) { X = { tex: g.tex({ w: NR, h: NC, fmt: 'RGBA16Fd' }), P: g.prog(FS, undefined, 'hydrogen'), D: g.prog(PF, PV, 'detections'), t: 0 }; setup(g, S.p, S.plate); on(1); },
   change(id, p, api) { if (X && !['mist', 'dots', 'cut'].includes(id)) setup(api.g, id === '*' ? p : api.S.p, api.S.plate); },
   frame(f, p, api) {
@@ -91,7 +92,8 @@ export default {
     const fade = Math.max(0, Math.min(1, 3 - far / 40)), u = { uPsi: X.tex, uRmax: X.rmax, uCa: s ? 1 : c, uCb: s ? 0 : c, uMa: m, uMb: X.B[2], uPh: s ? 0 : ph, uReal: s ? 1 : 0, uCut: +p.cut && api.S.plate === 3 ? 1 : 0 };
     api.g.pass(X.P, api.post.hdr, { ...u, uK: p.mist * X.r2 / 900, uL: [-.55, .62, .56], uCloud: fade, uField: p.field * Math.max(0, Math.min(1, (f.dist / X.lam - .8) / 2)), uLam: X.lam, uWt: ph, uTint: X.line.tint, uPr: m === 2 && !s ? [0, 0, 1] : [0, 1, 0], uPi: m === 2 && !s ? [1, 0, 0] : [0, 0, 0],
       uRes: [f.w, f.h], uShift: f.shift, uJit: f.jit, uTan: f.tan, uEye: f.eye, uX: f.x, uY: f.y, uZ: f.z, uFrame: f.frame, uTime: f.time });
+    const few = clamp(1 - p.finds / Math.log10(NP)); // with only a few finds on show, each is drawn larger
     if (fade > .01) { const { g } = api, { gl } = g, hdr = api.post.hdr; g.bind(hdr); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST);
-      g.use(X.D, { ...u, uVP: M.mul(f.projJ, f.view), uDist: f.dist, uPt: Math.max(1.15, f.h / 620), uGain: p.dots * fade * .34 }); gl.bindVertexArray(X.vao.v); gl.drawArrays(gl.POINTS, 0, NP); gl.disable(gl.BLEND); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); }
+      g.use(X.D, { ...u, uVP: M.mul(f.projJ, f.view), uDist: f.dist, uPt: Math.max(1.15, f.h / 620) * (1 + 2.6 * few), uGain: p.dots * fade * .34 * (1 + 7 * few) }); gl.bindVertexArray(X.vao.v); gl.drawArrays(gl.POINTS, 0, Math.min(NP, Math.round(10 ** p.finds))); gl.disable(gl.BLEND); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); }
   },
 };

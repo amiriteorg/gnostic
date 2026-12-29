@@ -3,10 +3,11 @@ import { Post } from './post.js';
 import { Bodies } from './bodies.js';
 import { Camera } from './camera.js';
 import { SCENES } from './scenes/index.js';
+import { lesson, onward, welcome, hint, learned, name } from './guide.js';
 
 const $ = id => document.getElementById(id), canvas = $('view'), root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const S = { scene: null, plate: 0, p: {}, tween: null, t: 0, paused: reduced, fade: 0, quality: 1, auto: true, ms: 16, ready: new Set() };
+const S = { scene: null, plate: 0, p: {}, tween: null, t: 0, paused: reduced, fade: 0, quality: .67, auto: true, level: {}, ready: new Set(), front: false };
 let g, post, bodies; const cam = new Camera();
 
 // ---- lengths -----------------------------------------------------------------------------------------------
@@ -32,10 +33,10 @@ function ruler() {
 }
 function panel() {
   const s = S.scene, pl = s.plates[S.plate];
-  $('field').textContent = s.field; $('title').textContent = s.title;
+  root.classList.toggle('front', S.front); $('field').textContent = s.field; $('title').textContent = s.title;
   const st = $('steps'); if (st.scene !== s) { st.scene = s; st.replaceChildren(...s.plates.map((q, i) => { const b = document.createElement('button'); b.textContent = q.title; b.onclick = () => go(s.id, i); return b; })); }
   [...st.children].forEach((b, i) => { b.setAttribute('aria-current', i === S.plate); if (i === S.plate && innerWidth <= 1000) st.scrollTo({ left: b.offsetLeft - 40, behavior: 'smooth' }); });
-  $('text').innerHTML = pl.text; $('real').lastElementChild.innerHTML = s.real;
+  if (S.front) welcome(SCENES, s, go); else lesson(s, S.plate, api); onward(SCENES, s, S.plate, go); $('real').lastElementChild.innerHTML = s.real; $('real').open = false; $('said').textContent = S.front ? '' : `${s.title}. ${pl.title}.`;
   const C = $('controls'); C.replaceChildren(); C.onsubmit = e => e.preventDefault();
   for (const c of (s.controls || [])) {
     if (pl.controls && !pl.controls.includes(c.id)) continue;
@@ -47,7 +48,7 @@ function panel() {
       const i = l.lastChild; i.oninput = () => { if (S.tween) delete S.tween.b[c.id]; S.p[c.id] = +i.value; s.change?.(c.id, S.p, api); sync(); }; l.sync = () => { if (document.activeElement !== i || S.tween) i.value = S.p[c.id]; l.children[1].textContent = c.fmt ? c.fmt(S.p[c.id]) : S.p[c.id]; }; C.append(l);
     }
   }
-  const lb = $('labels'); lb.replaceChildren(...(pl.labels || []).map(q => { const d = document.createElement('div'), sp = document.createElement('span'); sp.textContent = q.text; d.append(sp); const a = (q.a ?? -30) * Math.PI / 180, l = (q.l ?? 44) * (innerWidth > 1000 ? 1 : .6); d.lx = Math.cos(a) * l; d.ly = Math.sin(a) * l; d.style.cssText = `--a:${a}rad;--l:${l}px;--x:${Math.cos(a) * l}px;--y:${Math.sin(a) * l}px;opacity:0`; if (Math.cos(a) < 0) d.className = 'l'; d.q = q; return d; }));
+  const lb = $('labels'); lb.pin = false; lb.replaceChildren(...(pl.labels || []).map(q => { const d = document.createElement('div'), sp = document.createElement('span'); sp.textContent = q.text; d.append(sp); const a = (q.a ?? -30) * Math.PI / 180, l = (q.l ?? 44) * (innerWidth > 1000 ? 1 : .6); d.lx = Math.cos(a) * l; d.ly = Math.sin(a) * l; d.style.cssText = `--a:${a}rad;--l:${l}px;--x:${Math.cos(a) * l}px;--y:${Math.sin(a) * l}px;opacity:0`; if (Math.cos(a) < 0) d.className = 'l'; d.q = q; return d; }));
   $('facts').key = ''; sync(); ruler();
   document.querySelectorAll('#ruler .names button').forEach(b => { const on = b.id === 'go-' + s.id; b.setAttribute('aria-current', on); if (on && innerWidth <= 1000) b.parentNode.scrollTo({ left: b.offsetLeft - innerWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' }); });
 }
@@ -55,13 +56,14 @@ const sync = () => [...$('controls').children].forEach(c => c.sync());
 function paint(s) { const st = root.style; st.setProperty('--bg', s.bg); st.setProperty('--acc', s.accent); root.classList.toggle('pale', !!s.pale); }
 
 // ---- moving between scenes and parts -----------------------------------------------------------------------
-export async function go(id, plate = 0, jump = false) {
-  const s = SCENES.find(x => x.id === id) || SCENES[S.home]; plate = clamp(plate, 0, s.plates.length - 1); const pl = s.plates[plate], fresh = s !== S.scene; let q = {}; for (let i = 0; i <= plate; i++) Object.assign(q, s.plates[i].p); q = { ...s.p, ...q };
-  const h = '#' + s.id + (plate ? '-' + (plate + 1) : ''); if (location.hash !== h) history.replaceState(null, '', h);
+const base = (s, plate) => Object.assign({}, s.p, ...s.plates.slice(0, plate + 1).map(x => x.p)); // where every control stands when a part opens
+export async function go(id, plate = 0, jump = false, front = false) {
+  const s = SCENES.find(x => x.id === id) || SCENES[S.home]; plate = clamp(plate, 0, s.plates.length - 1); const pl = s.plates[plate], fresh = s !== S.scene, q = base(s, plate); S.front = front; S.held = null;
+  const h = front ? '' : '#' + s.id + (plate ? '-' + (plate + 1) : ''); if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
   S.plate = plate;
   if (fresh) { S.scene?.leave?.(); S.scene = s; S.fade = 0; S.t = 0; S.p = { ...q }; S.tween = null; paint(s); post && (post.reset = true); bodies && (bodies.haveShadow = false); $('load').classList.remove('done'); }
   else { S.tween = jump ? null : { a: { ...S.p }, b: q, s: 0 }; if (jump) S.p = { ...q }; for (const k in q) if (typeof q[k] !== 'number') S.p[k] = q[k]; }
-  cam.min = s.min ?? .01; cam.max = s.max ?? 1e5; panel(); s.change?.('*', { ...q }, api); (s.camera || cam).set(pl.cam || {}, fresh || jump); $('panel').scrollTop = 0;
+  cam.min = s.min ?? .01; cam.max = s.max ?? 1e5; panel(); s.change?.('*', { ...q }, api); (s.camera || cam).set(pl.cam || {}, fresh || jump); $('scroll').scrollTop = $('panel').scrollTop = 0; hint(front ? null : s);
   if (!S.ready.has(s)) {
     const bar = $('bar').firstChild; bar.style.width = '2%'; $('loadtext').textContent = s.loading || 'Preparing';
     try { s.loadingP ??= s.init(api, f => { if (S.scene === s) bar.style.width = clamp(f) * 100 + '%'; }); await s.loadingP; S.ready.add(s); if (S.scene === s) { (s.camera || cam).set(s.plates[S.plate].cam || {}, true); sync(); } }
@@ -69,20 +71,42 @@ export async function go(id, plate = 0, jump = false) {
   }
   if (S.scene === s) $('load').classList.add('done');
 }
-const api = { get g() { return g; }, get post() { return post; }, get bodies() { return bodies; }, S, cam, sync, go, len };
+// A button in an answer. It moves some controls or the camera, and the next press, act(null), puts them back.
+function act(a) {
+  name(null);
+  const s = S.scene, C = s.camera || cam, home = base(s, S.plate), set = (to, time) => { const b = { ...S.tween?.b }; for (const k in to) if (typeof to[k] === 'number') b[k] = to[k]; else { S.p[k] = to[k]; s.change?.(k, S.p, api); } S.tween = { a: { ...S.p }, b, s: 0, time }; sync(); };
+  if (a?.run) { if (S.paused) playing(true); return s.acts[a.run](S.p, api); }
+  const old = S.held; S.held = a; const back = {}; for (const k in { ...old?.from, ...old?.p }) back[k] = home[k]; if (old?.cam && !a?.cam) C.set(s.plates[S.plate].cam || {});
+  if (!a) return set(back); Object.assign(S.p, a.from); if (a.cam) C.set({ ...s.plates[S.plate].cam, ...a.cam }); set({ ...back, ...a.p }, a.time);
+}
+// Direction of the line of sight through a spot on the screen, and what it meets
+const ray = n => { const f = S.f, x = (n[0] - f.shift[0]) * f.tan * f.w / f.h, y = (n[1] - f.shift[1]) * f.tan; return V.norm([0, 1, 2].map(i => f.x[i] * x + f.y[i] * y - f.z[i])); };
+const api = { get g() { return g; }, get post() { return post; }, get bodies() { return bodies; }, S, cam, sync, go, len, act, ray, point: n => bodies.point(S.f, n) };
 
 // ---- frame loop --------------------------------------------------------------------------------------------
-let last = 0, slow = 0, factT = 0, cw = 0, ch = 0;
-function size() { const r = canvas.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2), w = Math.max(2, Math.round(r.width * d)), h = Math.max(2, Math.round(r.height * d)); if (w !== cw || h !== ch) { canvas.width = cw = w; canvas.height = ch = h; } const q = S.quality * (S.scene?.cost ?? 1); post.size(Math.max(16, Math.round(w * q)), Math.max(16, Math.round(h * q))); return r; }
+let last = 0, factT = 0, cw = 0, ch = 0, idle = 0, seen = null;
+const BUDGET = 3.4e6; // most pixels in the finished picture; above this a screen's extra sharpness cannot be seen in a moving picture
+const Q = { ms: 16, slow: 0, fast: 0, up: 0, was: 0 }; // automatic quality: each scene keeps its own level and ceiling
+function tune(raw, now, s) {
+  const q = S.level[s.id] ??= { at: Math.min(1, S.start ?? 1, Math.sqrt(1.5e6 / (cw * ch))), cap: 1 }; S.quality = q.at; if (raw > 250 || S.fade < 1) return; Q.ms += (raw - Q.ms) * .12;
+  if (Q.ms > 18) { Q.fast = 0; Q.slow += Q.ms > 21 ? 2 : 1; if (Q.slow > 28) { if (now - Q.up < 3000) q.cap = Q.was; q.at = Math.max(.3, q.at * clamp(Math.sqrt(15 / Q.ms), .7, .94)); S.start = q.at; Q.slow = 0; Q.ms = 16; } }
+  else { Q.slow = Math.max(0, Q.slow - 1); if (Q.ms < 17.1 && q.at < q.cap - .01 && ++Q.fast > 150) { Q.was = q.at; q.at = Math.min(q.cap, q.at * 1.1); Q.up = now; Q.fast = 0; } }
+  S.quality = q.at;
+}
+export const wake = () => { idle = 0; };
+for (const e of ['pointerdown', 'wheel', 'keydown', 'input', 'click', 'resize', 'hashchange', 'visibilitychange']) addEventListener(e, wake, { capture: true, passive: true });
+function size() { const r = canvas.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(BUDGET / Math.max(1, r.width * r.height)))), w = Math.max(2, Math.round(r.width * d)), h = Math.max(2, Math.round(r.height * d)); if (w !== cw || h !== ch) { canvas.width = cw = w; canvas.height = ch = h; } const q = S.quality; post.size(Math.max(16, Math.round(w * q)), Math.max(16, Math.round(h * q)), w, h); return r; }
 function tick(now) {
   requestAnimationFrame(tick); const raw = now - last; last = now; const dt = clamp(raw / 1000, 0, .05), s = S.scene; if (!s || !S.ready.has(s) || document.hidden) return;
-  if (S.auto) { S.ms += (Math.min(raw, 200) - S.ms) * .06; if (S.ms > 26) { if (++slow > 40) { S.quality = Math.max(.35, S.quality * .82); slow = 0; S.ms = 16; } } else slow = Math.max(0, slow - 2); }
-  const r = size(), wide = innerWidth > 1000, pw = wide ? 400 : 0;
-  if (S.tween) { const T = S.tween; T.s += dt / 1.8; const e = smooth(T.s); for (const k in T.b) if (typeof T.b[k] === 'number' && typeof T.a[k] === 'number') S.p[k] = T.a[k] + (T.b[k] - T.a[k]) * e; if (T.s >= 1) S.tween = null; sync(); }
+  if (idle > 120 && !S.tween && S.fade >= 1) return; // nothing has moved for two seconds: keep the finished picture and let the machine rest
+  const r = size(); if (S.auto) tune(raw, now, s);
+  const wide = innerWidth > 1000, pw = wide ? 400 : 0;
+  if (S.tween) { const T = S.tween; T.s += dt / (T.time || 1.8); const e = smooth(T.s); for (const k in T.b) if (typeof T.b[k] === 'number' && typeof T.a[k] === 'number') S.p[k] = T.a[k] + (T.b[k] - T.a[k]) * e; if (T.s >= 1) S.tween = null; sync(); }
   S.fade = Math.min(1, S.fade + dt * 1.6); const run = S.paused ? 0 : dt; S.t += run;
   const C = s.camera || cam; if (reduced) C.spin = 0; C.step(dt);
   const shift = [pw / r.width * .92, 0], free = (r.width - pw) / r.height, f = C.frame(post.w, post.h, shift, s.clip?.(C, S.p) || {}, Math.max(1, 1.12 / free));
-  Object.assign(f, { dt: run, real: dt, time: S.t, fade: S.fade }); s.frame(f, S.p, api);
+  const v = f.vp; idle = (S.paused || s.rest?.(S.plate, S.p)) && seen && v.every((x, i) => Math.abs(x - seen[i]) <= 1e-5 * (Math.abs(x) + 1e-6)) ? idle + 1 : 0; seen = v;
+  S.f = f; Object.assign(f, { dt: run, real: dt, time: S.t, fade: S.fade }); s.frame(f, S.p, api);
   post.run(f, { ...s.look, ...(s.lookAt?.(S.p, f)) }, cw, ch); overlay(f, r, s, now);
 }
 function overlay(f, r, s, now) {
@@ -92,7 +116,7 @@ function overlay(f, r, s, now) {
   const nd = $('needle'); if (nd) { const l = mpp ? Math.log10(mpp * r.height) : NaN; nd.style.opacity = isFinite(l) ? 1 : 0; if (isFinite(l)) nd.setAttribute('transform', `translate(${$('ruler').X(clamp(l, L0, L1))} 0)`); }
   const mt = $('meter'), mx = mt.offsetLeft - 18, my = mt.offsetTop - 10;
   for (const d of $('labels').children) {
-    const q = d.q, at = typeof q.at === 'function' ? q.at(S.p, f, s) : q.at, c = at && M.apply(f.vp, at); let on = c && c[3] > 0 && S.fade > .9 && !cam.fly && (!q.when || q.when(S.p));
+    const q = d.q, at = typeof q.at === 'function' ? q.at(S.p, f, s) : q.at, c = at && M.apply(f.vp, at); let on = c && c[3] > 0 && S.fade > .9 && !cam.fly && (!q.when || q.when(S.p)) && (!$('labels').pin || d.classList.contains('pin'));
     if (c && c[3] > 0) {
       const x = (c[0] / c[3] * .5 + .5) * r.width, y = (.5 - c[1] / c[3] * .5) * r.height, sp = d.firstChild, w = d.w ||= sp.offsetWidth, h = d.h ||= sp.offsetHeight, l = x + d.lx - (d.lx < 0 ? w : 0), t = y + d.ly - h / 2;
       const sx = clamp(l, 6, r.width - w - 6) - l, sy = clamp(t, 6, r.height - h - 6) - t; if (l + sx + w > mx && t + sy + h > my || x < 0 || x > r.width || y < 0 || y > r.height) on = false;
@@ -101,8 +125,9 @@ function overlay(f, r, s, now) {
     }
     d.style.opacity = on ? 1 : 0;
   }
-  if (now - factT > 120) { factT = now; const c = typeof s.clock === 'function' ? s.clock(S.p, S.plate) : s.clock; if ($('clock').textContent !== c) $('clock').textContent = c || ''; $('play').style.visibility = s.still ? 'hidden' : '';
-    const F = s.facts ? s.facts(S.p, S.plate) : [], dl = $('facts'), key = S.scene.id + S.plate + F.map(x => x[0]).join(); if (dl.key !== key) { dl.key = key; dl.replaceChildren(...F.flatMap(x => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = x[0]; return [a, b]; })); } F.forEach((x, i) => { const e = dl.children[i * 2 + 1]; if (e.textContent !== x[1]) e.textContent = x[1]; }); }
+  if (now - factT > 120) { factT = now; for (const d of $('labels').children) d.live?.(); const c = typeof s.clock === 'function' ? s.clock(S.p, S.plate) : s.clock; if ($('clock').textContent !== c) $('clock').textContent = c || ''; $('play').style.visibility = s.still ? 'hidden' : '';
+    const F = s.facts ? s.facts(S.p, S.plate) : [], dl = $('facts'); for (const e of document.querySelectorAll('#ask [open] .show')) { const v = F.find(x => x[0] === e.fact), t = v ? `${v[0]}: ${v[1]}` : ''; if (e.textContent !== t) e.textContent = t; }
+    const key = S.scene.id + S.plate + F.map(x => x[0]).join(); if (dl.key !== key) { dl.key = key; dl.replaceChildren(...F.flatMap(x => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = x[0]; return [a, b]; })); } F.forEach((x, i) => { const e = dl.children[i * 2 + 1]; if (e.textContent !== x[1]) e.textContent = x[1]; }); }
 }
 
 // ---- input -------------------------------------------------------------------------------------------------
@@ -113,13 +138,14 @@ canvas.onpointermove = e => {
   if (pts.size === 2) { pts.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) C.zoom(pinch / d); pinch = d; C.pan?.(dx / 2, dy / 2); return; }
   pts.set(e.pointerId, [e.clientX, e.clientY]); if (e.shiftKey || e.buttons & 2) C.pan?.(dx, dy); else C.drag(dx, dy);
 };
-canvas.onpointerup = canvas.onpointercancel = e => { if (moved < .006 && pts.size === 1 && e.type === 'pointerup') { const r = canvas.getBoundingClientRect(); S.scene.click?.([(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2], S.p, api); } pts.delete(e.pointerId); pinch = 0; };
+canvas.onpointerup = canvas.onpointercancel = e => { if (moved < .006 && pts.size === 1 && e.type === 'pointerup' && S.f && S.ready.has(S.scene)) { const r = canvas.getBoundingClientRect(), n = [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; name(S.scene.what?.(n, S.p, api), n); learned(); } pts.delete(e.pointerId); pinch = 0; };
 canvas.oncontextmenu = e => e.preventDefault();
 canvas.addEventListener('wheel', e => { e.preventDefault(); (S.scene.camera || cam).zoom(Math.exp(clamp(e.deltaY, -80, 80) * (e.ctrlKey ? .012 : .0022))); }, { passive: false });
 const playing = on => { S.paused = !on; $('play').classList.toggle('off', !on); $('play').setAttribute('aria-label', on ? 'Pause time' : 'Run time'); };
 $('play').onclick = () => playing(S.paused);
-addEventListener('keydown', e => { if (e.target.matches('input')) return; const n = S.scene?.plates.length; if (e.key === 'ArrowRight' && S.plate < n - 1) go(S.scene.id, S.plate + 1); else if (e.key === 'ArrowLeft' && S.plate > 0) go(S.scene.id, S.plate - 1); else if (e.key === ' ' && !e.target.matches('button,summary')) { e.preventDefault(); playing(S.paused); } });
-const route = () => { const m = location.hash.slice(1).match(/^(.*?)(?:-(\d))?$/), s = SCENES.find(x => x.id === m[1]); go(s ? s.id : SCENES[S.home].id, s && m[2] ? m[2] - 1 : 0); };
+addEventListener('keydown', e => { if (e.target.matches('input')) return; const n = S.scene?.plates.length; if (S.front && e.key.startsWith('Arrow')) return; if (e.key === 'ArrowRight' && S.plate < n - 1) go(S.scene.id, S.plate + 1); else if (e.key === 'ArrowLeft' && S.plate > 0) go(S.scene.id, S.plate - 1); else if (e.key === ' ' && !e.target.matches('button,summary')) { e.preventDefault(); playing(S.paused); } });
+const route = () => { const m = location.hash.slice(1).match(/^(.*?)(?:-(\d))?$/), s = SCENES.find(x => x.id === m[1]); go(s ? s.id : SCENES[S.home].id, s && m[2] ? m[2] - 1 : 0, false, !s); };
+$('brand').onclick = () => go(SCENES[S.home].id, 0, false, true);
 addEventListener('hashchange', route); addEventListener('resize', ruler);
 canvas.addEventListener('webglcontextlost', () => { $('load').classList.remove('done'); $('loadtext').textContent = 'The graphics driver restarted. Reload the page to continue.'; });
 

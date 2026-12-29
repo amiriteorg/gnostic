@@ -1,6 +1,7 @@
 // Kerr black hole: every pixel is a light ray integrated backwards through curved spacetime (Kerr-Schild coordinates, G = c = M = 1).
 import { HEAD, RAY, NOISE } from '../glsl.js';
-import { image } from '../gl.js';
+import { image, V } from '../gl.js';
+import { isco, trace } from '../kerr.js';
 const FS = HEAD + RAY + NOISE + `
 uniform sampler2D uSky; uniform float uGain,uA,uRin,uHor,uTpk,uDoppler,uBend,uDisk,uRout,uClock,uSkyK,uGrid; layout(location=0) out vec4 o; layout(location=1) out float od;
 float kr(vec3 p){ float a2=uA*uA,b=dot(p,p)-a2; return sqrt(.5*(b+sqrt(b*b+4.*a2*p.y*p.y))); } // spin axis is y
@@ -46,25 +47,20 @@ void main(){ vec3 d=viewRay(gl_FragCoord.xy),p=uEye; float f0,r0; vec3 l0; ks(p,
  if(length(p)<8.&&!in_) in_=true;
  if(!in_&&tr>.01){ vec3 v=normalize(dX(p,k,E)); col+=tr*sky(v); }
  o=vec4(col,1.); od=max(depth,.1); }`;
-let X; const isco = a => { const z1 = 1 + Math.cbrt(1 - a * a) * (Math.cbrt(1 + a) + Math.cbrt(1 - a)), z2 = Math.sqrt(3 * a * a + z1 * z1); return 3 + z2 - Math.sqrt((3 - z1) * (3 + z1 + 2 * z2)); };
-export { isco };
+let X;
 const M = 4.297e6 * 1476.625, TM = 4.297e6 * 4.925491e-6, RATE = 9; // metres and seconds per GM; GM of time per screen second
 const v2 = (r, a) => { const O = 1 / (r ** 1.5 + a), D = r * r - 2 * r + a * a, A = (r * r + a * a) ** 2 - a * a * D, w = 2 * a * r / A; return A * (O - w) / (r * r * Math.sqrt(D)); };
 export default {
   id: 'black-hole', name: 'Black hole', field: 'Astrophysics', mag: 11.05, unit: M, title: 'Light that goes round the back', loading: 'Loading the real night sky',
-  bg: '#0b0a0a', accent: '#ff7a3c', min: 7, max: 220, cost: .9,
+  bg: '#0b0a0a', accent: '#ff7a3c', min: 7, max: 220,
   p: { spin: .9, disk: 1, doppler: 1, bend: 1, temp: 8000, sky: 1 }, look: { tone: 1, exposure: 1.25, bloom: .09, spread: .68, vignette: .2, sharp: .15, blend: .1, grain: .008 },
   plates: [
     { title: 'What you would see', cam: { t: [0, 0, 0], yaw: .6, pitch: .13, dist: 52, fov: 36 }, p: { disk: 1, doppler: 1, bend: 1, spin: .9 },
-      text: `<p>A black hole of four million suns, the mass of the one at the centre of our galaxy, circled by a flat disc of glowing gas. There is only one disc here and it is as thin as a record.</p><p>The arch over the top is the <i>far side</i> of that disc. Light leaving it upward is bent over the hole and down into your eye. The strip underneath is the far side again, seen from below.</p>`,
-      labels: [{ at: [0, 5.3, 0], text: 'Back of the disc, bent into view', a: -40, l: 70 }] },
-    { title: 'One side is brighter', cam: { t: [0, 0, 0], yaw: .6, pitch: .22, dist: 26, fov: 38 }, p: { disk: 1, doppler: 1 },
-      text: `<p>The gas at the inner edge orbits at more than half the speed of light. On the side coming toward you, its light is crowded together: brighter and bluer. On the side going away it is stretched: dimmer and redder.</p><p>All of it is reddened again by climbing out of the hole’s gravity. Turn the effect off to see the gas as it looks to itself.</p>` },
+      labels: [{ at: [0, 5.3, 0], text: 'Back of the disc, bent into view', a: -40, l: 70, when: p => p.bend > .9 }] },
+    { title: 'One side is brighter', cam: { t: [0, 0, 0], yaw: .6, pitch: .22, dist: 26, fov: 38 }, p: { disk: 1, doppler: 1 } },
     { title: 'The bare hole', cam: { t: [0, 0, 0], yaw: 3.2, pitch: .06, dist: 34, fov: 44, spin: .02 }, p: { disk: 0, spin: .9, sky: 3.6 },
-      text: `<p>With no gas, there is nothing to see but the sky behind it, and all of it is there, including the part directly behind the hole.</p><p>The dark disc is not the hole itself. It is every line of sight that ends inside, and it looks more than twice as wide as the horizon. Just outside it, light has circled the hole once, twice, or more before reaching you, so the whole sky repeats in thinner and thinner rings.</p>`,
       controls: ['spin', 'bend'] },
-    { title: 'Spin drags space', cam: { t: [0, 0, 0], yaw: .6, pitch: .06, dist: 24, fov: 38 }, p: { disk: 1, spin: .998, doppler: 1, sky: 1 },
-      text: `<p>A spinning hole pulls space around with it. Light travelling with the spin can skim closer than light going against it, so the shadow is flattened on one side.</p><p>Slide the spin down and watch the inner edge of the disc retreat. That edge is the last place anything can orbit. Inside it, gas falls in whatever it does.</p>` },
+    { title: 'Spin drags space', cam: { t: [0, 0, 0], yaw: .6, pitch: .06, dist: 24, fov: 38 }, p: { disk: 1, spin: .998, doppler: 1, sky: 1 } },
   ],
   controls: [
     { id: 'spin', label: 'Spin', min: 0, max: .998, step: .002, fmt: v => (v * 100).toFixed(1) + '% of maximum' },
@@ -75,6 +71,11 @@ export default {
   clock: `Sped up ${Math.round(RATE * TM)} times`,
   facts: p => { const r = isco(p.spin); return p.disk > .5 ? [['Inner edge of the disc', Math.round(r * M / 1e9) + ' million km'], ['Gas speed there', Math.round(v2(r, p.spin) * 100) + '% of light'], ['One orbit there', Math.round(2 * Math.PI * (r ** 1.5 + p.spin) * TM / 60) + ' minutes']] : [['Horizon, across', Math.round(2 * (1 + Math.sqrt(1 - p.spin ** 2)) * M / 1e9) + ' million km'], ['Mass', '4.3 million suns']]; },
   real: `<p><b>Computed:</b> each pixel is a ray of light traced backwards through the Kerr solution of Einstein’s equations, live on your graphics chip. The shadow, the rings, the disc’s inner edge and its colour shifts all come out of that. Colours are those of a glowing body at the shifted temperature.</p><p><b>Measured:</b> the sky is NASA’s <a href="https://svs.gsfc.nasa.gov/4851">Deep Star Maps</a>, built from the positions and colours of 1.7 billion stars. It is the sky seen from Earth.</p><p><b>Chosen:</b> the disc. The real hole at our galaxy’s centre has only a faint, puffy one. A bright disc would also be hotter, near 100,000 K, and uniformly blue-white. This one is cool enough for your eye to see the shifts.</p><p><b>Invented:</b> the streaks in the gas, which are carried round at the correct orbital speed for each radius. Light-travel delay across the disc is ignored.</p>`,
+  hint: 'Drag to turn, scroll to zoom. Click anywhere to trace that light back to where it came from.',
+  what(ndc, p, api) {
+    const f = api.S.f, d = api.ray(ndc), at = V.add(f.eye, V.mul(d, f.dist)), a = Math.min(p.spin, .998); if (+p.bend < .5) return null; const t = trace(f.eye, d, a, p.disk > .5 ? [isco(a), 26] : null), deg = Math.round(t.turn * 180 / Math.PI), bent = deg < 1 ? 'It came to you almost straight.' : `It bent by ${deg}° on its way to you${deg > 300 ? ', right round the hole' : ''}.`;
+    if (t.end === 'hole') return { at, name: 'Darkness', text: 'Followed back, this line of sight ends inside the hole. No light can come from there.' }; if (t.end === 'sky') return { at, name: 'Starlight', text: bent };
+    const far = V.dot(t.at, f.z) < 0; return { at, name: `Gas ${Math.round(t.r * M / 1e9)} million kilometres from the centre`, text: `On the ${far ? 'far' : 'near'} side, seen from ${t.above === f.eye[1] > 0 ? 'above' : 'below'}, moving at ${Math.round(v2(t.r, a) * 100)}% of the speed of light. ${bent}` }; },
   async init({ g }, on) { const b = await image('data/sky.jpg', n => on(n / 1.62e6 * .9)); X = { P: g.prog(FS, undefined, 'kerr'), sky: g.tex({ w: b.width, h: b.height, fmt: 'RGBA8', data: b, wrap: 'REPEAT', wrapT: 'CLAMP_TO_EDGE' }), t: 40 }; on(1); },
   frame(f, p, api) {
     X.t += f.dt * RATE; const a = Math.min(p.spin, .998);
