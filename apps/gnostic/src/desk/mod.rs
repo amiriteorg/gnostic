@@ -5,7 +5,7 @@ pub mod charts;
 pub mod film;
 pub mod hands;
 pub mod journey;
-
+pub mod lag;
 pub mod measure;
 pub mod motion;
 pub mod paint;

@@ -25,4 +25,6 @@ pub use target::{pixels, texture};
 pub use tracer::{Canvas, Seen, Shot, Tracer};
 pub use viewport::{Cells, ENOUGH, Frames, Lap, Overlay, PAGE, SETTLED, States, View, Work, levels};
 pub use wgpu::TextureFormat;
+#[cfg(feature = "slow-start")]
+pub use workshop::slow_card;
 pub use workshop::{State, Workshop};

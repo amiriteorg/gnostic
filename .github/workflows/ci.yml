@@ -7,27 +7,78 @@ env:
 jobs:
   style:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: rustup component add rustfmt clippy && rustup target add wasm32-unknown-unknown
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy -p gnostic --all-targets --features slow-start --locked -- -D warnings
       - run: cargo clippy -p gnostic --target wasm32-unknown-unknown --locked -- -D warnings
-  tests:
+  # Everything that calculates. A few unit tests also need something that draws.
+  numbers:
+    name: unit tests and numbers (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: a driver that draws with the processor, since there is no graphics card
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
       - run: cargo fetch --locked
       # Everything after this has to work without a network.
-      - run: cargo test --workspace --locked --offline
-      - run: cargo run -p gnostic-cli --locked --offline -- audit fixtures/browser --expect-stops 52
-      - run: cargo run --release -p gnostic-cli --locked --offline -- verify all --require-ledgers --report out/qualification
+      - run: cargo test --workspace --locked --offline --no-fail-fast
+      - run: cargo build --release -p gnostic-cli --locked --offline
+      - run: ./target/release/gnostic-cli audit fixtures/browser --expect-stops 52
+      - name: gates of line, dram, r01, board and board-read-01
+        run: |
+          for case in line dram r01 board board-read-01; do
+            ./target/release/gnostic-cli verify $case --require-ledgers --report out/qualification || bad="$bad $case"
+          done
+          test -z "$bad" || { echo "failed:$bad"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: qualification-${{ matrix.os }}
+          name: numbers-${{ matrix.os }}
+          path: out/qualification
+  # The gates of the pictures, not their speed. Not on Windows: there is no graphics card, and its software driver was not
+  # tried. Frame times, the picture in motion and the whole journey need a real card and a window: tools/pass.sh.
+  pictures:
+    name: pictures, ${{ matrix.cases }} (${{ matrix.card }})
+    strategy:
+      fail-fast: false
+      matrix:
+        cases: [outline optics, look]
+        os: [macos-latest, ubuntu-latest]
+        include:
+          - os: macos-latest
+            card: macOS, virtual graphics card
+          - os: ubuntu-latest
+            card: Linux, drawn by the processor
+    runs-on: ${{ matrix.os }}
+    # 11 to 26 minutes on macOS, and 12 to 23 on four processors under Linux that were not GitHub's.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: a driver that draws with the processor, since there is no graphics card
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+      - run: cargo build --release -p gnostic-cli --locked
+      - name: gates of ${{ matrix.cases }}
+        run: |
+          for case in ${{ matrix.cases }}; do
+            ./target/release/gnostic-cli verify $case --report out/qualification || bad="$bad $case"
+          done
+          test -z "$bad" || { echo "failed:$bad"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.cases }}-${{ matrix.os }}
           path: out/qualification

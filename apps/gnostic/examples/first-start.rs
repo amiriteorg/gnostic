@@ -6,7 +6,8 @@
 //! Without `--close-after` it closes once everything is ready. `--read-for` makes reading the run take that much
 //! longer. With `RUST_LOG=info` it says how long every part took. A driver that knows the programs from last time is
 //! fast. With `--features slow-start` every part takes `GNOSTIC_SLOW` times one to five seconds longer, and the shader
-//! whose name is in `GNOSTIC_BREAK` has a mistake in it.
+//! whose name is in `GNOSTIC_BREAK` has a mistake in it. Each of the two steps in which the card is opened takes
+//! `GNOSTIC_CARD` seconds longer, and it cannot be opened if `GNOSTIC_BREAK` is `card`.
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<(), String> {
     native::main()
@@ -81,7 +82,7 @@ mod native {
         let (mut ready, mut longest, mut resized) = (None, Duration::ZERO, false);
         let [there, silent] = h.opened.map(|d| d.as_secs_f64() * 1e3);
         say(&format!(
-            "the window was there {there:.0} ms after it was asked for, and until the run was read it answered within {silent:.0} ms"
+            "the window was there {there:.0} ms after it was asked for, and from then until the run was in it it answered within {silent:.0} ms"
         ));
         loop {
             let begun = Instant::now();

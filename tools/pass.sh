@@ -24,6 +24,7 @@ gates() { step "$1" "$2" $CLI verify "$2" --refine "$3" --report "$OUT/gates" ${
 step E01 audit $CLI audit fixtures/browser --expect-stops 52
 step E02 format cargo fmt --all --check
 step E02 lint cargo clippy --workspace --all-targets --locked -j "$JOBS" -- -D warnings
+step E02 lint-slow-start cargo clippy -p gnostic --all-targets --features slow-start --locked -j "$JOBS" -- -D warnings
 step E02 lint-web cargo clippy -p gnostic --lib --target wasm32-unknown-unknown --locked -j "$JOBS" -- -D warnings
 
 # From here on whatever does not depend on something else runs at the same time, one group beside the next. Nothing

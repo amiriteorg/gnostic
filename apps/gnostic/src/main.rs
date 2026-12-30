@@ -218,7 +218,11 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
             return Err(format!("{}: there is no such folder", d.display()));
         }
         let dirs = dirs.to_vec();
-        Shell::run(move || Desk::open(&root(), &dirs, cache), LogicalSize::new(1440, 900).into())
+        Shell::run(
+            move || Desk::open(&root(), &dirs, cache),
+            LogicalSize::new(1440, 900).into(),
+            Default::default(),
+        )
     }
     pub fn main() -> ExitCode {
         env_logger::init();

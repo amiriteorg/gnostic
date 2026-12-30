@@ -794,6 +794,7 @@ dependencies = [
 name = "gnostic"
 version = "0.1.0"
 dependencies = [
+ "block2 0.6.2",
  "console_error_panic_hook",
  "console_log",
  "egui",
@@ -814,6 +815,7 @@ dependencies = [
  "gnostic-workers",
  "gnostic-world",
  "log",
+ "objc2 0.6.5",
  "pollster",
  "serde",
  "serde_json",
@@ -822,6 +824,7 @@ dependencies = [
  "web-sys",
  "web-time",
  "wgpu",
+ "windows",
  "winit",
 ]
 

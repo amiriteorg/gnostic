@@ -189,7 +189,16 @@ impl Shared {
 #[cfg(feature = "slow-start")]
 fn hinder(name: &str) {
     let slow = std::env::var("GNOSTIC_SLOW").ok().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-    std::thread::sleep(Duration::from_secs_f64(slow * (1 + name.len() % 5) as f64));
+    std::thread::sleep(std::time::Duration::from_secs_f64(slow * (1 + name.len() % 5) as f64));
+}
+/// As long again as `GNOSTIC_CARD` says in seconds for each of the two steps in which the graphics card is opened. It
+/// cannot be opened at all if `GNOSTIC_BREAK` is `card`.
+#[cfg(feature = "slow-start")]
+pub fn slow_card() -> Result<(), String> {
+    let slow = std::env::var("GNOSTIC_CARD").ok().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+    std::thread::sleep(std::time::Duration::from_secs_f64(slow));
+    let broken = std::env::var("GNOSTIC_BREAK").is_ok_and(|b| b == "card");
+    if broken { Err("No usable GPU: GNOSTIC_BREAK asked for that".into()) } else { Ok(()) }
 }
 /// What `make` made, or in words what the card or its driver has against it.
 fn checked<T>(gpu: &Gpu, make: impl FnOnce(&Gpu) -> T) -> Result<T, String> {

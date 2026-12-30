@@ -36,6 +36,22 @@ not looked into. A run's digest therefore proves sameness on one machine only.
 graphics card that could be used. pbrt-v4 and Xyce were built and run there ([R02](../E05/r02/REPORT.md),
 [R04](../E07/r04/REPORT.md)).
 
+**What GitHub's machines run** (`.github/workflows/ci.yml`) was chosen by these times, at `--refine 1`. Every gate held in
+both. The software driver is Mesa's llvmpipe 26.2.4 on four processors of the Linux machine, source `ef2633b1`; the other
+column is GitHub's own macOS machine with a virtual Apple M1 card, source of the first public version. An earlier run on the
+four processors took a quarter to a third longer for the last two rows.
+
+| Seconds | GitHub, macOS | Linux, four processors, software driver |
+|---|---|---|
+| line, dram, r01 together | 4 | 3 |
+| board | 86 | 65 |
+| board-read-01 | 78 | 50 |
+| outline | 11 | 22 |
+| optics | 649 | 722 |
+| look | 1522 | 1085 |
+
+So what calculates runs on all three systems, and the pictures on macOS and Linux, in two jobs side by side.
+
 **A third machine**, a Windows laptop with an NVIDIA card, ran the pictures and their speed ([E05](../E05/REPORT.md#frame-times)).
 
 ## Repeat

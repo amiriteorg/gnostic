@@ -1,0 +1,2 @@
+# Digests cover files byte by byte, and two files end their lines with CR LF. So git must not change any line ending.
+* -text
