@@ -39,25 +39,43 @@ pub struct Bump {
     pub diameter: f64,
     pub height: f64,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Route {
-    #[serde(rename = "along x, then along y")]
-    XThenY,
+/// The way of one trace, from its ball's via to above its bump.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Route {
+    pub id: String,
+    pub width: f64,
+    pub points: Vec<[f64; 2]>,
+}
+impl Route {
+    pub fn legs(&self) -> impl Iterator<Item = [[f64; 2]; 2]> + '_ {
+        self.points.array_windows().copied()
+    }
+    pub fn length(&self) -> f64 {
+        self.legs().map(|[a, b]| apart(a, b)).sum()
+    }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Traces {
     pub material: String,
-    pub width: f64,
     pub thickness: f64,
-    /// The only route known here: along x to above the bump, then along y.
-    pub route: Route,
+    pub routes: Vec<Route>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Slab {
     pub material: String,
     pub size: [f64; 2],
+    pub thickness: f64,
+}
+/// The die need not lie in the middle: `at` is where its own middle is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chip {
+    pub material: String,
+    pub size: [f64; 2],
+    pub at: [f64; 2],
     pub thickness: f64,
 }
 /// As stored, in millimetres from the centre of the ball grid.
@@ -74,13 +92,13 @@ pub struct Package {
     pub bumps: Vec<Contact>,
     pub bump: Bump,
     pub traces: Traces,
-    pub die: Slab,
+    pub die: Chip,
     pub mould: Slab,
 }
 impl Package {
     pub fn read(text: &str) -> Result<Self, String> {
         let p: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        if (p.schema, p.unit.as_str()) != (1, "mm") {
+        if (p.schema, p.unit.as_str()) != (2, "mm") {
             return Err(format!("{}: schema {} in {} is not supported", p.id, p.schema, p.unit));
         }
         Ok(p)
@@ -88,12 +106,18 @@ impl Package {
 }
 
 impl Package {
-    /// The two legs of the trace that joins a ball's via to its bump.
-    pub fn fan(&self, id: &str) -> Option<[[[f64; 2]; 2]; 2]> {
-        let find = |list: &[Contact]| list.iter().find(|c| c.id == id).map(|c| c.at);
-        let (ball, bump) = (find(&self.balls)?, find(&self.bumps)?);
-        let corner = [bump[0], ball[1]];
-        Some([[ball, corner], [corner, bump]])
+    pub fn route(&self, id: &str) -> Result<&Route, String> {
+        self.traces.routes.iter().find(|r| r.id == id).ok_or(format!("ball {id} has no trace"))
+    }
+    /// Distance between a supply ball and the return ball next to it, in millimetres.
+    pub fn pitch(&self) -> f64 {
+        let of = |net: &'static str| self.balls.iter().filter(move |c| c.net == net);
+        of("VDD").flat_map(|a| of("GND").map(|b| apart(a.at, b.at))).fold(f64::MAX, f64::min)
+    }
+    /// The supply ball farthest to the left, and of these the lowest: the one that the tour through the package visits.
+    pub fn visited(&self) -> Option<&Contact> {
+        let key = |c: &Contact| c.at[0] + 1e-3 * c.at[1];
+        self.balls.iter().filter(|c| c.net == "VDD").min_by(|a, b| key(a).total_cmp(&key(b)))
     }
 }
 
@@ -119,7 +143,6 @@ impl Assembly {
         let (s, c) = (place.angle / 2.0).sin_cos();
         let (mut frames, board) = FrameTree::root("board");
         let say = |e: FrameError| e.to_string();
-        let up = |z: f64| Transform::at([0.0, 0.0, z * MM], 1.0);
         let seat = Transform {
             origin: [place.at[0], place.at[1], p.ball.height * MM],
             rotation: [0.0, 0.0, s, c],
@@ -128,7 +151,9 @@ impl Assembly {
         // The package's origin is the underside of its substrate. The die lies face down above it.
         let package = frames.add(reference, board, seat).map_err(say)?;
         let face = p.substrate.thickness + p.traces.thickness + p.bump.height;
-        let die = frames.add("die", package, up(face)).map_err(say)?;
+        let die = frames
+            .add("die", package, Transform::at([p.die.at[0] * MM, p.die.at[1] * MM, face * MM], 1.0))
+            .map_err(say)?;
         // Lines run along x, columns are counted towards -y, and heights above the silicon point down to the board.
         let array = Transform {
             rotation: [1.0, 0.0, 0.0, 0.0],
@@ -156,8 +181,9 @@ impl Assembly {
                 _ => out.wrong.push(id),
             }
             match p.bumps.iter().find(|x| x.id == ball.id) {
-                Some(x) if x.net == ball.net => {
-                    let inside = (0..2).all(|k| x.at[k].abs() + p.bump.diameter / 2.0 <= p.die.size[k] / 2.0);
+                Some(x) if x.net == ball.net && joined(p, ball, x) => {
+                    let (r, d) = (p.bump.diameter / 2.0, &p.die);
+                    let inside = (0..2).all(|k| (x.at[k] - d.at[k]).abs() + r <= d.size[k] / 2.0);
                     if inside { out.contacts += 1 } else { out.wrong.push(format!("bump {}", x.id)) }
                 }
                 _ => out.wrong.push(format!("bump {}", ball.id)),
@@ -165,6 +191,14 @@ impl Assembly {
         }
         Ok(out)
     }
+}
+
+/// Whether a trace leads from this ball to this bump.
+fn joined(p: &Package, ball: &Contact, bump: &Contact) -> bool {
+    p.route(&ball.id).is_ok_and(|r| match r.points[..] {
+        [a, .., b] => apart(a, ball.at).max(apart(b, bump.at)) < 1e-6,
+        _ => false,
+    })
 }
 
 /// What a laser wrote on the package, in millimetres from its centre. Nothing but the eye reads it.

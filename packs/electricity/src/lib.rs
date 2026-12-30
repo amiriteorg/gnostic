@@ -1,5 +1,6 @@
-//! P00. Guided waves: the line's constants from its geometry, the ideal line, and the lossy one.
+//! P00. Guided waves: the line's constants from its geometry, the ideal line, the lossy one, and a pulse on it.
 pub mod lossy;
+pub mod pulse;
 
 use gnostic_circuit::{Drive, Netlist};
 use gnostic_coupler::Tick;

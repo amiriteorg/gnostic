@@ -43,21 +43,37 @@ impl Network {
             let part = &to[start[k] as usize..start[k + 1] as usize];
             diagonal[k] * v[k] - part.iter().map(|(j, g)| g * v[*j as usize]).sum::<f64>()
         };
-        // Symmetric Gauss-Seidel sweeps as preconditioner: they cost two products and save far more.
+        // An incomplete Cholesky factor of the same pattern as preconditioner. What it drops goes back to the diagonal, so
+        // that it is right for smooth fields: on fine grids it needs a fraction of the rounds of plain sweeps.
+        const BACK: f64 = 0.98;
+        let mut pivot = vec![0.0; n];
+        for k in 0..n {
+            if !free[k] || diagonal[k] <= 0.0 {
+                continue;
+            }
+            let lower =
+                to[start[k] as usize..split[k] as usize].iter().filter(|(j, _)| pivot[*j as usize] > 0.0);
+            let less: f64 = lower
+                .map(|(j, g)| {
+                    let j = *j as usize;
+                    let ahead = &to[split[j] as usize..start[j + 1] as usize];
+                    let all: f64 = ahead.iter().filter(|(m, _)| free[*m as usize]).map(|(_, g)| g).sum();
+                    g / pivot[j] * (g + BACK * (all - g))
+                })
+                .sum();
+            // Never lower than a small share of the whole, so that it stays a pivot whatever the network.
+            pivot[k] = (diagonal[k] - less).max(1e-3 * diagonal[k]);
+        }
         let sweep = |r: &[f64], z: &mut [f64]| {
             let sum = |z: &[f64], a: u32, b: u32| -> f64 {
                 to[a as usize..b as usize].iter().map(|(j, g)| g * z[*j as usize]).sum()
             };
             for k in 0..n {
-                z[k] = if free[k] && diagonal[k] > 0.0 {
-                    (r[k] + sum(z, start[k], split[k])) / diagonal[k]
-                } else {
-                    0.0
-                };
+                z[k] = if pivot[k] > 0.0 { (r[k] + sum(z, start[k], split[k])) / pivot[k] } else { 0.0 };
             }
             for k in (0..n).rev() {
-                if free[k] && diagonal[k] > 0.0 {
-                    z[k] += sum(z, split[k], start[k + 1]) / diagonal[k];
+                if pivot[k] > 0.0 {
+                    z[k] += sum(z, split[k], start[k + 1]) / pivot[k];
                 }
             }
         };

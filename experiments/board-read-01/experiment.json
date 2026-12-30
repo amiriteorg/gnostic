@@ -26,6 +26,12 @@
     "dram.capacitance_F": 1e-8,
     "dram.periphery_ohm": 8.0,
     "dram.periphery_tcr_per_K": -0.005,
+    "dram.read_delay_s": 1.75e-8,
+    "dram.output_V": 0.6,
+    "dram.output_ohm": 50.0,
+    "dram.output_rise_s": 6e-11,
+    "dram.bit_s": 3.125e-10,
+    "pcb.end_ohm": 50.0,
     "heat.h_W_m2K": 10.0,
     "heat.ambient_K": 300.0,
     "heat.start_K": 300.0
@@ -33,8 +39,14 @@
   "sources": {
     "supply": "assumed bench supply with a short cable",
     "pcb": "fixtures/board-read-01/board.kicad_pcb, copper near 300 K",
-    "package": "fixtures/board-read-01/memory-16.json, copper near 300 K",
+    "package": "fixtures/board-read-01/memory-36.json, copper near 300 K",
     "dram": "synthetic device, packs/dram; one page of 1 KB is opened again and again; the rest of the die is an assumed resistance",
+    "dram.read_delay_s": "assumed: 28 clock periods of 625 ps, as data sheets of LPDDR4X memories give for 3200 Mbit/s",
+    "dram.output_V": "assumed: output supply of LPDDR4X; no such supply is drawn or solved",
+    "dram.output_ohm": "assumed: matched to the trace",
+    "dram.output_rise_s": "assumed, from 0 to 100 %",
+    "dram.bit_s": "assumed: 3200 Mbit/s",
+    "pcb.end_ohm": "assumed: a receiver with a matched end behind the connector",
     "heat": "free convection in still air, assumed; no measurement"
   }
 }

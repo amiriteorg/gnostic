@@ -105,6 +105,19 @@ pub fn grain(p: Vec3, share: f64, salt: u32) -> (f64, f64) {
     ((1.0 - d / r).max(0.0), own)
 }
 
+/// The same for flakes of uneven outline that lie on a level face: none is ever cut to a dot. Only x and y count.
+pub fn flake(p: Vec3, share: f64, salt: u32) -> f64 {
+    let cell = [p[0].floor() as i32, p[1].floor() as i32, 0];
+    if knot(cell, salt) >= share {
+        return 0.0;
+    }
+    let own = knot(cell, salt ^ 0x51);
+    let r = 0.20 + 0.18 * own * own;
+    let middle = [0u32, 1].map(|a| r + (1.0 - 2.0 * r) * knot(cell, salt ^ (0x91 + a)));
+    let d = (p[0] - cell[0] as f64 - middle[0]).hypot(p[1] - cell[1] as f64 - middle[1]);
+    (1.0 - d / r + 0.35 * noise([4.5 * p[0], 4.5 * p[1], 0.0], salt).0).clamp(0.0, 1.0) * f64::from(d < r)
+}
+
 /// Turns the cells of a grain so that no cut runs along their rows.
 pub fn askew(p: Vec3) -> Vec3 {
     ASKEW.map(|a| dot(a, p))

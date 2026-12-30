@@ -2,7 +2,7 @@
 use crate::{
     Kind, Matter, Pattern, Ray, Rgb, Scene, Solid,
     matter::{fresnel_clear, fresnel_metal, unit},
-    relief::{STEEP, askew, cloth, grain, mesh, noise},
+    relief::{STEEP, askew, cloth, flake, grain, mesh, noise},
     solid::Hit,
 };
 use gnostic_frames::{Vec3, add, dot, scale, sub};
@@ -61,6 +61,8 @@ fn smooth(x: f64) -> f64 {
 pub(crate) fn left(size: f64, spread: f64) -> f64 {
     if spread <= 0.0 { 1.0 } else { smooth((size / spread - 1.0) / 2.0) }
 }
+/// Slope of a film on which dust still lies: that beside a track is ten times as steep.
+const STEEPEST: f64 = 0.015;
 impl Scene {
     /// `spread` is the width of a pixel here, in metres.
     pub fn face(&self, h: &Hit, at: Vec3, along: Vec3, spread: f64) -> Face {
@@ -162,7 +164,12 @@ impl Scene {
             // From afar only their share of the area is left, and about a tenth of a cell with a grain is grain.
             speck = 0.08 * g.specks[1] * (1.0 - w);
             if w > 0.0 {
-                speck += w * smooth(3.0 * grain(at.map(|x| x / g.specks[0]), g.specks[1], 71).0);
+                let p = at.map(|x| x / g.specks[0]);
+                let deep = match m {
+                    Matter::Film { .. } => flake(p, g.specks[1], 71),
+                    _ => grain(p, g.specks[1], 71).0,
+                };
+                speck += w * smooth(3.0 * deep);
             }
         }
         let widened = |a: f64| (a * a + 2.0 * lost).sqrt().min(1.0);
@@ -176,8 +183,8 @@ impl Scene {
             Matter::Layered { thick, rough, .. } => (*thick, *rough) = (shade, widened(*rough)),
             Matter::Film { rough, .. } => {
                 *rough = widened(*rough);
-                // Dust lies on the film and hides it.
-                if speck > 0.5 {
+                // Dust lies on the film and hides it, but does not stay on a slope.
+                if speck > 0.5 && n[0].hypot(n[1]) < STEEPEST {
                     m = Matter::Diffuse { colour: g.dust };
                 }
             }

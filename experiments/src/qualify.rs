@@ -1,14 +1,24 @@
 //! What board-read-01 has to prove before anyone may believe it.
 use crate::board_read::{Derived, EXPERIMENT, Kelvin, Setup, fast};
 use crate::heat::{FAR, GIVES, PLACE, leaks};
+use crate::out::{out, wave};
 use crate::timeline::*;
 use gnostic_circuit::eliminate;
 use gnostic_coupler::*;
-use gnostic_dram::{array::bit, design::*};
+use gnostic_dram::{
+    array::{Columns, Steps, bit, read},
+    design::*,
+};
 use gnostic_store::Fixtures;
 use gnostic_world::{Experiment, Gate};
 
 const CASE: &str = "board-read-01";
+/// One bit on DQ0 as bench/E03/bit/send.py finds it in the frequency domain, from the board file alone: picoseconds on
+/// the way at half its height, millivolts in its middle, and millivolts at instants after it left.
+const WAY_PS: f64 = 373.02;
+const MIDDLE_MV: f64 = 293.39;
+const AFTER_PS: [(f64, f64); 6] =
+    [(300.0, 0.0), (480.0, 291.27), (540.0, 293.70), (750.0, 9.71), (900.0, 2.32), (1200.0, 0.74)];
 
 fn quiet(s: &Setup, o: &Options) -> Result<Summary, String> {
     run(s, o, None, |_| {})
@@ -245,12 +255,31 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<(Vec<Summary>, Vec<Gate>), St
     let at_least = |n: &str, u: &str, l: f64, a: f64, b: &str| Gate::at_least(CASE, n, u, l, a, b);
     let holds = |n: &str, y: bool, b: &str| Gate::holds(CASE, n, y, b);
 
+    // The bit on its way off the board, and two reads that must not send it: an amplifier that is off balance finds
+    // the wrong bit, and one that is asked too early has found none.
+    let one = wave(&s)?;
+    let sent = out(&s, &one, &parted.seen, 0)?;
+    let private = Design { periphery_ohm: None, ..s.design.clone() };
+    let skewed = [Columns { offset_v: 0.1, ..Columns::one(s.design.supply_v) }];
+    let wrong = read(&private, &s.timing, &skewed, Steps::default(), s.start, s.step);
+    let wrong = out(&s, &one, &wrong.map_err(|e| e.to_string())?.seen, 0)?;
+    let mut hasty = s.clone();
+    hasty.timing.rcd = s.timing.sense + 200 * PS;
+    let hasty = out(&hasty, &one, &parted.seen, 0)?;
+    let far = |ps: f64| one.far_at(ps * 1e-12) * 1e3;
+    let odd = AFTER_PS.iter().map(|(t, v)| (far(*t) - v).abs()).fold(0.0, f64::max);
+    let decided = runs.iter().flat_map(|r| &r.moments).map(|m| m.sensed_ps.unwrap_or(f64::NAN));
+    let decided = decided.fold(0.0, |a: f64, b| if b.is_nan() { b } else { a.max(b) });
+    let reads = || runs.iter().flat_map(|r| &r.moments);
+    let other_way = "bench/E03/bit, the same line in the frequency domain";
+
     let whole = "the same netlist solved as one circuit";
     let stale = solved
         .bodies
         .numbers()
         .zip(derived.bodies.numbers())
         .chain([(solved.path.ohms, derived.path.ohms), (solved.path.henries, derived.path.henries)])
+        .chain(solved.signals.numbers().zip(derived.signals.numbers()))
         .map(|(a, b)| (a - b).abs() / a.abs().max(1e-30))
         .fold(0.0, f64::max);
     let gates = vec![
@@ -445,6 +474,62 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<(Vec<Summary>, Vec<Gate>), St
             0.02,
             last.die_k - cold.die_k,
             "negative control: loses the extra heat",
+        ),
+        holds(
+            "DQ0 carries the bit that the amplifiers found, and it is received",
+            reads().all(|m| m.sent.bit == Some(true) && m.sent.received == Some(true)),
+            "a column that holds a one, every read of every run",
+        ),
+        holds(
+            "an amplifier that finds the wrong bit sends the wrong bit",
+            wrong.bit == Some(false) && wrong.received == Some(false),
+            "negative test: a stored one, 0.1 V off balance",
+        ),
+        holds(
+            "a column read too early sends nothing",
+            hasty.bit.is_none() && hasty.received.is_none(),
+            "negative test: 200 ps after the amplifiers start",
+        ),
+        at_most(
+            "amplifiers have decided after",
+            "ps",
+            s.timing.rcd as f64 / PS as f64,
+            decided,
+            "the column is read then",
+        ),
+        Gate::within(
+            CASE,
+            "DQ0: the bit is on its way for",
+            "ps",
+            WAY_PS,
+            sent.arrives_ps - sent.leaves_ps,
+            0.01 * WAY_PS,
+            &format!("1%, {other_way}"),
+        ),
+        Gate::within(
+            CASE,
+            "DQ0: the bit arrives after the read began by",
+            "ps",
+            14_000.0 + 17_500.0 + WAY_PS,
+            sent.arrives_ps,
+            0.01 * WAY_PS,
+            "column read at 14 ns, 17.5 ns read delay (assumed), and the way",
+        ),
+        Gate::within(
+            CASE,
+            "DQ0: level in the middle of the bit",
+            "mV",
+            MIDDLE_MV,
+            sent.level_v * 1e3,
+            0.01 * MIDDLE_MV,
+            &format!("1%, {other_way}"),
+        ),
+        at_most(
+            "DQ0: before, on and after the bit off by",
+            "mV",
+            3.0,
+            odd,
+            &format!("1% of 300 mV, {other_way}"),
         ),
         holds(
             "runs with another workload are told apart",

@@ -6,7 +6,14 @@ use super::{
 };
 use egui::{Key, PointerButton};
 use gnostic_dram::design::TICK_S;
-use gnostic_experiments::stage::stops::{CELL, CONTACT, SUPPLY, VIA};
+use gnostic_experiments::{
+    out::CURVES,
+    stage::{
+        READ,
+        stops::{CELL, CONTACT, EDGE, SUPPLY, VIA},
+    },
+};
+use gnostic_reference::Kind;
 use gnostic_world::Gate;
 use serde::Serialize;
 use std::{
@@ -116,6 +123,7 @@ pub fn verify(h: &mut dyn Hands, out: &Path) -> Done<(Vec<Step>, Vec<Gate>)> {
     branch(h, l)?;
     export(h, l)?;
     panels(h, l)?;
+    bit(h, l)?;
     Ok((log.steps, log.gates))
 }
 
@@ -637,6 +645,115 @@ fn panels(h: &mut dyn Hands, l: &mut Log) -> Done {
             seen.join(", "),
             if outside.is_empty() { "all fit".into() } else { outside.join(", ") }
         ),
+    );
+    Ok(())
+}
+/// From a trace on the board to the finger on which the bit leaves, at the instant it is there.
+fn bit(h: &mut dyn Hands, l: &mut Log) -> Done {
+    h.press("Board")?;
+    while h.desk().flying() {
+        h.step(vec![])?;
+    }
+    // The middle of the longest straight piece of the trace that lies clear of the panels.
+    let own = |d: &Desk, s: &gnostic_reference::Solid| {
+        s.kind == Kind::Track && d.stage.entity(s.id).is_some_and(|e| e.net == READ)
+    };
+    let d = h.desk();
+    let mut legs: Vec<_> = d.stage.model.solids.iter().filter(|s| own(d, s)).copied().collect();
+    legs.sort_by(|a, b| b.half[0].total_cmp(&a.half[0]));
+    let ([w, high], ratio) = h.size();
+    let (w, high) = (w as f32 / ratio, high as f32 / ratio);
+    let free = |at: &[f32; 2]| (320.0..w - 20.0).contains(&at[0]) && (170.0..high - 120.0).contains(&at[1]);
+    let at = legs.iter().map(|s| h.spot([s.centre[0], s.centre[1], s.centre[2] + s.half[2]])).find(free);
+    let at = at.ok_or("no trace for the bit in the picture")?;
+    h.click(at)?;
+    let (name, net) = picked(h.desk());
+    l.yes("a click on the board picks the trace of the bit", net == READ, &format!("{name}, net {net}"));
+    h.press(&format!("Follow {READ} to the edge connector"))?;
+    while h.desk().flying() {
+        h.step(vec![])?;
+    }
+    let (name, net) = picked(h.desk());
+    let there = h.desk().stop == Some(EDGE) && net == READ && name.starts_with("J2.");
+    l.yes("the net leads from there to the connector", there, &format!("{name}, net {net}"));
+    h.press("Go to the middle of the bit")?;
+    let d = h.desk();
+    let all = readings(d);
+    let says = |name: &str| all.iter().find(|r| r.0 == name).map_or("", |r| r.1.as_str());
+    let cell = d.stops()[CELL].cell.ok_or("no cell")?;
+    let held = if d.array().at(cell).one { "one" } else { "zero" };
+    l.yes(
+        "the bit on the card is the one in the cell at the last stop",
+        says("Bit that was read") == held,
+        &format!("row {}, column {}: {held}", cell[0], cell[1]),
+    );
+    let m = &d.moment().sent;
+    let own = [
+        (
+            "Arrives after",
+            "arrival of the bit on the card against the record",
+            "ns",
+            1e-3 * m.arrives_ps,
+            0.005,
+        ),
+        (
+            "Level in its middle",
+            "level of the bit on the card against the record",
+            "mV",
+            1e3 * m.level_v,
+            0.05,
+        ),
+        (
+            "At the connector now",
+            "voltage at the finger on the card against its curve",
+            "mV",
+            1e3 * d.read(d.shown, CURVES[1]),
+            0.05,
+        ),
+    ];
+    for (row, name, unit, want, off) in own {
+        l.gates.push(Gate::within(
+            CASE,
+            name,
+            unit,
+            want,
+            number(d, row),
+            off,
+            "one digit less than the record",
+        ));
+    }
+    // The playhead stands where the level is taken, so both must be the same.
+    let [level, now] = [m.level_v, d.read(d.shown, CURVES[1])];
+    l.gates.push(Gate::within(
+        CASE,
+        "voltage at the finger in the middle of the bit",
+        "mV",
+        1e3 * level,
+        1e3 * now,
+        0.05,
+        "the curve at the playhead against the level in the record",
+    ));
+    l.step(h, "The bit at the edge connector", Some("17-bit"))?;
+    // What matters on this card has to be seen without scrolling, in a small window too.
+    let home = h.size().0;
+    let (mut hidden, mut seen) = (vec![], vec![]);
+    for size in [[1000, 640], [1600, 1000], home] {
+        h.resize(size)?;
+        h.settle(4)?;
+        let (card, scale) = (h.place("Card")?, h.place("Scale bar")?);
+        let button = h.place("Go to the middle of the bit")?;
+        if card.bottom() >= scale.top() || button.bottom() > card.bottom() {
+            hidden.push(format!("{}x{}", size[0], size[1]));
+        }
+        seen.push(format!("{}x{}: {:.0} to spare", size[0], size[1], card.bottom() - button.bottom()));
+        if size[0] == 1000 {
+            l.step(h, "The bit's card in a small window", Some("18-small-bit"))?;
+        }
+    }
+    l.yes(
+        "the bit's card shows its values and button above the scale bar",
+        hidden.is_empty(),
+        &seen.join(", "),
     );
     Ok(())
 }

@@ -1,0 +1,371 @@
+{
+ "ground_area": {
+  "mm2": 1396.8395,
+  "clear_mm": {
+   "signals": 7.6,
+   "test line": 3.813,
+   "parts": 1.5,
+   "marks": 1.5
+  }
+ },
+ "legend": {
+  "words": 37,
+  "nearest_pad_or_via_mm": [
+   [
+    0.13,
+    [
+     53.8,
+     15.47,
+     53.95,
+     16.52
+    ]
+   ],
+   [
+    0.13,
+    [
+     55.24,
+     15.47,
+     55.4,
+     16.52
+    ]
+   ],
+   [
+    0.13,
+    [
+     55.48,
+     11.24,
+     56.52,
+     11.39
+    ]
+   ],
+   [
+    0.13,
+    [
+     55.48,
+     12.61,
+     56.52,
+     12.76
+    ]
+   ]
+  ],
+  "nearest_other_print_mm": 0.217,
+  "words_near_the_memory": [
+   [
+    51.2,
+    15.52,
+    52.34,
+    16.48
+   ],
+   [
+    52.15,
+    11.52,
+    53.55,
+    12.48
+   ],
+   [
+    52.15,
+    19.52,
+    53.55,
+    20.48
+   ],
+   [
+    53.8,
+    15.47,
+    53.95,
+    16.52
+   ],
+   [
+    55.24,
+    15.47,
+    55.4,
+    16.52
+   ],
+   [
+    55.48,
+    11.24,
+    56.52,
+    11.39
+   ],
+   [
+    55.48,
+    12.61,
+    56.52,
+    12.76
+   ],
+   [
+    55.48,
+    19.25,
+    56.52,
+    19.39
+   ],
+   [
+    55.48,
+    20.61,
+    56.52,
+    20.75
+   ],
+   [
+    56.58,
+    17.32,
+    57.59,
+    18.18
+   ],
+   [
+    56.65,
+    15.42,
+    57.89,
+    16.28
+   ],
+   [
+    57.53,
+    12.73,
+    58.06,
+    13.26
+   ],
+   [
+    57.67,
+    18.32,
+    58.48,
+    19.12
+   ],
+   [
+    63.12,
+    12.88,
+    63.92,
+    13.68
+   ],
+   [
+    63.12,
+    18.32,
+    63.92,
+    19.12
+   ]
+  ]
+ },
+ "closest_mm": [
+  [
+   0.135,
+   "CA4",
+   "CA5"
+  ],
+  [
+   0.135,
+   "CA4",
+   "CKE"
+  ],
+  [
+   0.135,
+   "CKE",
+   "CS"
+  ],
+  [
+   0.135,
+   "CK_c",
+   "CS"
+  ],
+  [
+   0.135,
+   "DQ0",
+   "DQ1"
+  ],
+  [
+   0.135,
+   "DQ1",
+   "DQ2"
+  ],
+  [
+   0.135,
+   "DQ2",
+   "DQ3"
+  ],
+  [
+   0.135,
+   "DQ3",
+   "DQS_t"
+  ]
+ ],
+ "longest_less_shortest_mm": 0.0,
+ "pieces": 1032,
+ "signals": {
+  "CA0": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 5,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "CA1": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 19,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "CA2": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 33,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "CA3": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 47,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "CA4": {
+   "length_mm": 64.4482,
+   "narrow_mm": 2.7657,
+   "pieces": 78,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "CA5": {
+   "length_mm": 64.4482,
+   "narrow_mm": 2.4,
+   "pieces": 85,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "CKE": {
+   "length_mm": 64.4482,
+   "narrow_mm": 1.2,
+   "pieces": 81,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "CK_c": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 57,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "CK_t": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 41,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "CS": {
+   "length_mm": 64.4482,
+   "narrow_mm": 1.5657,
+   "pieces": 70,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQ0": {
+   "length_mm": 64.4482,
+   "narrow_mm": 2.4,
+   "pieces": 85,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQ1": {
+   "length_mm": 64.4482,
+   "narrow_mm": 2.7657,
+   "pieces": 78,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQ2": {
+   "length_mm": 64.4482,
+   "narrow_mm": 1.2,
+   "pieces": 81,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQ3": {
+   "length_mm": 64.4482,
+   "narrow_mm": 1.5657,
+   "pieces": 70,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQ4": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 47,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQ5": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 33,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQ6": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 19,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQ7": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 5,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQS_c": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 41,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  },
+  "DQS_t": {
+   "length_mm": 64.4482,
+   "narrow_mm": 0,
+   "pieces": 57,
+   "sharpest_bend_degrees": 45.0,
+   "starts_at_a_ball": true,
+   "ends_at_a_finger": true,
+   "copper_not_over_the_return_plane_mm2": 0.0
+  }
+ }
+}

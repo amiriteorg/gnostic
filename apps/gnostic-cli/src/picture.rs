@@ -35,6 +35,8 @@ pub struct Ask {
     pub view: String,
     /// Metres across the picture, if not as far away as the stop is.
     pub across: Option<f64>,
+    /// Another place on the board's upper face to look at, and the turn and tilt of the eye.
+    pub from: Option<[f64; 4]>,
     pub size: [usize; 2],
     pub samples: u32,
     pub cpu: bool,
@@ -54,6 +56,9 @@ pub fn draw(root: &Path, ask: &Ask, out: &Path) -> Result<(), String> {
             format!("no view '{}'; there are {}", ask.view, names.join(", "))
         })?;
         let mut a = a.clone();
+        if let Some([x, y, turn, tilt]) = ask.from {
+            a.orbit = gnostic_navigation::Orbit { focus: [x, y, 0.0], turn, tilt, ..a.orbit };
+        }
         if let Some(across) = ask.across {
             a.orbit.distance = 0.5 * across / (0.5 * a.orbit.wide).tan();
         }

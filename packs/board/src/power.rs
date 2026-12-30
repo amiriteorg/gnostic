@@ -17,6 +17,9 @@ const MM: f64 = 1e-3;
 /// Grid step near the vias when nothing else is asked for. Half of it changes the resistance by 0.1%.
 pub const GRID: f64 = 1e-4;
 
+/// What the board file calls the small capacitors beside the memory.
+pub const NEAR: &str = "1uF-0603";
+
 /// A capacitor part: its value, its own resistance and inductance.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Reservoir {
@@ -78,7 +81,7 @@ impl Path {
         let bulk = part("C2", 10e-6, 5e-3, 0.9e-9)?;
         // The small parts around the memory are alike, and work side by side.
         let mut near = Reservoir { farads: 0.0, ohms: 0.0, henries: 0.0 };
-        for r in b.parts.iter().filter(|r| r.value == "1uF-0603") {
+        for r in b.parts.iter().filter(|r| r.value == NEAR) {
             let one = part(&r.reference, 1e-6, 10e-3, 0.5e-9)?;
             near.farads += one.farads;
             near.ohms += 1.0 / one.ohms;
@@ -86,16 +89,17 @@ impl Path {
         }
         (near.ohms, near.henries) = (1.0 / near.ohms, 1.0 / near.henries);
         let pairs = p.balls.iter().filter(|c| c.net == "VDD").count() as f64;
-        let pitch = apart(p.balls[0].at, p.balls[4].at) * MM;
+        let pitch = p.pitch() * MM;
         let radius = b.barrels.iter().map(|v| v.hole.diameter).fold(f64::MAX, f64::min) / 2.0 + PLATING;
         let under = pair(depth, pitch, radius) / pairs;
         let trace = |net: &str| {
             let one = |x: &crate::package::Contact| {
-                let long: f64 = p.fan(&x.id).map_or(f64::NAN, |l| l.iter().map(|[a, b]| apart(*a, *b)).sum());
-                p.traces.width * p.traces.thickness * MM / (COPPER_OHM_M * long)
+                let (width, long) = p.route(&x.id).map_or((f64::NAN, 1.0), |r| (r.width, r.length()));
+                width * p.traces.thickness * MM / (COPPER_OHM_M * long)
             };
             1.0 / p.balls.iter().filter(|x| x.net == net).map(one).sum::<f64>()
         };
+        let width = p.visited().map_or(Err("no supply ball".into()), |c| p.route(&c.id))?.width;
         let rise = (p.ball.height + p.substrate.thickness + p.bump.height) * MM;
         Ok((
             Self {
@@ -106,7 +110,7 @@ impl Path {
                 near,
                 package_ohms: trace("VDD") + trace("GND"),
                 package_henries: pair(rise, pitch, 0.5 * p.ball.pad_diameter * MM) / pairs
-                    + pair(0.4 * MM, 2.0 * p.substrate.thickness * MM, 0.5 * p.traces.width * MM) / pairs,
+                    + pair(0.4 * MM, 2.0 * p.substrate.thickness * MM, 0.5 * width * MM) / pairs,
             },
             drops,
         ))

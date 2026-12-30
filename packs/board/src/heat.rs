@@ -140,9 +140,9 @@ pub fn field(
     let on = |at: [f64; 2]| -> P { [seat[0] + at[0] * MM, seat[1] + at[1] * MM] };
     let axis = |k: usize| {
         let (c, half) = (seat[k], 0.5 * p.substrate.size[k] * MM);
-        let die = 0.5 * p.die.size[k] * MM;
+        let (d, die) = (c + p.die.at[k] * MM, 0.5 * p.die.size[k] * MM);
         let windows =
-            [(c - half - 4e-4, c + half + 4e-4, fine), (c - half, c + half, fine), (c - die, c + die, fine)];
+            [(c - half - 4e-4, c + half + 4e-4, fine), (c - half, c + half, fine), (d - die, d + die, fine)];
         lines(b.outline[0][k], b.outline[1][k], &windows, 1.25)
     };
     let (x, y) = (axis(0), axis(1));
@@ -153,8 +153,8 @@ pub fn field(
         shapes.iter().fold(Cover::new(&x, &y), |c, (s, sign)| c.add(s, *sign)).done()
     };
     let disc = |at: P, d: f64| (Shape::Disc { at, r: d / 2.0 }, 1.0);
-    let slab = |s: [f64; 2]| {
-        cover(&[(Shape::Rect { at: seat, half: [0.5 * s[0] * MM, 0.5 * s[1] * MM], angle: 0.0 }, 1.0)])
+    let slab = |at: P, s: [f64; 2]| {
+        cover(&[(Shape::Rect { at: on(at), half: [0.5 * s[0] * MM, 0.5 * s[1] * MM], angle: 0.0 }, 1.0)])
     };
     let round = |list: &[crate::package::Contact], d: f64| {
         cover(&list.iter().map(|c| disc(on(c.at), d * MM)).collect::<Vec<_>>())
@@ -196,19 +196,21 @@ pub fn field(
             );
         }
     }
-    let (foot, die) = (slab(p.substrate.size), slab(p.die.size));
+    let (foot, die) = (slab([0.0; 2], p.substrate.size), slab(p.die.at, p.die.size));
     let inside = Some(foot.as_slice());
     stack(p.ball.height * MM, 2, mix(&round(&p.balls, p.ball.pad_diameter), SOLDER, NOTHING, None), 1);
     let vias = round(&p.balls, p.substrate.via_diameter);
     stack(p.substrate.thickness * MM, 3, mix(&vias, COPPER, LAMINATE, inside), 1);
-    // The fan-out from each ball's via to its bump. Its edges fall on grid lines.
-    let r = 0.5 * p.traces.width;
-    let leg = |[a, b]: [P; 2]| {
-        let (at, half) =
-            ([0, 1].map(|k| 0.5 * (a[k] + b[k])), [0, 1].map(|k| (0.5 * (a[k] - b[k]).abs() + r) * MM));
-        (Shape::Rect { at: on(at), half, angle: 0.0 }, 1.0)
+    // The fan-out from each ball's via to its bump. The supply's traces run along x and y, with edges on grid lines.
+    let leg = |[a, b]: [P; 2], width: f64| {
+        let r = 0.5 * width * MM;
+        if (0..2).all(|k| (a[k] - b[k]).abs() > 1e-9) {
+            return (Shape::Track { a: on(a), b: on(b), r }, 1.0);
+        }
+        let at = on([0, 1].map(|k| 0.5 * (a[k] + b[k])));
+        (Shape::Rect { at, half: [0, 1].map(|k| 0.5 * (a[k] - b[k]).abs() * MM + r), angle: 0.0 }, 1.0)
     };
-    let traces: Vec<_> = p.balls.iter().filter_map(|c| p.fan(&c.id)).flatten().map(leg).collect();
+    let traces: Vec<_> = p.traces.routes.iter().flat_map(|r| r.legs().map(|l| leg(l, r.width))).collect();
     stack(p.traces.thickness * MM, 1, mix(&cover(&traces), COPPER, MOULD, inside), 1);
     stack(p.bump.height * MM, 1, mix(&round(&p.bumps, p.bump.diameter), COPPER, MOULD, inside), 1);
     stack(p.die.thickness * MM, 3, mix(&die, SILICON, MOULD, inside), 2);

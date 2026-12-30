@@ -2,27 +2,27 @@
   "schema": 1,
   "files": {
     "board-read-01/board-slot.drl": {
-      "sha256": "543277b8088cba28c6d5783b7fa8579f7f4d2f8f054eb77267b6edefeee9e627",
+      "sha256": "26435bf4d0f12cc9207f6ff52d8c1b5f48bcf54a85e2866e365f5dca5919f1d3",
       "licence": "MIT",
       "source": "tools/make-board.py"
     },
     "board-read-01/board-slot.kicad_pcb": {
-      "sha256": "72e8abe575e60e9e741f66d513804f0040fa6b82c4ddd4738efb334350e791a0",
+      "sha256": "c6caca03a88cd7665211dfeae86ead2233e590a4ea4d42ec2f24aeabb733d746",
       "licence": "MIT",
       "source": "tools/make-board.py"
     },
     "board-read-01/board.drl": {
-      "sha256": "543277b8088cba28c6d5783b7fa8579f7f4d2f8f054eb77267b6edefeee9e627",
+      "sha256": "26435bf4d0f12cc9207f6ff52d8c1b5f48bcf54a85e2866e365f5dca5919f1d3",
       "licence": "MIT",
       "source": "tools/make-board.py"
     },
     "board-read-01/board.kicad_pcb": {
-      "sha256": "8ece783520f9f7be51fa7e1ef3c0d1b9b60502a48d46d174b19e95654300750f",
+      "sha256": "f6dbd50b0937d6f181dc01c75fa13e1ad776452075dc46cd8a695cc7a057ce83",
       "licence": "MIT",
       "source": "tools/make-board.py"
     },
     "board-read-01/derived.json": {
-      "sha256": "ab58d87111aa7bd33a4930a2357c9f33484b0b9cd22b83cc0287fedd2b6f178d",
+      "sha256": "91366e5a030eccede3d01b4e0f3df657d1b62ac123aed1dd8b3357933cb9b8a5",
       "licence": "MIT",
       "source": "gnostic-cli derive --write"
     },
@@ -32,27 +32,27 @@
       "source": "tools/make-die.py"
     },
     "board-read-01/die.gds": {
-      "sha256": "06479011a9c370493e9dc60535ee197a0ebe3ae6a10f1de26bce43700b5530b1",
+      "sha256": "d907b2a9e6bd5fc3ef4f5ea1dfb9a714402a1fc9bf727986b730aaa14c014838",
       "licence": "MIT",
       "source": "tools/make-die.py"
     },
     "board-read-01/die.oas": {
-      "sha256": "4746453fe5c0673513d8977993bbe514e81e034e36e448b32a89532360bc5087",
+      "sha256": "fd4e550f3080a17f9857591d2f2518f89279a0654baec9a6811057984b7ffe65",
       "licence": "MIT",
       "source": "tools/make-die.py"
     },
     "board-read-01/marking.json": {
-      "sha256": "630dc518c56917a51e533eb01605afad4da7dccf0856263dbd7a718e2d013123",
+      "sha256": "8735f0b81b7897fec8ba07a3589a895b23fe735e5a67195d4a543b4c84c176b7",
       "licence": "MIT",
       "source": "tools/make-board.py"
     },
-    "board-read-01/memory-16.json": {
-      "sha256": "b1d52063c0779b3ebc6606bc76e0c9e29fea306620291a340b9a3d1924051ba6",
+    "board-read-01/memory-36.json": {
+      "sha256": "edf2888b43ce8912ddbe3e4938d216b57a72bb5eb592f9fc4a7b4a0bef2260bc",
       "licence": "MIT",
       "source": "tools/make-board.py"
     },
-    "board-read-01/memory-16.step": {
-      "sha256": "782fca3382c3d7c40259fbf0274af5e6611d569ed0cc985c52b6506adbb262f3",
+    "board-read-01/memory-36.step": {
+      "sha256": "731a12b1bb0a62e4bf09236067697b53f326c671c32e6cdcc982e9e0b30be036",
       "licence": "MIT",
       "source": "tools/make-step.py"
     },

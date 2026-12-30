@@ -4,7 +4,7 @@ use std::f64::consts::PI;
 
 /// Square root of s as a sum of first-order branches: sqrt(s) = (2/pi) times the integral of s / (s + x^2) dx,
 /// taken on a logarithmic grid. Each term is a resistor in parallel with an inductor.
-fn branches(least: f64, most: f64, count: usize) -> Vec<(f64, f64)> {
+pub fn branches(least: f64, most: f64, count: usize) -> Vec<(f64, f64)> {
     let (a, b) = (least.ln(), most.ln());
     let d = (b - a) / count as f64;
     (0..count)

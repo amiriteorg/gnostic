@@ -165,6 +165,13 @@ mod tests {
             margin_mv: 40.0,
             cell_v: 0.93,
             read_ok: true,
+            sent: crate::out::Sent {
+                bit: Some(true),
+                received: Some(true),
+                leaves_ps: 31500.0,
+                arrives_ps: 31873.0,
+                level_v: 0.29,
+            },
             holds_s: 1.0,
             margin_after_refresh_mv: 40.0,
             cycle_j: 0.0,

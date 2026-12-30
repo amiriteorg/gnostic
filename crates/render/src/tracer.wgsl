@@ -138,6 +138,17 @@ fn grain(p: vec3f, share: f32, salt: u32) -> f32 {
     let middle = r + (1.0 - 2.0 * r) * vec3f(knot(cell, salt ^ 0x91u), knot(cell, salt ^ 0x92u), knot(cell, salt ^ 0x93u));
     return max(1.0 - length(p - low - middle) / r, 0.0);
 }
+fn flake(p: vec3f, share: f32, salt: u32) -> f32 {
+    let low = floor(p.xy);
+    let cell = vec3i(vec2i(low), 0);
+    if knot(cell, salt) >= share { return 0.0; }
+    let own = knot(cell, salt ^ 0x51u);
+    let r = 0.20 + 0.18 * own * own;
+    let middle = r + (1.0 - 2.0 * r) * vec2f(knot(cell, salt ^ 0x91u), knot(cell, salt ^ 0x92u));
+    let d = length(p.xy - low - middle);
+    if d >= r { return 0.0; }
+    return clamp(1.0 - d / r + 0.35 * noise(vec3f(4.5 * p.xy, 0.0), salt).w, 0.0, 1.0);
+}
 // The film's height above the origin (z) and its slope (xy).
 fn film(at: vec2f) -> vec3f {
     let q = at / frame.film.x + frame.film_part;
@@ -1079,6 +1090,7 @@ const OVER_GAP = vec3f(0.31, 0.26, 0.145);
 const SEAM = vec3f(0.10, 0.045, 0.025);
 
 const POLISHED = 0.3;
+const STEEPEST = 0.015;
 fn askew(p: vec3f) -> vec3f {
     return vec3f(dot(vec3f(0.7364, 0.4243, -0.5270), p), dot(vec3f(-0.6184, 0.7373, -0.2716), p), dot(vec3f(0.2733, 0.5259, 0.8053), p));
 }
@@ -1119,14 +1131,19 @@ fn finish(k: u32, solid: u32, at: vec3f, n: vec3f, cut: bool, spread: f32) -> Fa
     if m.spots.w > 0.0 {
         let w = kept_of(0.6 * m.spots.z, spread);
         speck = 0.08 * m.spots.w * (1.0 - w);
-        if w > 0.0 { speck += w * smoothstep(0.0, 1.0, 3.0 * grain(p / m.spots.z, m.spots.w, 71u)); }
+        if w > 0.0 {
+            let q = p / m.spots.z;
+            var deep = 0.0;
+            if m.kind == 5u { deep = flake(q, m.spots.w, 71u); } else { deep = grain(q, m.spots.w, 71u); }
+            speck += w * smoothstep(0.0, 1.0, 3.0 * deep);
+        }
     }
     let kind = m.kind;
     if kind == 0u || kind == 3u { m.a = mix(m.a * shade, m.dust, speck); }
     if kind == 1u || kind == 3u { m.rough *= shade; }
     if kind == 7u { m.kept = shade; }
     m.rough = min(sqrt(m.rough * m.rough + 2.0 * lost), 1.0);
-    if kind == 5u && speck > 0.5 { m.kind = 0u; m.a = m.dust; }
+    if kind == 5u && speck > 0.5 && length(n.xy) < STEEPEST { m.kind = 0u; m.a = m.dust; }
     if (m.pattern == 1u || (m.pattern == 5u && abs(n.z) <= 0.7)) && kind == 3u {
         let level = abs(n.z) > 0.7 && frame.cloths > 0u;
         let strong = kept_of(260e-6, spread);

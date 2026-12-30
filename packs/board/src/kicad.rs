@@ -1,7 +1,7 @@
 //! Reads a KiCad 8 board file into metres, with y up and z up from the top face of the top copper.
 use crate::{
     sexpr::Node,
-    shape::{P, Shape},
+    shape::{P, Shape, apart},
 };
 use std::collections::BTreeMap;
 
@@ -58,6 +58,10 @@ pub struct Board {
     pub parts: Vec<Placement>,
     /// Lines of white ink on the upper side, each with its width. For the eye only.
     pub legend: Vec<(P, P, f64)>,
+    /// Openings of the upper solder mask beyond those of the pads.
+    pub bare: Vec<Shape>,
+    /// The file asks for an edge that is ground at a slant, so that the board slides into its socket.
+    pub bevelled: bool,
     /// Corners of the board.
     pub outline: [P; 2],
     /// Pad openings in the solder mask are this much larger all round.
@@ -201,15 +205,38 @@ impl Board {
             let width = positive(l.get("stroke")?.get("width")?, 0)?;
             legend.push((point(l.get("start")?)?, point(l.get("end")?)?, width));
         }
-        let edge = root.all("gr_rect").find(|r| r.get("layer").and_then(|l| l.text(0)) == Ok("Edge.Cuts"));
-        let edge = edge.ok_or("the board has no rectangular outline")?;
-        let (a, b) = (point(edge.get("start")?)?, point(edge.get("end")?)?);
+        let (mut bare, mut edge) = (vec![], None);
+        for r in root.all("gr_rect") {
+            let (a, b) = (point(r.get("start")?)?, point(r.get("end")?)?);
+            match r.get("layer")?.text(0)? {
+                "F.Mask" => {
+                    let at = [0, 1].map(|k| 0.5 * (a[k] + b[k]));
+                    let half = [0, 1].map(|k| 0.5 * (a[k] - b[k]).abs());
+                    bare.push(Shape::Rect { at, half, angle: 0.0 });
+                }
+                "Edge.Cuts" if edge.is_none() => edge = Some((a, b)),
+                "Edge.Cuts" => return Err("the board has more than one outline".into()),
+                other => return Err(format!("rectangles are not supported on {other}")),
+            }
+        }
+        for c in root.all("gr_circle") {
+            if c.get("layer")?.text(0)? != "F.Mask" {
+                return Err("circles are only supported on F.Mask".into());
+            }
+            let at = point(c.get("center")?)?;
+            bare.push(Shape::Disc { at, r: apart(at, point(c.get("end")?)?) });
+        }
+        let bevelled =
+            setup.get("stackup")?.all("edge_connector").next().is_some_and(|e| e.text(0) == Ok("bevelled"));
+        let (a, b) = edge.ok_or("the board has no rectangular outline")?;
         Ok(Self {
             layers,
             copper,
             barrels,
             parts,
             legend,
+            bare,
+            bevelled,
             outline: [[a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])]],
             mask_clearance: setup.get("pad_to_mask_clearance")?.number(0)? * MM,
         })

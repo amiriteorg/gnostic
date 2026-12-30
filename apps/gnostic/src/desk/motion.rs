@@ -8,7 +8,7 @@ use super::{
 };
 use gnostic_experiments::stage::{
     across,
-    stops::{ARRAY, BOARD, CELL, CHIP, CONTACT, PLANE, SUPPLY, VIA},
+    stops::{ARRAY, BOARD, CELL, CHIP, CONTACT, EDGE, PLANE, SUPPLY, VIA},
 };
 use gnostic_world::Gate;
 use serde::Serialize;
@@ -22,8 +22,9 @@ const CAPTION: usize = 100;
 const FINE: usize = 8;
 const EVEN: f64 = 3.0;
 /// Every stop, and the array from as far as electrons still draw it: there many cells share a pixel.
-const VIEWS: [(usize, Option<f64>, &str); 9] = [
+const VIEWS: [(usize, Option<f64>, &str); 10] = [
     (CHIP, None, "chip"),
+    (EDGE, None, "edge"),
     (SUPPLY, None, "supply"),
     (VIA, None, "via"),
     (BOARD, None, "board"),

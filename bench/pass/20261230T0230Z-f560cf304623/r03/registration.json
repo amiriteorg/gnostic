@@ -1,0 +1,703 @@
+{
+ "schema": 1,
+ "question": "R03: one place for package, layout and scene",
+ "passed": true,
+ "limit_nm": 1.0,
+ "gates": [
+  {
+   "name": "the die's placement in the bare text of the STEP file equals the library's",
+   "passed": true,
+   "value": 0.0,
+   "limit": 1e-09,
+   "note": "matrix, mm"
+  },
+  {
+   "name": "package parts found in both files",
+   "passed": true,
+   "value": "184 of 184",
+   "limit": "all",
+   "note": ""
+  },
+  {
+   "name": "every part has one object number of its own",
+   "passed": true,
+   "value": 184,
+   "limit": 184,
+   "note": "names in the STEP file against numbers in the program"
+  },
+  {
+   "name": "centres of mass of the package's parts",
+   "passed": true,
+   "value": 4.163339871646788e-08,
+   "limit": 1.0,
+   "note": "nm"
+  },
+  {
+   "name": "corners of the package's parts",
+   "passed": true,
+   "value": 1.4304896245381992e-08,
+   "limit": 1.0,
+   "note": "nm"
+  },
+  {
+   "name": "volumes of the package's parts",
+   "passed": true,
+   "value": 2.829292355954749e-12,
+   "limit": 1e-06,
+   "note": "relative"
+  },
+  {
+   "name": "GDSII and OASIS hold the same layout",
+   "passed": true,
+   "value": "compared by KLayout",
+   "limit": "no difference",
+   "note": "cells, shapes and arrays; GDSII has no room for the layers' names"
+  },
+  {
+   "name": "alignment marks: layout, placed by the STEP file, against the STEP file",
+   "passed": true,
+   "value": 3.469446951953614e-09,
+   "limit": 1.0,
+   "note": "nm, 4 marks"
+  },
+  {
+   "name": "alignment marks: program against the layout",
+   "passed": true,
+   "value": 0.0,
+   "limit": 1.0,
+   "note": "nm"
+  },
+  {
+   "name": "lands in the layout against the bumps in the package",
+   "passed": true,
+   "value": 0.0,
+   "limit": 1.0,
+   "note": "nm, 36 bumps"
+  },
+  {
+   "name": "outline of the die: layout against the package",
+   "passed": true,
+   "value": 0.0,
+   "limit": 1.0,
+   "note": "nm"
+  },
+  {
+   "name": "height of the silicon surface: STEP against the program",
+   "passed": true,
+   "value": 0.0,
+   "limit": 1.0,
+   "note": "nm"
+  },
+  {
+   "name": "rows and columns",
+   "passed": true,
+   "value": [
+    1024,
+    8192
+   ],
+   "limit": [
+    1024,
+    8192
+   ],
+   "note": ""
+  },
+  {
+   "name": "pitch of the cells",
+   "passed": true,
+   "value": 0.0,
+   "limit": 1e-06,
+   "note": "nm"
+  },
+  {
+   "name": "parts of the landmark cells: layout, placed by the STEP file, against the program",
+   "passed": true,
+   "value": 7.758676801208396e-09,
+   "limit": 1.0,
+   "note": "nm, 66 parts of 6 cells"
+  },
+  {
+   "name": "control: without the half turn the same test fails",
+   "passed": true,
+   "value": 1398291.4829891564,
+   "limit": 1.0,
+   "note": "nm, must be above"
+  },
+  {
+   "name": "control: one column off the same test fails",
+   "passed": true,
+   "value": 140.00000000263802,
+   "limit": 1.0,
+   "note": "nm, must be above"
+  }
+ ],
+ "files": {
+  "memory-36.step": "731a12b1bb0a62e4bf09236067697b53f326c671c32e6cdcc982e9e0b30be036",
+  "die.gds": "d907b2a9e6bd5fc3ef4f5ea1dfb9a714402a1fc9bf727986b730aaa14c014838",
+  "die.oas": "fd4e550f3080a17f9857591d2f2518f89279a0654baec9a6811057984b7ffe65",
+  "die-stack.json": "b04c2d5b7911af3e244b2bdec40859e236bd3aa0f900bd15a576cf07241d5261",
+  "memory-36.json": "edf2888b43ce8912ddbe3e4938d216b57a72bb5eb592f9fc4a7b4a0bef2260bc",
+  "board.kicad_pcb": "f6dbd50b0937d6f181dc01c75fa13e1ad776452075dc46cd8a695cc7a057ce83"
+ },
+ "landmarks": "c4f3b57441eaeea2b82040d07c2b7d0b623e4ca6d7f8be3d8a3bd0627193aac7",
+ "objects": {
+  "A1 ball": [
+   1616
+  ],
+  "A1 bump": [
+   1760
+  ],
+  "A1 package pad": [
+   1617
+  ],
+  "A1 package via": [
+   1618
+  ],
+  "A1 trace": [
+   1619
+  ],
+  "A2 ball": [
+   1620
+  ],
+  "A2 bump": [
+   1761
+  ],
+  "A2 package pad": [
+   1621
+  ],
+  "A2 package via": [
+   1622
+  ],
+  "A2 trace": [
+   1623
+  ],
+  "A3 ball": [
+   1624
+  ],
+  "A3 bump": [
+   1762
+  ],
+  "A3 package pad": [
+   1625
+  ],
+  "A3 package via": [
+   1626
+  ],
+  "A3 trace": [
+   1627
+  ],
+  "A4 ball": [
+   1628
+  ],
+  "A4 bump": [
+   1763
+  ],
+  "A4 package pad": [
+   1629
+  ],
+  "A4 package via": [
+   1630
+  ],
+  "A4 trace": [
+   1631
+  ],
+  "A5 ball": [
+   1632
+  ],
+  "A5 bump": [
+   1764
+  ],
+  "A5 package pad": [
+   1633
+  ],
+  "A5 package via": [
+   1634
+  ],
+  "A5 trace": [
+   1635
+  ],
+  "A6 ball": [
+   1636
+  ],
+  "A6 bump": [
+   1765
+  ],
+  "A6 package pad": [
+   1637
+  ],
+  "A6 package via": [
+   1638
+  ],
+  "A6 trace": [
+   1639
+  ],
+  "B1 ball": [
+   1640
+  ],
+  "B1 bump": [
+   1766
+  ],
+  "B1 package pad": [
+   1641
+  ],
+  "B1 package via": [
+   1642
+  ],
+  "B1 trace": [
+   1643
+  ],
+  "B2 ball": [
+   1644
+  ],
+  "B2 bump": [
+   1767
+  ],
+  "B2 package pad": [
+   1645
+  ],
+  "B2 package via": [
+   1646
+  ],
+  "B2 trace": [
+   1647
+  ],
+  "B3 ball": [
+   1648
+  ],
+  "B3 bump": [
+   1768
+  ],
+  "B3 package pad": [
+   1649
+  ],
+  "B3 package via": [
+   1650
+  ],
+  "B3 trace": [
+   1651
+  ],
+  "B4 ball": [
+   1652
+  ],
+  "B4 bump": [
+   1769
+  ],
+  "B4 package pad": [
+   1653
+  ],
+  "B4 package via": [
+   1654
+  ],
+  "B4 trace": [
+   1655
+  ],
+  "B5 ball": [
+   1656
+  ],
+  "B5 bump": [
+   1770
+  ],
+  "B5 package pad": [
+   1657
+  ],
+  "B5 package via": [
+   1658
+  ],
+  "B5 trace": [
+   1659
+  ],
+  "B6 ball": [
+   1660
+  ],
+  "B6 bump": [
+   1771
+  ],
+  "B6 package pad": [
+   1661
+  ],
+  "B6 package via": [
+   1662
+  ],
+  "B6 trace": [
+   1663
+  ],
+  "C1 ball": [
+   1664
+  ],
+  "C1 bump": [
+   1772
+  ],
+  "C1 package pad": [
+   1665
+  ],
+  "C1 package via": [
+   1666
+  ],
+  "C1 trace": [
+   1667
+  ],
+  "C2 ball": [
+   1668
+  ],
+  "C2 bump": [
+   1773
+  ],
+  "C2 package pad": [
+   1669
+  ],
+  "C2 package via": [
+   1670
+  ],
+  "C2 trace": [
+   1671
+  ],
+  "C3 ball": [
+   1672
+  ],
+  "C3 bump": [
+   1774
+  ],
+  "C3 package pad": [
+   1673
+  ],
+  "C3 package via": [
+   1674
+  ],
+  "C3 trace": [
+   1675
+  ],
+  "C4 ball": [
+   1676
+  ],
+  "C4 bump": [
+   1775
+  ],
+  "C4 package pad": [
+   1677
+  ],
+  "C4 package via": [
+   1678
+  ],
+  "C4 trace": [
+   1679
+  ],
+  "C5 ball": [
+   1680
+  ],
+  "C5 bump": [
+   1776
+  ],
+  "C5 package pad": [
+   1681
+  ],
+  "C5 package via": [
+   1682
+  ],
+  "C5 trace": [
+   1683
+  ],
+  "C6 ball": [
+   1684
+  ],
+  "C6 bump": [
+   1777
+  ],
+  "C6 package pad": [
+   1685
+  ],
+  "C6 package via": [
+   1686
+  ],
+  "C6 trace": [
+   1687
+  ],
+  "D1 ball": [
+   1688
+  ],
+  "D1 bump": [
+   1778
+  ],
+  "D1 package pad": [
+   1689
+  ],
+  "D1 package via": [
+   1690
+  ],
+  "D1 trace": [
+   1691
+  ],
+  "D2 ball": [
+   1692
+  ],
+  "D2 bump": [
+   1779
+  ],
+  "D2 package pad": [
+   1693
+  ],
+  "D2 package via": [
+   1694
+  ],
+  "D2 trace": [
+   1695
+  ],
+  "D3 ball": [
+   1696
+  ],
+  "D3 bump": [
+   1780
+  ],
+  "D3 package pad": [
+   1697
+  ],
+  "D3 package via": [
+   1698
+  ],
+  "D3 trace": [
+   1699
+  ],
+  "D4 ball": [
+   1700
+  ],
+  "D4 bump": [
+   1781
+  ],
+  "D4 package pad": [
+   1701
+  ],
+  "D4 package via": [
+   1702
+  ],
+  "D4 trace": [
+   1703
+  ],
+  "D5 ball": [
+   1704
+  ],
+  "D5 bump": [
+   1782
+  ],
+  "D5 package pad": [
+   1705
+  ],
+  "D5 package via": [
+   1706
+  ],
+  "D5 trace": [
+   1707
+  ],
+  "D6 ball": [
+   1708
+  ],
+  "D6 bump": [
+   1783
+  ],
+  "D6 package pad": [
+   1709
+  ],
+  "D6 package via": [
+   1710
+  ],
+  "D6 trace": [
+   1711
+  ],
+  "E1 ball": [
+   1712
+  ],
+  "E1 bump": [
+   1784
+  ],
+  "E1 package pad": [
+   1713
+  ],
+  "E1 package via": [
+   1714
+  ],
+  "E1 trace": [
+   1715
+  ],
+  "E2 ball": [
+   1716
+  ],
+  "E2 bump": [
+   1785
+  ],
+  "E2 package pad": [
+   1717
+  ],
+  "E2 package via": [
+   1718
+  ],
+  "E2 trace": [
+   1719
+  ],
+  "E3 ball": [
+   1720
+  ],
+  "E3 bump": [
+   1786
+  ],
+  "E3 package pad": [
+   1721
+  ],
+  "E3 package via": [
+   1722
+  ],
+  "E3 trace": [
+   1723
+  ],
+  "E4 ball": [
+   1724
+  ],
+  "E4 bump": [
+   1787
+  ],
+  "E4 package pad": [
+   1725
+  ],
+  "E4 package via": [
+   1726
+  ],
+  "E4 trace": [
+   1727
+  ],
+  "E5 ball": [
+   1728
+  ],
+  "E5 bump": [
+   1788
+  ],
+  "E5 package pad": [
+   1729
+  ],
+  "E5 package via": [
+   1730
+  ],
+  "E5 trace": [
+   1731
+  ],
+  "E6 ball": [
+   1732
+  ],
+  "E6 bump": [
+   1789
+  ],
+  "E6 package pad": [
+   1733
+  ],
+  "E6 package via": [
+   1734
+  ],
+  "E6 trace": [
+   1735
+  ],
+  "F1 ball": [
+   1736
+  ],
+  "F1 bump": [
+   1790
+  ],
+  "F1 package pad": [
+   1737
+  ],
+  "F1 package via": [
+   1738
+  ],
+  "F1 trace": [
+   1739
+  ],
+  "F2 ball": [
+   1740
+  ],
+  "F2 bump": [
+   1791
+  ],
+  "F2 package pad": [
+   1741
+  ],
+  "F2 package via": [
+   1742
+  ],
+  "F2 trace": [
+   1743
+  ],
+  "F3 ball": [
+   1744
+  ],
+  "F3 bump": [
+   1792
+  ],
+  "F3 package pad": [
+   1745
+  ],
+  "F3 package via": [
+   1746
+  ],
+  "F3 trace": [
+   1747
+  ],
+  "F4 ball": [
+   1748
+  ],
+  "F4 bump": [
+   1793
+  ],
+  "F4 package pad": [
+   1749
+  ],
+  "F4 package via": [
+   1750
+  ],
+  "F4 trace": [
+   1751
+  ],
+  "F5 ball": [
+   1752
+  ],
+  "F5 bump": [
+   1794
+  ],
+  "F5 package pad": [
+   1753
+  ],
+  "F5 package via": [
+   1754
+  ],
+  "F5 trace": [
+   1755
+  ],
+  "F6 ball": [
+   1756
+  ],
+  "F6 bump": [
+   1795
+  ],
+  "F6 package pad": [
+   1757
+  ],
+  "F6 package via": [
+   1758
+  ],
+  "F6 trace": [
+   1759
+  ],
+  "die silicon": [
+   1615
+  ],
+  "die wiring": [
+   1796
+  ],
+  "mould": [
+   1614
+  ],
+  "substrate": [
+   1613
+  ]
+ },
+ "tools": {
+  "python": "3.13.9",
+  "klayout": "0.30.14",
+  "cadquery-ocp": "8.0.1.2.0",
+  "numpy": "2.6.0"
+ },
+ "machine": "arm64"
+}

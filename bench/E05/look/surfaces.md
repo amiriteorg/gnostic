@@ -3,7 +3,7 @@
 | Solder mask | colour | absorbs 60, 10.5 and 25 per mm of red, green and blue | chosen | matched by eye to photographs of boards |
 | Solder mask | gloss | index 1.52, roughness 0.03 | chosen | usual for a cured epoxy |
 | Solder mask | height | 30 µm over laminate, evened out over 42 µm, a check of 0.35 µm over the cloth, waves of 0.5 µm over 2.6 mm, sunk into closed vias by a third of their radius | chosen | matched by eye to photographs of boards; no measurement of the waves was found |
-| Dust | all | grey specks 40 to 160 µm wide on a tenth of the places where one could lie | chosen | what settles on a board in an ordinary room |
+| Dust | all | grey flakes 60 to 160 µm wide, one on every 15 mm², none on the slopes beside copper | chosen | what settles on a board in an ordinary room |
 | Laminate | glass cloth | style 2116, 60 by 58 yarns per inch, 94 µm; style 7628, 44 by 31 yarns per inch, 173 µm | from a data sheet | [Isola, Glass Fabric, April 2022](https://www.isola-group.com/wp-content/uploads/Isola-Glass-Fabric-04_2022.pdf) |
 | Laminate | glass filaments | 7 µm in 2116, 9 µm in 7628 | from a data sheet | [ASTM D578, filament letters E and G](https://cdn.standards.iteh.ai/samples/2823/c55d8d4af2ff42d88dfeedebc004524c/ASTM-D578-00.pdf) |
 | Laminate | colours, yarn shape | yarns fill 0.90 of their pitch | chosen | matched by eye to photographs of polished sections |

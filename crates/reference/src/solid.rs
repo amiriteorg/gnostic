@@ -701,6 +701,12 @@ impl Default for Bvh {
         Self { nodes: vec![], roots: [u32::MAX; 3] }
     }
 }
+/// The box around some solids.
+fn reach(solids: &[Solid]) -> (Vec3, Vec3) {
+    solids.iter().map(Solid::bounds).fold(([f64::MAX; 3], [f64::MIN; 3]), |m, b| {
+        ([0, 1, 2].map(|k| m.0[k].min(b.0[k])), [0, 1, 2].map(|k| m.1[k].max(b.1[k])))
+    })
+}
 impl Bvh {
     const LEAF: usize = 2;
     /// Reorders the solids so that every leaf is a run of them.
@@ -710,25 +716,25 @@ impl Bvh {
         let mut first = 0;
         for all in solids.chunk_by_mut(|a, b| a.sight == b.sight) {
             me.roots[all[0].sight as usize] = me.nodes.len() as u32;
-            me.split(all, first);
+            // As if all of it were as tall as it is wide. The cost below counts on rays from far away, which meet a wide
+            // thin box from above whatever is in it, so layers would not be parted before the boxes are as narrow as the
+            // layers are thin. Most rays here set out from between the layers.
+            let (low, high) = reach(all);
+            let scale = [0, 1, 2].map(|k| if high[k] > low[k] { 1.0 / (high[k] - low[k]) } else { 0.0 });
+            me.split(all, first, scale);
             first += all.len();
         }
         me
     }
-    fn split(&mut self, solids: &mut [Solid], first: usize) {
-        let whole = |s: &[Solid]| {
-            s.iter().map(Solid::bounds).fold(([f64::MAX; 3], [f64::MIN; 3]), |m, b| {
-                ([0, 1, 2].map(|k| m.0[k].min(b.0[k])), [0, 1, 2].map(|k| m.1[k].max(b.1[k])))
-            })
-        };
-        let (min, max) = whole(solids);
+    fn split(&mut self, solids: &mut [Solid], first: usize, scale: Vec3) {
+        let (min, max) = reach(solids);
         let here = self.nodes.len();
         self.nodes.push(Node { min, max, next: first as u32, count: solids.len() as u32 });
         if solids.len() <= Self::LEAF {
             return;
         }
         let half = |b: (Vec3, Vec3)| {
-            let e = sub(b.1, b.0);
+            let e = [0, 1, 2].map(|k| (b.1[k] - b.0[k]) * scale[k]);
             e[0] * e[1] + e[1] * e[2] + e[2] * e[0]
         };
         // The cheapest cut by surface area, along each axis.
@@ -758,10 +764,10 @@ impl Bvh {
         let (_, axis, cut) = best;
         solids.sort_by(|a, b| a.centre[axis].total_cmp(&b.centre[axis]));
         let (left, right) = solids.split_at_mut(cut);
-        self.split(left, first);
+        self.split(left, first, scale);
         self.nodes[here].next = self.nodes.len() as u32;
         self.nodes[here].count = 0;
-        self.split(right, first + cut);
+        self.split(right, first + cut, scale);
     }
     /// The nearest solid between `least` and `most`, looking through those made of `without`. `light`: which light
     /// this is; below a film (`Sight::All`) everything is plain.

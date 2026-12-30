@@ -286,7 +286,7 @@ impl std::fmt::Display for Comparison {
             self.rows.iter().map(|r| format!("{:>20.1} s", r.a.seconds)).collect::<String>()
         )?;
         type Of = fn(&Moment) -> f64;
-        let lines: [(&str, Of, usize); 9] = [
+        let lines: [(&str, Of, usize); 10] = [
             ("board, K", |m| m.board_k, 3),
             ("package, K", |m| m.package_k, 3),
             ("die, K", |m| m.die_k, 3),
@@ -294,6 +294,7 @@ impl std::fmt::Display for Comparison {
             ("die supply, lowest, mV", |m| m.die_least_v * 1e3, 3),
             ("bit line sensed after, ps", |m| m.sensed_ps.unwrap_or(f64::NAN), 2),
             ("cell restored after, ps", |m| m.restored_ps.unwrap_or(f64::NAN), 2),
+            ("bit at the edge connector after, ps", |m| m.sent.arrives_ps, 2),
             ("margin after 64 ms, mV", |m| m.margin_after_refresh_mv, 3),
             ("one holds half its margin for, s", |m| m.holds_s, 3),
         ];

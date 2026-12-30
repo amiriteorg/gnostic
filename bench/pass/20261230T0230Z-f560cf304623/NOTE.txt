@@ -1,0 +1,6 @@
+This pass failed, and it is kept because it shows what the checks found: 1 of 478 gates did not hold.
+
+At the new stop "Edge connector" 4522 of 144000 pixels showed a part farther than 45 um from its place in the plain solids;
+144 are allowed. The board file says that the edge at the connector is slanted. The slant was drawn for the eye only, and the plain
+model kept a square edge. It is now part of the plain model. The limit is the same. With it 11 pixels are left, see the pass on
+2257a6521586.

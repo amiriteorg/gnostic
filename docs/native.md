@@ -1,7 +1,8 @@
 # Gnostic, the native instrument
 
 One read of a memory, solved together with its supply, board, package and heat, and repeated for 15 minutes. You move
-through it from the whole board down to one memory cell. Built and tested on macOS with Apple Silicon only.
+through it from the whole board down to one memory cell. The window is built and tested on macOS with Apple Silicon only. The
+calculations also run under Linux, see "On a second machine".
 
 ## Start it
 
@@ -32,7 +33,7 @@ Newton's rings, the calibration case, opens with `gnostic open rings`.
 | F | go to the selected part |
 | Space | play or pause |
 | Left and right arrow | one accepted step of the solver |
-| 1 to 8 | the eight stops |
+| 1 to 9 | the nine stops |
 | B | keep this view |
 | Plus and minus | go in or out |
 | Escape | close the panel, then deselect |
@@ -45,6 +46,8 @@ Newton's rings, the calibration case, opens with `gnostic open rings`.
 - **Net, Heat, Volts** paint a value of the simulation over the picture.
 - **Parts** adds a colour to each part of a memory cell, because the electron picture is grey. The legend calls it "Added
   colour".
+- **The bit that was read** leaves the board at the stop "Edge connector". Its card says what it is, when it arrives, how
+  long the way took, and what of that is assumed.
 - Click a part and its card says what it is, why it looks that way, and which of its surfaces were measured, taken from a
   data sheet or chosen.
 
@@ -61,6 +64,7 @@ What is drawn for the eye is a separate set of solids. No solver reads it.
 | `gnostic motion runs/base --out DIR` | what the window shows while the view turns, against the picture at rest; `--stop K` for one stop |
 | `gnostic measure runs/base` | frame times in a real window |
 | `bench/E06/r03/run.sh` | the package's STEP file against the layout and the program's own scene |
+| `python3 tools/same-run.py RUN OTHER` | two runs number by number, for example from two machines |
 
 `gnostic-cli picture chip --size 1600x1000 --samples 8192 --out FILE` draws one stop without a window; `--plain` draws the
 solids that the solvers use instead of the ones made for the eye, and `--across 6e-6` goes in until the picture is that many
@@ -69,6 +73,15 @@ surface comes from: measured, from a data sheet, calculated, or chosen. The app 
 
 Reports with numbers lie in `bench/`. The outside programs they compare with are separate and not part of Gnostic; a
 check whose program is missing is reported as not run.
+
+## On a second machine
+
+The checks that only calculate need no graphics card: `audit`, `r01`, `line`, `dram`, `board`, `board-read-01`, the unit
+tests and `gnostic-cli run`. They pass on a 16-core x86 machine under Linux too, from the same source. `optics` passed there with
+Vulkan in software. A run made there and one made on the Mac hold the same numbers to better than 1 part in 10^9 for every
+physical quantity; the furthest apart is a measure of error, by 6 parts in 10^7. The last digits differ, probably because the two machines
+round sine, exponential and the like differently, so digests of runs are compared on one machine only.
+[Report](../bench/machines/REPORT.md).
 
 ## Browser
 

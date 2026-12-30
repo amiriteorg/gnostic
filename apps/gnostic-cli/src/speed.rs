@@ -95,3 +95,62 @@ pub fn moving(root: &Path, size: [u32; 2], only: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Two drawings of the assembly against each other, one frame of this one and one of the other in turn, so that whatever
+/// else the card has to do slows both alike. `other`: a folder with a `fixtures` folder of its own.
+pub fn against(root: &Path, other: &Path, size: [u32; 2], only: &str) -> Result<(), String> {
+    let read = |p: &Path| Stage::read(&gnostic_store::Fixtures::open(&p.join("fixtures"))?);
+    let stages = [read(root)?, read(other)?];
+    let gpu = pollster::block_on(Gpu::headless_full())?;
+    println!(
+        "samples of a frame in motion, ms: here, there, and the median of here over there, with its quarters"
+    );
+    for (k, a) in stages[0].anchors.iter().enumerate() {
+        if !a.name.to_lowercase().contains(&only.to_lowercase()) {
+            continue;
+        }
+        let views: Vec<_> = stages
+            .iter()
+            .map(|s| {
+                let a = &s.anchors[k];
+                let scene = s.looks(&a.orbit, &Studio::around(&a.orbit, a.cut), a.cut);
+                let mut t = Tracer::new(&gpu);
+                t.load(&gpu, &scene, a.orbit.focus);
+                (a, scene, t)
+            })
+            .collect();
+        let mut line = format!("{:<26}", a.name);
+        for eighths in [5, 6] {
+            let small = size.map(|n| (n * eighths / 8).next_multiple_of(8));
+            let mut canvases = [Canvas::new(&gpu, small), Canvas::new(&gpu, small)];
+            let mut all = [vec![], vec![]];
+            for k in 0..66 {
+                // Who goes first changes from pair to pair.
+                for w in [k % 2, 1 - k % 2] {
+                    let (a, scene, t) = &views[w];
+                    let mut orbit = a.orbit;
+                    orbit.turn += 0.004 * (k % 24) as f64;
+                    let camera = photograph(&orbit, a.cut, None, f64::from(size[0]) / f64::from(size[1]));
+                    let shot = Shot { camera, size: small, seed: 1, bounces: MOTION_BOUNCES, ceiling: 12.0 };
+                    let clock = Instant::now();
+                    let mut e = gpu.device.create_command_encoder(&Default::default());
+                    t.add(&gpu, &mut e, scene, a.orbit.focus, &shot, &mut canvases[w], 1, small[1], None);
+                    gpu.queue.submit([e.finish()]);
+                    _ = gpu.device.poll(gnostic_render::wait());
+                    if k >= 6 {
+                        all[w].push(clock.elapsed().as_secs_f64() * 1e3);
+                    }
+                }
+            }
+            let mut ratio: Vec<f64> = all[0].iter().zip(&all[1]).map(|(a, b)| a / b).collect();
+            all.iter_mut().chain([&mut ratio]).for_each(|v| v.sort_by(f64::total_cmp));
+            let [here, there] = [&all[0], &all[1]].map(|v| v[30]);
+            line += &format!(
+                "  {}x{} {here:5.1} {there:5.1}  {:.2} ({:.2} to {:.2})",
+                small[0], small[1], ratio[30], ratio[15], ratio[45]
+            );
+        }
+        println!("{line}");
+    }
+    Ok(())
+}

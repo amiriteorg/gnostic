@@ -8,6 +8,7 @@ import hashlib, json, math, re, sys
 from pathlib import Path
 from OCP.BRep import BRep_Builder
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Common, BRepAlgoAPI_Fuse
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeSphere
 from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.IFSelect import IFSelect_RetDone
@@ -22,8 +23,8 @@ from OCP.TopoDS import TopoDS_Compound
 from OCP.XCAFDoc import XCAFDoc_DocumentTool
 
 IN = Path("fixtures/board-read-01")
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else IN / "memory-16.step")
-p = json.loads((IN / "memory-16.json").read_text())
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else IN / "memory-36.step")
+p = json.loads((IN / "memory-36.json").read_text())
 stack = json.loads((IN / "die-stack.json").read_text())
 MARKS = [(x, y) for x in (-1.15, 1.15) for y in (-0.95, 0.95)]      # in the die's drawing, millimetres
 
@@ -37,12 +38,16 @@ def post(at, d, z):
     return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(*at, z[0]), gp_Dir(0, 0, 1)), d / 2, z[1] - z[0]).Shape()
 
 
-def track(a, b, w, z):
-    size, mid = (abs(a[0] - b[0]), abs(a[1] - b[1])), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-    bar = box((size[0] or w, size[1] or w), z, mid)
-    for end in (a, b):
-        bar = BRepAlgoAPI_Fuse(bar, post(end, w, z)).Shape()
-    return bar
+def track(points, w, z):
+    """One piece of copper along a line with corners, round at its ends and corners."""
+    whole = post(points[0], w, z)
+    for a, b in zip(points, points[1:]):
+        long, turn = math.dist(a, b), gp_Trsf()
+        turn.SetRotation(gp_Ax1(gp_Pnt(*a, 0), gp_Dir(0, 0, 1)), math.atan2(b[1] - a[1], b[0] - a[0]))
+        bar = BRepBuilderAPI_Transform(box((long, w), z, (a[0] + long / 2, a[1])), turn, True).Shape()
+        for shape in (bar, post(b, w, z)):
+            whole = BRepAlgoAPI_Fuse(whole, shape).Shape()
+    return whole
 
 
 ball_top = p["ball"]["height"]
@@ -52,10 +57,11 @@ face = trace_top + p["bump"]["height"]                               # the die's
 back = face + p["die"]["thickness"]
 top = face + p["mould"]["thickness"]
 silicon = face + stack["front"] * 1e-6
-bumps = {b["id"]: b["at"] for b in p["bumps"]}
+ways = {r["id"]: r for r in p["traces"]["routes"]}
+seat_at = p["die"]["at"]                                             # the die lies beside the package's middle
 
 parts = [("substrate", box(p["substrate"]["size"], (ball_top, sub_top)))]
-mould = BRepAlgoAPI_Cut(box(p["mould"]["size"], (sub_top, top)), box(p["die"]["size"], (face, back))).Shape()
+mould = BRepAlgoAPI_Cut(box(p["mould"]["size"], (sub_top, top)), box(p["die"]["size"], (face, back), seat_at)).Shape()
 parts.append(("mould", mould))
 for b in p["balls"]:
     r, h = p["ball"]["diameter"] / 2, ball_top / 2
@@ -64,10 +70,8 @@ for b in p["balls"]:
     pad = (ball_top, ball_top + p["substrate"]["pad_thickness"])
     parts.append((f"{b['id']} package pad", post(b["at"], p["ball"]["pad_diameter"], pad)))
     parts.append((f"{b['id']} package via", post(b["at"], p["substrate"]["via_diameter"], (ball_top, sub_top))))
-    corner = (bumps[b["id"]][0], b["at"][1])
-    legs = [track(b["at"], corner, p["traces"]["width"], (sub_top, trace_top)),
-            track(corner, bumps[b["id"]], p["traces"]["width"], (sub_top, trace_top))]
-    parts.append((f"{b['id']} trace", BRepAlgoAPI_Fuse(*legs).Shape()))
+    way = ways[b["id"]]
+    parts.append((f"{b['id']} trace", track(way["points"], way["width"], (sub_top, trace_top))))
 for b in p["bumps"]:
     parts.append((f"{b['id']} bump", post(b["at"], p["bump"]["diameter"], (trace_top, face))))
 
@@ -79,10 +83,10 @@ for k, m in enumerate(MARKS):
     die.append((f"mark {k + 1}", BRepAlgoAPI_Fuse(box((0.04, 0.004), z, m), box((0.004, 0.04), z, m)).Shape()))
 turn, up = gp_Trsf(), gp_Trsf()
 turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), math.pi)
-up.SetTranslation(gp_Vec(0, 0, silicon))
+up.SetTranslation(gp_Vec(*seat_at, silicon))
 seat = TopLoc_Location(up.Multiplied(turn))
 
-doc = TDocStd_Document(TCollection_ExtendedString("memory-16"))
+doc = TDocStd_Document(TCollection_ExtendedString("memory-36"))
 tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
 
 
@@ -102,7 +106,7 @@ def group(name, shapes):
     return root
 
 
-package = group("memory-16", parts)
+package = group("memory-36", parts)
 named(tool.AddComponent(package, group("die-1", die), seat), "die-1")
 tool.UpdateAssemblies()
 
@@ -116,7 +120,7 @@ if writer.Write(str(OUT)) != IFSelect_RetDone:
     sys.exit("the file could not be written")
 # The header holds the time of writing and nothing else that changes: fix it so that equal parts give equal files.
 text = OUT.read_text()
-text = re.sub(r"FILE_NAME\(.*?\);", "FILE_NAME('memory-16','2026-12-29T00:00:00',('gnostic'),('Apostate Research'),"
+text = re.sub(r"FILE_NAME\(.*?\);", "FILE_NAME('memory-36','2026-12-30T00:00:00',('gnostic'),('Apostate Research'),"
               "'Open CASCADE','tools/make-step.py','');", text, count=1, flags=re.S)
 OUT.write_text(text)
 if OUT.parent == IN:

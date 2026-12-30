@@ -3,7 +3,7 @@
 **Question.** Can you go all the way in and out again without losing the place, the part, the cell or a value?
 
 **Answer.** Yes. All 28 gates of the traversal and all 17 of the registration passed ([gates](gates/trips.json),
-[registration](r03/registration.json)). The eye comes 2000 times closer, from 8.5 mm to 4.2 um.
+[registration](r03/registration.json)). The eye comes 1500 times closer, from 48 mm to 31.5 um.
 
 ## Traversal
 
@@ -19,34 +19,34 @@ go down the plated hole. Every fifth is caught on the way and sent off again.
 | Values of the run that changed, compared bit by bit | 0 | 0 |
 | Trips on which the eye was inside the plated hole | 50 of 50 | 50 |
 | Requests given up when the eye left early | at least 1 | 11, and none of them turned up later |
-| Bricks evicted under a budget of 512 KiB | at least 1 | 11336; every one came back the same |
+| Bricks evicted under a budget of 512 KiB | at least 1 | 12864; every one came back the same |
 | Most memory held under that budget | 528 KiB | 512 KiB |
 | Focus after five changes of window size | 0.5 pixel | 0.000000 |
 | Jump in brightness where the level of detail changes, whole picture | 2 % | 0.0001 % |
 | The same in the worst block of 20 x 20 pixels | 2 % | 0.04 % |
 
-**Cold and warm.** The first trip had to make 89 bricks. The other 99 together made one more, since the rest was still
-in memory. The cold trip took 0.93 s and a warm one 1.00 s in the middle: the time goes into pictures, not bricks. All
-bricks held 1.5 MB at most. The process ended with 47 MB of resident memory against 46 MB after ten trips; what the driver holds for the
-graphics card is not in that number.
+**Cold and warm.** The first trip had to make 45 bricks. The other 99 made none, since the rest was still in memory. The cold
+trip took 3.70 s and a warm one 3.77 s in the middle: the time goes into pictures, not bricks. Another program filled the card
+meanwhile, without it a trip took about 1 s. All bricks held 0.8 MB at most. The process ended with 132 MB of resident memory
+against 131 MB at the start; what the driver holds for the graphics card is not in that number.
 Every trip is in [gates/trips-rows.json](gates/trips-rows.json).
 
 ## Registration (R03)
 
-The package is a STEP assembly of 88 named parts, the die a GDSII and an OASIS file. The STEP file holds where the die
+The package is a STEP assembly of 188 named parts, the die a GDSII and an OASIS file. The STEP file holds where the die
 sits: half a turn about x and 0.6168 mm up. [register.py](r03/register.py) reads all files anew and compares them with
 the scene of the program, in the board's frame.
 
 | Check | Limit | Found |
 |---|---|---|
-| Centres and corners of 84 package parts | 1 nm | below 1e-6 nm |
-| Volumes of the same parts | 1e-6 | 4e-13 |
+| Centres and corners of 184 package parts | 1 nm | below 1e-6 nm |
+| Volumes of the same parts | 1e-6 | 3e-12 |
 | Alignment marks, bump lands and outline of the die | 1 nm | below 1e-6 nm |
 | 66 parts of 6 landmark cells, four of them the corners of the array | 1 nm | below 1e-6 nm |
-| Control: the half turn left out | must fail | 1.1 mm off |
+| Control: the half turn left out | must fail | 1.4 mm off |
 | Control: one column off | must fail | 140 nm off |
 
-Residuals of 328 landmarks are in [residuals.csv](r03/residuals.csv), the object numbers in registration.json.
+Residuals of 628 landmarks are in [residuals.csv](r03/residuals.csv), the object numbers in registration.json.
 
 The agreement is this good because all files come from the same drawings. It shows that every transform, name and unit
 is right on the way through three formats. It says nothing about how well a real die sits on a real package.

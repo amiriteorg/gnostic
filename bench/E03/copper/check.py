@@ -48,7 +48,7 @@ for at, body in re.findall(rf'\(footprint "[^"]+" \(layer "F.Cu"\) \(uuid "[^"]+
         drill = re.search(rf"\(drill {f}\)", more)
         if drill:
             holes.append(disc(x, y, float(drill.group(1))))
-        labels.append(("F.Cu", um(x), um(y), re.search(r'\(net \d+ "([^"]+)"\)', more).group(1)))
+        labels.append(("F.Cu", um(x), um(y), re.search(r'\(net \d+ "([^"]*)"\)', more).group(1) or "no net"))
 
 ly = kdb.Layout()
 ly.dbu = 1e-3

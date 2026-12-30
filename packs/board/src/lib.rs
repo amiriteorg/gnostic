@@ -13,6 +13,7 @@ pub mod section;
 pub mod sexpr;
 pub mod shape;
 pub mod sheet;
+pub mod signal;
 
 use gnostic_circuit::{Action, Drive, Netlist, Program, When};
 use gnostic_frames::FramePoint;
@@ -34,19 +35,24 @@ impl Reference {
         Ok(Self {
             board: board("board")?,
             slotted: board("board-slot")?,
-            package: package::Package::read(&f.text("board-read-01/memory-16.json")?)?,
+            package: package::Package::read(&f.text("board-read-01/memory-36.json")?)?,
             marking: package::Marking::read(&f.text("board-read-01/marking.json")?)?,
         })
     }
 }
 
 /// Kelvin per watt found by bench/E08/heat/field.py at a step of 0.025 mm.
-const DIE_K_W: f64 = 13.044 / 0.15298;
-const PACKAGE_K_W: f64 = 10.458 / 0.15298;
-const NEAR_K_W: f64 = 2.953 / 0.15298;
+const DIE_K_W: f64 = 10.9968 / 0.163016;
+const PACKAGE_K_W: f64 = 6.5496 / 0.163016;
+const NEAR_K_W: f64 = 3.0196 / 0.163016;
 
-/// Width, ends, and the part that has lost the plane below, if any.
-type TestLine = (f64, [f64; 2], Option<[f64; 2]>);
+/// Found by bench/E03/supply/sheets.py at a step of 0.1 mm: milliohms by which the return path grows without the
+/// ground area on the top layer, and those of both paths, planes and barrels without the short tracks at the balls.
+const TOP_MOHM: f64 = 0.0676;
+const PATHS_MOHM: [(&str, f64); 2] = [("VDD", 1.6639), ("GND", 0.5666)];
+
+/// Width, ends, the part that has lost the plane below, if any, and where the line lies across the board.
+type TestLine = (f64, [f64; 2], Option<[f64; 2]>, f64);
 /// The 100 mm test line of a board.
 fn test_line(b: &kicad::Board) -> Result<TestLine, String> {
     let line = b.on("F.Cu").find_map(|c| match c.shape {
@@ -61,7 +67,7 @@ fn test_line(b: &kicad::Board) -> Result<TestLine, String> {
         .map(|k| a[0] + (z[0] - a[0]) * k as f64 / n as f64)
         .filter(|x| !below.shape.holds([*x, a[1]]))
         .collect();
-    Ok((width, [a[0], z[0]], gone.first().zip(gone.last()).map(|(a, z)| [*a, *z])))
+    Ok((width, [a[0], z[0]], gone.first().zip(gone.last()).map(|(a, z)| [*a, *z]), a[1]))
 }
 /// Line sections under one edge: 1 V behind 50 ohms, the sections, and a 50 ohm end. Returns volts at the near end.
 fn reflectometer(sections: &[(f64, f64)], until: i64) -> Result<Vec<(i64, f64)>, String> {
@@ -89,6 +95,76 @@ fn reflectometer(sections: &[(f64, f64)], until: i64) -> Result<Vec<(i64, f64)>,
         out.push((s.tick, n.instant(&s, 300.0, &|_| 0.0).map_err(|e| e.to_string())?.nodes[near]));
     }
     Ok(out)
+}
+
+/// The signal traces: that each is one way from ball to finger over its return plane, all equally long, and what they are
+/// as lines. Expected values come from bench/E03/signals and bench/E03/bit.
+fn signals(g: &mut Vec<Gate>, r: &Reference, refine: u32) -> Result<(), String> {
+    let (case, b) = ("P10 signals", &r.board);
+    let s = signal::Signals::of(b, 16 * refine)?;
+    let by = "bench/E03/signals";
+    g.push(Gate::within(case, "traces from a ball to a finger", "1", 20.0, s.ways.len() as f64, 0.0, by));
+    let mut cut = b.clone();
+    let of = |c: &kicad::Copper| c.net == "DQ0" && matches!(c.shape, Shape::Track { .. });
+    let middle = cut.copper.iter().position(of).ok_or("DQ0 has no trace")? + 1;
+    cut.copper.remove(middle);
+    g.push(Gate::holds(
+        case,
+        "a trace with a piece missing is refused",
+        signal::legs(&cut, "DQ0").is_err(),
+        "negative test",
+    ));
+    let long: Vec<f64> = s.ways.iter().map(|w| s.length(w) * 1e3).collect();
+    let (least, most) = long.iter().fold((f64::MAX, 0.0f64), |(a, b), l| (a.min(*l), b.max(*l)));
+    g.push(Gate::within(case, "length of the longest trace", "mm", 64.4482, most, 1e-3, by));
+    g.push(Gate::at_most(case, "longest less shortest trace", "mm", 1e-3, most - least, by));
+    let mut gone = 0.0f64;
+    for w in &s.ways {
+        gone = gone.max(signal::uncovered(b, &signal::legs(b, &w.net)?.2)?);
+    }
+    g.push(Gate::at_most(case, "share of a trace without the return plane below", "1", 0.0, gone, by));
+    let (width, _, slot, y) = test_line(&r.slotted)?;
+    let [from, to] = slot.ok_or("the slotted board has no slot under the line")?;
+    let astray = signal::Leg { from: [from - 5e-3, y], to: [to + 5e-3, y], width };
+    g.push(Gate::at_least(
+        case,
+        "a trace led over the slot would show",
+        "1",
+        0.4,
+        signal::uncovered(&r.slotted, &[astray])?,
+        "negative test, half of it lies over the slot",
+    ));
+    let by = "bench/E03/bit";
+    for (width, ohms, skin, filled) in
+        [(0.374e-3, 50.01, 20.88, 0.01303 / 0.015), (0.13e-3, 81.25, 40.67, 0.01226 / 0.015)]
+    {
+        let strip = s.strips.iter().find(|s| (s.width - width).abs() < 1e-9);
+        let strip = strip.ok_or(format!("no trace is {width} m wide"))?;
+        let tag = |what: &str| format!("{:.3} mm wide: {what}", width * 1e3);
+        let mut near = |what: &str, unit: &str, want: f64, got: f64| {
+            g.push(Gate::within(case, &tag(what), unit, want, got, 0.01 * want, &format!("1%, {by}")));
+        };
+        near("impedance", "ohm", ohms, strip.ohms);
+        near("skin effect at 1 GHz", "ohm/m", skin, strip.skin * 1e9f64.sqrt());
+        near("share of the field's energy in the dielectric", "1", filled, strip.filled);
+    }
+    let w = s.way("DQ0").ok_or("there is no DQ0")?;
+    for (what, unit, want, got) in [
+        ("delay", "ps", 371.671, s.delay(w) * 1e12),
+        ("resistance at rest", "mohm", 90.866, s.ohms(w) * 1e3),
+        ("loss at 1.6 GHz", "dB", 0.3599, s.loss(w, 1.6e9)),
+    ] {
+        g.push(Gate::within(
+            case,
+            &format!("DQ0: {what}"),
+            unit,
+            want,
+            got,
+            0.01 * want,
+            &format!("1%, {by}"),
+        ));
+    }
+    Ok(())
 }
 
 /// Every P10 gate that needs the board alone. `refine` divides the grid steps.
@@ -154,10 +230,10 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<Vec<Gate>, String> {
             case,
             &tag("separate pieces of copper"),
             "1",
-            3.0,
+            26.0,
             c.groups.len() as f64,
             0.0,
-            "VDD, GND and the test line",
+            "VDD, GND, the test line, 20 signals and 3 alignment marks",
         ));
         g.push(Gate::at_least(
             case,
@@ -208,10 +284,10 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<Vec<Gate>, String> {
         case,
         "contacts from pads to die that meet, net by net",
         "1",
-        32.0,
+        72.0,
         fit.contacts as f64,
         0.0,
-        "16 balls and 16 bumps",
+        "36 balls and 36 bumps",
     ));
     g.push(Gate::at_most(
         case,
@@ -253,7 +329,7 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<Vec<Gate>, String> {
 
     // The test line from its cross-section.
     let case = "P10 line";
-    let (width, ends, gone) = test_line(b)?;
+    let (width, ends, gone, _) = test_line(b)?;
     let under = b.layer("dielectric 1");
     let near = Section {
         width,
@@ -304,7 +380,7 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<Vec<Gate>, String> {
     let echo = whole.iter().filter(|p| p.0 > 30_000).map(|p| (p.1 - 0.5).abs()).fold(0.0, f64::max);
     g.push(Gate::at_most(case, "matched line: largest reflection", "mV", 5.0, echo * 1e3, "1% of 0.5 V"));
     // Take the return plane away under 10 mm. The current then returns through the bottom copper.
-    let (_, _, gone) = test_line(&r.slotted)?;
+    let (_, _, gone, _) = test_line(&r.slotted)?;
     let [from, to] = gone.ok_or("the slotted board has no slot under the line")?;
     g.push(Gate::within(case, "slot under the line", "mm", 10.0, (to - from) * 1e3, 0.01, "fixture"));
     let deep = b.layer("F.Cu").bottom() - b.layer("B.Cu").top;
@@ -355,6 +431,8 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<Vec<Gate>, String> {
         "twice the way to the slot",
     ));
 
+    signals(&mut g, &r, refine)?;
+
     // Direct current.
     let case = "P10 supply";
     let v = b.barrels.iter().find(|v| v.id == "J1.1").ok_or("J1.1 has no barrel")?;
@@ -388,11 +466,34 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<Vec<Gate>, String> {
         "rho l / (pi (b2 - a2)) by hand",
     ));
     let solve = |fine: f64| power::Path::of(b, &r.package, fine / refine as f64);
-    let (path, rough) = std::thread::scope(|s| {
+    let mut plain = b.clone();
+    let sheet_on_top = |c: &kicad::Copper| c.layer == "F.Cu" && matches!(c.shape, Shape::Area(_));
+    plain.copper.retain(|c| !sheet_on_top(c));
+    let (path, rough, plain) = std::thread::scope(|s| {
         let rough = s.spawn(|| solve(power::GRID));
-        (solve(0.5 * power::GRID), rough.join().unwrap_or_else(|_| Err("the solver panicked".into())))
+        let plain = s.spawn(|| sheet::resistance(&plain, "GND", "J1", "U1", power::GRID / refine as f64));
+        let path = solve(0.5 * power::GRID);
+        (path, rough.join(), plain.join())
     });
-    let ((path, drops), (rough, _)) = (path?, rough?);
+    let died = "the solver panicked";
+    let ((path, drops), (rough, rough_drops), plain) =
+        (path?, rough.map_err(|_| died)??, plain.map_err(|_| died)??);
+    // The ground area on the top is part of the return path. Leave it out, and the path must grow by what a program
+    // of its own finds for the two boards.
+    g.push(Gate::within(
+        case,
+        "return path: what the ground area on the top takes off it",
+        "mohm",
+        TOP_MOHM,
+        (plain.ohms - rough_drops[1].ohms) * 1e3,
+        0.02 * TOP_MOHM,
+        "2%, bench/E03/supply",
+    ));
+    for ((net, want), d) in PATHS_MOHM.into_iter().zip(&drops) {
+        let name = format!("{net}: planes and barrels from connector to memory");
+        let got = (d.planes + d.barrels) * 1e3;
+        g.push(Gate::within(case, &name, "mohm", want, got, 0.02 * want, "2%, bench/E03/supply"));
+    }
     g.push(Gate::at_most(
         case,
         "supply path resistance moves when the grid is halved",
@@ -436,9 +537,12 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<Vec<Gate>, String> {
     ));
 
     // Areas found by KLayout from the same file, bench/E03/copper.
-    for (layer, net, want) in
-        [("In1.Cu", "GND", 4630.9816), ("In2.Cu", "VDD", 3004.9822), ("B.Cu", "GND", 4630.9816)]
-    {
+    for (layer, net, want) in [
+        ("F.Cu", "GND", 1396.8395),
+        ("In1.Cu", "GND", 4630.9816),
+        ("In2.Cu", "VDD", 2992.4902),
+        ("B.Cu", "GND", 4630.9816),
+    ] {
         let plane = b.on(layer).find(|c| c.net == net && matches!(c.shape, Shape::Area(_)));
         let got = plane.map_or(f64::NAN, |c| c.shape.area() * 1e6);
         g.push(Gate::within(
@@ -547,11 +651,21 @@ mod tests {
     #[test]
     fn unknown_boards_are_refused() {
         let text = fixtures().text("board-read-01/board.kicad_pcb").unwrap();
+        let rects = |layer: &str| {
+            let of = format!("(layer \"{layer}\")");
+            text.lines().find(|l| l.starts_with("(gr_rect") && l.contains(&of)).unwrap()
+        };
+        // The outline taken away, given twice, and a rectangle where nothing would read it.
+        let edge = rects("Edge.Cuts");
+        let (twice, copper) = (format!("{edge}\n{edge}"), rects("F.Mask").replace("F.Mask", "F.Cu"));
+        let hidden = format!("{edge}\n{copper}");
         for (from, to, why) in [
             ("20240108", "20171130", "version"),
             ("(net 2 \"VDD\")\n", "", "not listed"),
             ("(thickness 0.035)", "(thickness -0.035)", "not a size"),
-            ("(gr_rect", "(gr_text", "outline"),
+            (edge, "", "no rectangular outline"),
+            (edge, &twice, "more than one outline"),
+            (edge, &hidden, "not supported on F.Cu"),
         ] {
             let e = kicad::Board::read(&text.replacen(from, to, 1)).unwrap_err();
             assert!(e.contains(why), "{e}");

@@ -1,0 +1,24 @@
+0.13 mm wide: 81.25 ohm, permittivity 2.7186, 5.4999 ps per mm, 3.7912 mohm per mm at rest, 40.67 ohm per m at 1 GHz, loss angle 0.01226
+0.374 mm wide: 50.01 ohm, permittivity 2.9998, 5.7773 ps per mm, 1.3178 mohm per mm at rest, 20.88 ohm per m at 1 GHz, loss angle 0.01303
+CA0: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+CA1: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+CA2: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+CA3: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+CA4: narrow 2.7657 mm, wide 61.6825 mm, 371.570 ps, 91.771 mohm, 0.3599 dB at 1.6 GHz
+CA5: narrow 2.4000 mm, wide 62.0482 mm, 371.671 ps, 90.866 mohm, 0.3599 dB at 1.6 GHz
+CKE: narrow 1.2000 mm, wide 63.2482 mm, 372.004 ps, 87.898 mohm, 0.3597 dB at 1.6 GHz
+CK_c: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+CK_t: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+CS: narrow 1.5657 mm, wide 62.8826 mm, 371.903 ps, 88.802 mohm, 0.3598 dB at 1.6 GHz
+DQ0: narrow 2.4000 mm, wide 62.0482 mm, 371.671 ps, 90.866 mohm, 0.3599 dB at 1.6 GHz
+DQ1: narrow 2.7657 mm, wide 61.6825 mm, 371.570 ps, 91.771 mohm, 0.3599 dB at 1.6 GHz
+DQ2: narrow 1.2000 mm, wide 63.2482 mm, 372.004 ps, 87.898 mohm, 0.3597 dB at 1.6 GHz
+DQ3: narrow 1.5657 mm, wide 62.8826 mm, 371.903 ps, 88.802 mohm, 0.3598 dB at 1.6 GHz
+DQ4: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+DQ5: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+DQ6: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+DQ7: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+DQS_c: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+DQS_t: narrow 0.0000 mm, wide 64.4482 mm, 372.337 ps, 84.930 mohm, 0.3596 dB at 1.6 GHz
+DQ0: half the height arrives after 373.02 ps, without loss after 373.18 ps; most 295.46 mV; middle of the bit 293.39 mV
+time after leaving in ps and volts at the end in mV: 300 0.00, 360 91.52, 375 159.13, 390 229.37, 420 281.29, 480 291.27, 540 293.70, 660 255.38, 690 125.19, 705 54.96, 750 9.71, 900 2.32, 1200 0.74

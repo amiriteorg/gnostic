@@ -3,6 +3,7 @@ use super::{
     Desk, Look, Span,
     charts::{Chart, Line, Moved, SERIES},
     paint::{PARTS, charge, heat},
+    signal::{self, Row},
 };
 use crate::style::{AMBER, DIM, PANEL, RAISED, RULE, TEXT, medium, regular};
 use egui::{
@@ -15,7 +16,7 @@ use gnostic_board::{
     scan::KEV,
 };
 use gnostic_dram::design::TICK_S;
-use gnostic_experiments::stage::Optics;
+use gnostic_experiments::stage::{Optics, READ};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,6 +197,8 @@ pub struct Controls {
 }
 
 const BACK: Color32 = Color32::from_rgba_unmultiplied_const(12, 11, 9, 190);
+/// From the time bar to the upper edge of the scale bar above it.
+const SCALE: f32 = 42.0;
 
 impl Controls {
     pub fn show(&mut self, ui: &mut Ui, d: &mut Desk, samples: u32) {
@@ -211,13 +214,17 @@ impl Controls {
         self.keys(ui, d);
         let bar = self.time(ui, d, area);
         let head = self.head(ui, d, area);
-        self.stops(ui, d, area);
+        self.stops(ui, d, area, bar);
         self.tools(ui, d, area, [head, bar]);
-        scale_bar(ui, d, pos2(area.left() + 20.0, bar - 14.0));
+        let scale = scale_bar(ui, d, pos2(area.left() + 20.0, bar - 14.0));
+        self.places.push(("Scale bar".into(), scale));
         self.notice(ui, d, area, bar);
     }
     fn note(&mut self, name: &str, r: &Response) {
-        self.places.push((name.into(), r.rect));
+        // What is scrolled out of sight cannot be pressed.
+        if r.interact_rect.is_positive() {
+            self.places.push((name.into(), r.rect));
+        }
     }
     fn word(&mut self, ui: &mut Ui, text: &str, on: bool) -> Response {
         let colour = if on { AMBER } else { TEXT };
@@ -302,8 +309,17 @@ impl Controls {
                 d.zoom(z, 0.0, 0.0);
             }
         }
-        let numbers =
-            [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8];
+        let numbers = [
+            Key::Num1,
+            Key::Num2,
+            Key::Num3,
+            Key::Num4,
+            Key::Num5,
+            Key::Num6,
+            Key::Num7,
+            Key::Num8,
+            Key::Num9,
+        ];
         for (k, key) in numbers.into_iter().enumerate() {
             if hit(key) {
                 d.go(k);
@@ -360,7 +376,7 @@ impl Controls {
         self.places.push(("Header".into(), shown.response.rect));
         shown.response.rect.bottom()
     }
-    fn stops(&mut self, ui: &Ui, d: &mut Desk, area: Rect) {
+    fn stops(&mut self, ui: &Ui, d: &mut Desk, area: Rect, bar: f32) {
         let at = area.min + vec2(14.0, 10.0);
         Area::new(Id::unique("stops")).order(Order::Middle).fixed_pos(at).show(ui.ctx(), |ui| {
             Frame::new().fill(BACK).corner_radius(4).inner_margin(Margin::symmetric(4, 6)).show(ui, |ui| {
@@ -388,17 +404,24 @@ impl Controls {
                 }
                 if d.picked.is_some() {
                     ui.add_space(6.0);
-                    self.card(ui, d);
+                    // Down to the scale bar and no further, less the margin of the frame.
+                    let left = (bar - SCALE - 8.0 - 6.0 - ui.next_widget_position().y).max(80.0);
+                    let room = egui::ScrollArea::vertical().max_height(left).min_scrolled_height(left);
+                    let shown = room.show(ui, |ui| self.card(ui, d));
+                    self.places.push(("Card".into(), shown.inner_rect));
                 }
             });
         });
     }
-    /// What was picked, what it is made from, and what is known about it at the playhead.
+    /// What was picked, what is known about it at the playhead, and last why it looks the way it does.
     fn card(&mut self, ui: &mut Ui, d: &mut Desk) {
         let Some(p) = d.picked else { return };
         let Some(e) = d.stage.entity(p.entity).cloned() else { return };
         let frame =
             Frame::new().stroke(Stroke::new(1.0, AMBER)).corner_radius(4).inner_margin(Margin::same(10));
+        let small = |ui: &mut Ui, text: String, size: f32| {
+            ui.add(Label::new(RichText::new(text).font(regular(size)).color(DIM)).wrap());
+        };
         frame.show(ui, |ui| {
             ui.set_width(238.0);
             ui.spacing_mut().item_spacing.y = 5.0;
@@ -411,35 +434,19 @@ impl Controls {
                 None => sentence(&e.name),
             };
             ui.add(Label::new(RichText::new(title).font(medium(15.0)).color(TEXT)).wrap());
-            let mut text = format!("{}. Shape from the {}.", sentence(e.kind), e.origin);
+            let mut what = format!("{}. Shape from the {}.", sentence(e.kind), e.origin);
             if p.on_cut {
-                text += " Seen on the cut face.";
+                what += " Seen on the cut face.";
             }
-            ui.add(Label::new(RichText::new(text).font(regular(12.5)).color(DIM)).wrap());
-            if let Some(why) = seen_as(d, e.kind, &e.name, p.on_cut) {
-                ui.add(Label::new(RichText::new(why).font(regular(12.5)).color(DIM)).wrap());
+            let [first, more] = groups(d);
+            // Where a bit is, it comes before everything else.
+            let bit = d.net() == Some(READ);
+            if !bit {
+                small(ui, what.clone(), 12.5);
             }
-            if d.look == Look::Plain {
-                let extra = if d.by_electrons() { note_electrons(e.kind) } else { note(e.kind, &e.name) };
-                if let Some(extra) = extra {
-                    let text = format!("For the eye only: {extra}. No solver reads it.");
-                    ui.add(Label::new(RichText::new(text).font(regular(12.5)).color(DIM)).wrap());
-                }
-                if let Some(text) = surface(d, &p) {
-                    ui.add(Label::new(RichText::new(text).font(regular(12.0)).color(DIM)).wrap());
-                }
-            }
-            for (name, value, source) in readings(d) {
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(name).font(regular(13.0)).color(DIM));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new(value).font(medium(14.0)).color(TEXT));
-                    });
-                });
-                if !source.is_empty() {
-                    ui.add(Label::new(RichText::new(source).font(regular(12.0)).color(DIM)).wrap());
-                }
+            rows(ui, &first);
+            if bit && self.button(ui, "Go to the middle of the bit").clicked() {
+                d.seek(signal::middle(d));
             }
             if let Some(net) = d.net().map(String::from) {
                 match d.along_net() {
@@ -451,9 +458,24 @@ impl Controls {
                             d.look = Look::Net;
                         }
                     }
-                    None => {
-                        ui.label(RichText::new(format!("Net {net}")).font(regular(12.5)).color(DIM));
-                    }
+                    None => small(ui, format!("Net {net}"), 12.5),
+                }
+            }
+            rows(ui, &more);
+            if bit {
+                small(ui, what, 12.5);
+            }
+            // From here on only the look.
+            if let Some(why) = seen_as(d, e.kind, &e.name, p.on_cut) {
+                small(ui, why.into(), 12.5);
+            }
+            if d.look == Look::Plain {
+                let extra = if d.by_electrons() { note_electrons(e.kind) } else { note(e.kind, &e.name) };
+                if let Some(extra) = extra {
+                    small(ui, format!("For the eye only: {extra}. No solver reads it."), 12.5);
+                }
+                if let Some(text) = surface(d, &p) {
+                    small(ui, text, 12.0);
                 }
             }
         });
@@ -945,9 +967,14 @@ fn row(ui: &mut Ui, name: &str, value: &str) {
 }
 
 /// Values that belong to the picked part at the playhead: name, value, and where it comes from.
-pub fn readings(d: &Desk) -> Vec<(&'static str, String, String)> {
-    let Some(p) = d.picked else { return vec![] };
-    let Some(e) = d.stage.entity(p.entity) else { return vec![] };
+/// Every value on the card with its name and where it comes from.
+pub fn readings(d: &Desk) -> Vec<Row> {
+    groups(d).concat()
+}
+/// The same in two parts: what matters most, and what stands below the buttons.
+fn groups(d: &Desk) -> [Vec<Row>; 2] {
+    let Some(p) = d.picked else { return Default::default() };
+    let Some(e) = d.stage.entity(p.entity) else { return Default::default() };
     let mv = |v: f64| format!("{:.1} mV", v * 1e3);
     let mut out = vec![];
     if let Some(cell) = p.cell {
@@ -974,7 +1001,7 @@ pub fn readings(d: &Desk) -> Vec<(&'static str, String, String)> {
             out.push(("Cell", mv(c.volts), age));
             out.push(("Margin if read now", mv(c.margin_v), String::new()));
         }
-        return out;
+        return [out, vec![]];
     }
     let near = "Recorded run, at the pads under the chip.";
     let far = "Recorded run, where the supply enters the board.";
@@ -1000,8 +1027,27 @@ pub fn readings(d: &Desk) -> Vec<(&'static str, String, String)> {
         let r = (p.at[0] - c[0]).hypot(p.at[1] - c[1]);
         ("Board here", k[2 + super::RINGS.iter().take_while(|x| r > **x).count()])
     };
-    out.push((warm.0, format!("{:.2} K", warm.1), "Recorded run, mean of the whole body.".into()));
-    out
+    let warm = (warm.0, format!("{:.2} K", warm.1), "Recorded run, mean of the whole body.".into());
+    if let Some([first, mut more]) = signal::rows(d, &p, &e.net) {
+        more.push(warm);
+        return [first, more];
+    }
+    out.push(warm);
+    [out, vec![]]
+}
+fn rows(ui: &mut Ui, all: &[Row]) {
+    for (name, value, source) in all {
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(*name).font(regular(13.0)).color(DIM));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(value).font(medium(14.0)).color(TEXT));
+            });
+        });
+        if !source.is_empty() {
+            ui.add(Label::new(RichText::new(source).font(regular(12.0)).color(DIM)).wrap());
+        }
+    }
 }
 /// Why the supply can stand above its own setting: words for a reader who would take it for a mistake.
 fn swing(d: &Desk, volts: f64) -> String {
@@ -1097,7 +1143,7 @@ fn legend(ui: &Ui, d: &Desk, area: Rect, top: f32) {
         p.text(pos2(x, strip.bottom() + 6.0), align, text, regular(12.5), TEXT);
     }
 }
-fn scale_bar(ui: &Ui, d: &Desk, at: egui::Pos2) {
+fn scale_bar(ui: &Ui, d: &Desk, at: egui::Pos2) -> Rect {
     let point = d.orbit.pixel(d.width) * ui.ctx().pixels_per_point() as f64;
     let most = 150.0 * point;
     let ten = 10f64.powf(most.log10().floor());
@@ -1112,6 +1158,7 @@ fn scale_bar(ui: &Ui, d: &Desk, at: egui::Pos2) {
     p.hline(at.x..=at.x + wide, at.y - 2.0, s);
     p.vline(at.x, at.y - 5.0..=at.y + 1.0, s);
     p.vline(at.x + wide, at.y - 5.0..=at.y + 1.0, s);
+    back
 }
 /// The strip that every exported picture carries.
 fn caption(ui: &Ui, d: &Desk, area: Rect, samples: u32) {

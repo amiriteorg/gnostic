@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "case": "board-read-01",
-  "command": "verify board-read-01 --refine 2 --report bench/pass/20261229T0955Z-042b5ef5b403/gates --require-ledgers",
+  "command": "verify board-read-01 --refine 2 --report bench/pass/20261230T0256Z-2257a6521586/gates --require-ledgers",
   "refine": 2,
-  "source": "042b5ef5b403f9ded1b435e7bd74710bcb2b86914430ac60b53c672f784a18c2",
+  "source": "2257a65215869363f4aeca93194ed25326e0ca9681f07039411d8744989d1278",
   "machine": "macos aarch64 Apple M5 Pro 27.2.1",
-  "seconds": 46.040621166,
-  "passed": 37,
+  "seconds": 60.705834458,
+  "passed": 45,
   "gates": [
     {
       "case": "board-read-01",
@@ -22,7 +22,7 @@
       "name": "five parts: pad voltage off by",
       "unit": "mV",
       "expected": 1.0,
-      "actual": 0.025460832084212015,
+      "actual": 0.028303976690180477,
       "rule": "AtMost",
       "basis": "the same netlist solved as one circuit"
     },
@@ -31,7 +31,7 @@
       "name": "five parts: die supply off by",
       "unit": "mV",
       "expected": 1.0,
-      "actual": 0.010466808635145597,
+      "actual": 0.010429799285116559,
       "rule": "AtMost",
       "basis": "the same netlist solved as one circuit"
     },
@@ -40,7 +40,7 @@
       "name": "five parts: cell voltage off by",
       "unit": "mV",
       "expected": 1.0,
-      "actual": 0.0018329948447970423,
+      "actual": 0.0018218893812482762,
       "rule": "AtMost",
       "basis": "the same netlist solved as one circuit"
     },
@@ -49,7 +49,7 @@
       "name": "five parts: sensed or restored late by",
       "unit": "ps",
       "expected": 5.0,
-      "actual": 0.01005739326501498,
+      "actual": 0.008311995203257538,
       "rule": "AtMost",
       "basis": "the same netlist solved as one circuit"
     },
@@ -58,7 +58,7 @@
       "name": "five parts: joules off by, of one cycle",
       "unit": "1",
       "expected": 0.0001,
-      "actual": 2.14107195796663e-7,
+      "actual": 2.938007541911744e-7,
       "rule": "AtMost",
       "basis": "the same netlist solved as one circuit"
     },
@@ -76,7 +76,7 @@
       "name": "largest step error over its limit",
       "unit": "1",
       "expected": 1.0,
-      "actual": 0.9593364103128093,
+      "actual": 0.9942224307786902,
       "rule": "AtMost",
       "basis": "section 4"
     },
@@ -85,7 +85,7 @@
       "name": "one window against two halves, over its limit",
       "unit": "1",
       "expected": 1.0,
-      "actual": 0.9974194399003251,
+      "actual": 0.9770589709468153,
       "rule": "AtMost",
       "basis": "section 4"
     },
@@ -94,7 +94,7 @@
       "name": "one read out of balance, of joules exchanged",
       "unit": "1",
       "expected": 0.001,
-      "actual": 3.047618187191878e-7,
+      "actual": 3.1577858882295307e-7,
       "rule": "AtMost",
       "basis": "energy is conserved"
     },
@@ -103,7 +103,7 @@
       "name": "900 s out of balance, of joules exchanged",
       "unit": "1",
       "expected": 0.001,
-      "actual": 0.00005014618891090421,
+      "actual": 0.000049951285229976624,
       "rule": "AtMost",
       "basis": "energy is conserved"
     },
@@ -112,7 +112,7 @@
       "name": "half the step moves the pad voltage by",
       "unit": "mV",
       "expected": 1.0,
-      "actual": 0.009710893348335858,
+      "actual": 0.012195455123986676,
       "rule": "AtMost",
       "basis": "step halved"
     },
@@ -121,7 +121,7 @@
       "name": "half the step moves sensing or restoring by",
       "unit": "ps",
       "expected": 5.0,
-      "actual": 0.05814374952024082,
+      "actual": 0.056867442219299846,
       "rule": "AtMost",
       "basis": "step halved"
     },
@@ -130,7 +130,7 @@
       "name": "half the step moves the joules by",
       "unit": "1",
       "expected": 0.001,
-      "actual": 7.808195810006648e-7,
+      "actual": 5.639762802873624e-7,
       "rule": "AtMost",
       "basis": "step halved"
     },
@@ -150,7 +150,7 @@
       "name": "cycle model on cycles it never saw, of one cycle",
       "unit": "1",
       "expected": 0.0001,
-      "actual": 0.00007153614203972795,
+      "actual": 0.00007154961893307236,
       "rule": "AtMost",
       "basis": "three solved cycles per model"
     },
@@ -179,7 +179,7 @@
       "name": "six cycles in a row against the steady one",
       "unit": "1",
       "expected": 0.001,
-      "actual": 0.0003178033274604551,
+      "actual": 0.0003168290428252877,
       "rule": "AtMost",
       "basis": "a real cell starts from what was written back"
     },
@@ -188,7 +188,7 @@
       "name": "cycle model against 80 solved cycles, of the rise",
       "unit": "1",
       "expected": 0.01,
-      "actual": 0.0006656808111369833,
+      "actual": 0.000665521930715296,
       "rule": "AtMost",
       "basis": "every cycle in full, small heat capacities"
     },
@@ -197,7 +197,7 @@
       "name": "which warmed the die by",
       "unit": "K",
       "expected": 5.0,
-      "actual": 8.213916097877018,
+      "actual": 8.202596071721132,
       "rule": "AtLeast",
       "basis": "so that the comparison means something"
     },
@@ -206,7 +206,7 @@
       "name": "40 cycles against 80: error larger by",
       "unit": "1",
       "expected": 2.0,
-      "actual": 1.6224344797451804,
+      "actual": 1.624374037681176,
       "rule": {
         "Within": 0.4
       },
@@ -217,7 +217,7 @@
       "name": "temperatures after 900 s off by",
       "unit": "K",
       "expected": 0.002,
-      "actual": 1.4235818071028916e-6,
+      "actual": 5.978999411127006e-7,
       "rule": "AtMost",
       "basis": "Runge-Kutta, 5 ms steps"
     },
@@ -226,7 +226,7 @@
       "name": "temperatures after 3000 s off by",
       "unit": "K",
       "expected": 0.002,
-      "actual": 1.3880256801712676e-6,
+      "actual": 4.252313487995707e-7,
       "rule": "AtMost",
       "basis": "six heat balance equations"
     },
@@ -235,7 +235,7 @@
       "name": "insulated: temperatures off by",
       "unit": "K",
       "expected": 0.002,
-      "actual": 0.00005216669205765356,
+      "actual": 0.00018463935566614964,
       "rule": "AtMost",
       "basis": "Runge-Kutta, 5 ms steps"
     },
@@ -244,7 +244,7 @@
       "name": "insulated: warmth gained against heat put in",
       "unit": "1",
       "expected": 0.001,
-      "actual": 0.0002329261755185108,
+      "actual": 0.00021735562256919305,
       "rule": "AtMost",
       "basis": "nothing leaves"
     },
@@ -273,7 +273,7 @@
       "name": "more cooling: die cooler by",
       "unit": "K",
       "expected": 1.0,
-      "actual": 1.4169719126734321,
+      "actual": 1.23703580441844,
       "rule": "AtLeast",
       "basis": "h = 25 against 10 W/m2K"
     },
@@ -282,7 +282,7 @@
       "name": "more cooling: margin after 64 ms higher by",
       "unit": "mV",
       "expected": 0.01,
-      "actual": 0.10035997376694183,
+      "actual": 0.07513729585151907,
       "rule": "AtLeast",
       "basis": "leakage falls with temperature"
     },
@@ -291,7 +291,7 @@
       "name": "more cooling: a one holds longer by",
       "unit": "s",
       "expected": 0.1,
-      "actual": 0.17903210635830114,
+      "actual": 0.19069246422862207,
       "rule": "AtLeast",
       "basis": "leakage falls with temperature"
     },
@@ -311,7 +311,7 @@
       "name": "with feedback the energy per read changes by",
       "unit": "1",
       "expected": 0.01,
-      "actual": 0.06320306703287182,
+      "actual": 0.04915786143698342,
       "rule": "AtLeast",
       "basis": "warm periphery draws more"
     },
@@ -320,7 +320,7 @@
       "name": "with feedback sensing moves by",
       "unit": "ps",
       "expected": 5.0,
-      "actual": 84.59411407685002,
+      "actual": 67.17289171119955,
       "rule": "AtLeast",
       "basis": "warm transistors are slower"
     },
@@ -340,9 +340,93 @@
       "name": "without feedback the die ends cooler by",
       "unit": "K",
       "expected": 0.02,
-      "actual": 0.8432075815038047,
+      "actual": 0.5251648597648,
       "rule": "AtLeast",
       "basis": "negative control: loses the extra heat"
+    },
+    {
+      "case": "board-read-01",
+      "name": "DQ0 carries the bit that the amplifiers found, and it is received",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "a column that holds a one, every read of every run"
+    },
+    {
+      "case": "board-read-01",
+      "name": "an amplifier that finds the wrong bit sends the wrong bit",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "negative test: a stored one, 0.1 V off balance"
+    },
+    {
+      "case": "board-read-01",
+      "name": "a column read too early sends nothing",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "negative test: 200 ps after the amplifiers start"
+    },
+    {
+      "case": "board-read-01",
+      "name": "amplifiers have decided after",
+      "unit": "ps",
+      "expected": 14000.0,
+      "actual": 10659.335133017237,
+      "rule": "AtMost",
+      "basis": "the column is read then"
+    },
+    {
+      "case": "board-read-01",
+      "name": "DQ0: the bit is on its way for",
+      "unit": "ps",
+      "expected": 373.02,
+      "actual": 373.0934612928904,
+      "rule": {
+        "Within": 3.7302
+      },
+      "basis": "1%, bench/E03/bit, the same line in the frequency domain"
+    },
+    {
+      "case": "board-read-01",
+      "name": "DQ0: the bit arrives after the read began by",
+      "unit": "ps",
+      "expected": 31873.02,
+      "actual": 31873.093461292894,
+      "rule": {
+        "Within": 3.7302
+      },
+      "basis": "column read at 14 ns, 17.5 ns read delay (assumed), and the way"
+    },
+    {
+      "case": "board-read-01",
+      "name": "DQ0: level in the middle of the bit",
+      "unit": "mV",
+      "expected": 293.39,
+      "actual": 293.40976158479583,
+      "rule": {
+        "Within": 2.9339
+      },
+      "basis": "1%, bench/E03/bit, the same line in the frequency domain"
+    },
+    {
+      "case": "board-read-01",
+      "name": "DQ0: before, on and after the bit off by",
+      "unit": "mV",
+      "expected": 3.0,
+      "actual": 0.06748351621959436,
+      "rule": "AtMost",
+      "basis": "1% of 300 mV, bench/E03/bit, the same line in the frequency domain"
     },
     {
       "case": "board-read-01",

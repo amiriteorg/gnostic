@@ -1,0 +1,10 @@
+samples of a frame in motion, ms: here, there, and the median of here over there, with its quarters
+Board                       1200x640   7.0   6.1  1.15 (1.06 to 1.28)  1440x768   9.3   7.9  1.19 (1.10 to 1.30)
+Chip and capacitors         1200x640  20.5  16.4  1.25 (1.22 to 1.30)  1440x768  28.1  22.4  1.25 (1.22 to 1.29)
+Edge connector              1200x640  10.9   2.6  4.14 (3.35 to 4.63)  1440x768  14.4   3.3  4.41 (3.68 to 4.86)
+Supply pad                  1200x640  19.1  13.5  1.42 (1.35 to 1.46)  1440x768  26.8  18.3  1.46 (1.41 to 1.51)
+Via                         1200x640  17.8  14.4  1.23 (1.19 to 1.27)  1440x768  24.9  20.5  1.22 (1.18 to 1.24)
+Return plane from below     1200x640   8.6   7.0  1.25 (1.13 to 1.37)  1440x768  11.8   9.6  1.25 (1.18 to 1.33)
+Package contact             1200x640  26.8  22.2  1.20 (1.15 to 1.26)  1440x768  36.7  31.1  1.18 (1.15 to 1.20)
+Memory array                1200x640   3.3   3.1  1.06 (0.99 to 1.21)  1440x768   4.6   4.4  1.05 (0.99 to 1.18)
+Memory cell                 1200x640   8.1   7.9  1.03 (0.98 to 1.06)  1440x768  11.5  11.2  1.02 (0.99 to 1.06)

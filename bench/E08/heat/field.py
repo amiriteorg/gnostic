@@ -11,9 +11,11 @@ from scipy.sparse.linalg import cg
 RUN, OUT = sys.argv[1], sys.argv[2]
 RHOC = dict(si=1.63e6, cu=3.45e6, fr4=1.9e6, mould=1.7e6, solder=1.7e6, air=0.0)
 K = dict(si=148.0, cu=401.0, fr4=0.3, mould=0.8, solder=58.0, air=0.0)
-W, H, UX, UY, PX = 120.0, 40.0, 60.0, 16.0, 50          # millimetres; pixels per millimetre
+W, H, PX = 120.0, 40.0, 50                              # millimetres; pixels per millimetre
 text = open("fixtures/board-read-01/board.kicad_pcb").read()
-part = json.load(open("fixtures/board-read-01/memory-16.json"))
+part = json.load(open("fixtures/board-read-01/memory-36.json"))
+UX, UY = map(float, re.search(r'\(footprint "gnostic:memory-36" \(layer "F\.Cu"\) \(uuid "[^"]+"\) \(at (\S+) (\S+)', text).groups())
+WINDOW = 4.0                                            # half the width around the package that is cut finely
 receipt, summary = (json.load(open(f"{RUN}/{n}.json")) for n in ("run", "summary"))
 BODY, COPPER = receipt["derived"]["bodies"], ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 THICK = [0.035, 0.2, 0.035, 1.0, 0.035, 0.2, 0.035]     # bottom to top
@@ -31,8 +33,17 @@ def pictures():
     for x, y, u, v, w, layer in re.findall(rf'\(segment \(start {f} {f}\) \(end {f} {f}\) \(width {f}\) \(layer "([^"]+)"', text):
         x, y, u, v, w = map(float, (x, y, u, v, w))
         dr[layer].line([(x * PX, y * PX), (u * PX, v * PX)], fill=1, width=max(1, round(w * PX)))
-    for b in part["balls"]:
-        disc(dr["F.Cu"], UX + b["at"][0], UY - b["at"][1], 0.2)
+    for x, y, turn, body in re.findall(rf'\(footprint "[^"]+" \(layer "F\.Cu"\) \(uuid "[^"]+"\) \(at {f} {f} {f}\)(.*?)\n\)', text, re.S):
+        for kind, shape, px, py, w, h in re.findall(rf'\(pad "[^"]+" (\w+) (\w+) \(at {f} {f}[^)]*\) \(size {f} {f}\)', body):
+            u, v, w, h = map(float, (px, py, w, h))
+            if round(float(turn)) == 90:
+                u, v, w, h = v, -u, h, w
+            u, v = u + float(x), v + float(y)
+            for layer in COPPER if kind == "thru_hole" else ["F.Cu"]:
+                if shape == "circle":
+                    disc(dr[layer], u, v, w / 2)
+                else:
+                    dr[layer].rectangle([(u - w / 2) * PX, (v - h / 2) * PX, (u + w / 2) * PX - 1, (v + h / 2) * PX - 1], fill=1)
     for x, y, size, drill in re.findall(rf"\(via \(at {f} {f}\) \(size {f}\) \(drill {f}\)", text):
         x, y, r = float(x), float(y), float(drill) / 2
         disc(dr["barrel"], x, y, r + 0.025)
@@ -54,7 +65,7 @@ def grid(centre, half, size, h):
 
 
 def solve(h, film, watts, art):
-    xs, ys = grid(UX, 2.4, W, h), grid(UY, 2.4, H, h)
+    xs, ys = grid(UX, WINDOW, W, h), grid(UY, WINDOW, H, h)
     nx, ny = len(xs) - 1, len(ys) - 1
     cx, cy = (xs[1:] + xs[:-1]) / 2 - UX, UY - (ys[1:] + ys[:-1]) / 2
     X, Y = np.meshgrid(cx, cy, indexing="ij")
@@ -74,12 +85,12 @@ def solve(h, film, watts, art):
                     f += (np.hypot(sx - p["at"][0], sy - p["at"][1]) < r) / n / n
         return f
 
-    def box(size):
-        return ((abs(X) < size[0] / 2) & (abs(Y) < size[1] / 2)).astype(float)
+    def box(size, at=(0.0, 0.0)):
+        return ((abs(X - at[0]) < size[0] / 2) & (abs(Y - at[1]) < size[1] / 2)).astype(float)
 
     mix = lambda f, a, b: np.stack([f * q[a] + (1 - f) * q[b] for q in (K, RHOC)])
     only = lambda f, a: np.stack([f * q[a] for q in (K, RHOC)])
-    foot, die = box(part["substrate"]["size"]), box(part["die"]["size"])
+    foot, die = box(part["substrate"]["size"]), box(part["die"]["size"], part["die"]["at"])
     barrel = share(art["barrel"])
     dz, kx, tag = [], [], []
     def layer(t, n, k, name):
@@ -93,15 +104,25 @@ def solve(h, film, watts, art):
     s, d, m = part["substrate"], part["die"], part["mould"]
     layer(part["ball"]["height"], 2, only(discs(part["balls"], part["ball"]["pad_diameter"] / 2), "solder"), "balls")
     layer(s["thickness"], 3, foot * mix(discs(part["balls"], s["via_diameter"] / 2), "cu", "fr4"), "package")
-    # Fan-out from each ball's via to its bump, on top of the substrate: along x, then along y.
-    pic = np.zeros((int(H * PX), int(W * PX)))
-    r = part["traces"]["width"] / 2
-    for a, b in zip(part["balls"], part["bumps"]):
-        corner = (b["at"][0], a["at"][1])
-        for p, q in ((a["at"], corner), (corner, b["at"])):
-            u, v = sorted((p[0], q[0])), sorted((-p[1], -q[1]))
-            pic[round((UY + v[0] - r) * PX):round((UY + v[1] + r) * PX), round((UX + u[0] - r) * PX):round((UX + u[1] + r) * PX)] = 1
-    trace = share(pic)
+    # The traces on top of the substrate, from each ball's via to its bump.
+    # Drawn at 400 pixels per millimetre, by distance from the middle line, so that the width is right.
+    F = 400
+    ux, uy = UX - WINDOW, UY - WINDOW
+    g = (np.arange(int(2 * WINDOW * F)) + 0.5) / F - WINDOW
+    gx, gy = np.meshgrid(g, -g)
+    pic = np.zeros(gx.shape, bool)
+    for q in part["traces"]["routes"]:
+        for (x, y), (u, v) in zip(q["points"], q["points"][1:]):
+            r = q["width"] / 2
+            i0, i1 = (int((min(x, u) - r + WINDOW) * F) - 1, int((max(x, u) + r + WINDOW) * F) + 2)
+            j0, j1 = (int((WINDOW - max(y, v) - r) * F) - 1, int((WINDOW - min(y, v) + r) * F) + 2)
+            sx, sy = gx[j0:j1, i0:i1], gy[j0:j1, i0:i1]
+            t = np.clip(((sx - x) * (u - x) + (sy - y) * (v - y)) / ((u - x) ** 2 + (v - y) ** 2), 0, 1)
+            pic[j0:j1, i0:i1] |= np.hypot(sx - x - t * (u - x), sy - y - t * (v - y)) < r
+    sums = np.pad(pic.astype(float).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    i, j = (np.clip(np.rint((q - o) * F), 0, len(g)).astype(int) for q, o in ((xs, ux), (ys, uy)))
+    some = sums[np.ix_(j, i)]
+    trace = ((some[1:, 1:] - some[:-1, 1:] - some[1:, :-1] + some[:-1, :-1]) / np.maximum(np.outer(np.diff(j), np.diff(i)), 1)).T
     layer(part["traces"]["thickness"], 1, foot * mix(trace, "cu", "mould"), "package")
     layer(part["bump"]["height"], 1, foot * mix(discs(part["bumps"], part["bump"]["diameter"] / 2), "cu", "mould"), "package")
     layer(d["thickness"], 3, foot * mix(die, "si", "mould"), "die")

@@ -24,14 +24,14 @@ pub struct Dress {
 /// What was added to an entity for the eye only.
 pub fn note(kind: &str, name: &str) -> Option<&'static str> {
     Some(match kind {
-        "capacitor" | "terminal" => "rounded edges and lumpy ends",
-        "solder" if name.ends_with("joint") => "the shape of the fillet",
+        "capacitor" | "terminal" => "rounded edges, lumpy ends, and that it sits a little askew",
+        "solder" if name.ends_with("joint") => "the shape of the fillet, and how far it climbed",
         "solder" => "the grain of the solder, and the grey seam at its pads",
         "package" if name.ends_with("substrate") => "the glass cloth inside",
         "solder mask" => "the steps and waves of its upper face",
         "track" | "pad" => "sloped sides and rounded edges",
         "barrel" => "rough walls, and the line between foil and plating",
-        "laminate" => "the glass cloth inside",
+        "laminate" => "the glass cloth inside, and how far the edge at the connector is slanted",
         "legend" => "the thickness and rim of the ink",
         "package" if name.ends_with("mould") => "filler grain and laser marks",
         "insulator" | "cell" => "the oxide is a little thicker here and thinner there",
@@ -111,14 +111,24 @@ fn film(b: &Board) -> Relief {
             Shape::Track { a, b, r } => {
                 ([0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])], 0.5 * crate::shape::apart(*a, *b) + r)
             }
-            Shape::Area(_) => continue,
+            Shape::Area(p) => {
+                let ends = p.iter().fold([[f64::MAX; 2], [f64::MIN; 2]], |[low, high], q| {
+                    [[0, 1].map(|k| low[k].min(q[k])), [0, 1].map(|k| high[k].max(q[k]))]
+                });
+                let mid = [0, 1].map(|k| 0.5 * (ends[0][k] + ends[1][k]));
+                (mid, 0.5 * crate::shape::apart(ends[0], ends[1]))
+            }
         };
         let from = [0, 1].map(|k| ((mid[k] - reach - low[k]) / STEP - 1.0).max(0.0) as usize);
         let to = [0, 1].map(|k| (((mid[k] + reach - low[k]) / STEP + 2.0) as usize).min(count[k] - 1));
         for j in from[1]..=to[1] {
             for i in from[0]..=to[0] {
                 let to = &mut cover[j * count[0] + i];
-                *to = f64::max(*to, (0.5 - c.shape.outside(at(i, j)) / STEP).clamp(0.0, 1.0));
+                let part = match &c.shape {
+                    Shape::Area(_) => f64::from(u8::from(c.shape.holds(at(i, j)))),
+                    s => (0.5 - s.outside(at(i, j)) / STEP).clamp(0.0, 1.0),
+                };
+                *to = f64::max(*to, part);
             }
         }
     }
@@ -196,8 +206,8 @@ pub fn grains() -> Vec<Grain> {
         Stuff::Mask,
         Grain {
             bumps: [[60.0 * UM, 0.006], [9.0 * UM, 0.012]],
-            specks: [170.0 * UM, 0.10],
-            dust: [0.55, 0.53, 0.48],
+            specks: [220.0 * UM, 0.0032],
+            dust: [0.27, 0.265, 0.245],
             ..none
         },
     );
@@ -383,8 +393,10 @@ pub fn dress(m: &mut Model, b: &Board, p: &Package, marks: &Marking) -> Result<D
 }
 /// Plain shapes for light that has bounced, in place of all that have to be walked.
 fn stand_ins(all: &mut Vec<Solid>, film: &Relief) {
-    let mean = film.values.iter().map(|v| *v as f64).sum::<f64>() / film.values.len() as f64;
-    let level = film.base + film.step * mean;
+    // The film stands in at the height of its low parts. Any higher, and a tile of it would shade the edge of the next.
+    let mut heights = film.values.clone();
+    let few = heights.len() / 100;
+    let level = film.base + film.step * f64::from(*heights.select_nth_unstable(few).1);
     for k in 0..all.len() {
         let s = &mut all[k];
         if !s.kind.walked() {
@@ -439,6 +451,10 @@ fn stroke(
         ..Default::default()
     });
 }
+/// How far a machine sets a part beside its place, and by how much it turns it. Together no point of a part moves by more
+/// than 0.04 mm.
+const ASIDE: f64 = 15.0 * UM;
+const ASKEW: f64 = 18.0 * UM;
 /// Bodies of fired ceramic with tumbled edges, ends dipped in metal, and solder that climbed them.
 fn capacitors(m: &mut Model, b: &Board) -> Result<(), String> {
     for f in &b.parts {
@@ -446,12 +462,18 @@ fn capacitors(m: &mut Model, b: &Board) -> Result<(), String> {
         let find = |name: String| m.find(&name).ok_or(format!("no part '{name}'"));
         let (ceramic, r) = (find(format!("{} body", f.reference))?, f.reference.as_str());
         let ends = [1, 2].map(|k| (find(format!("{r}.{k} terminal")), find(format!("{r}.{k} joint"))));
-        let (s, c) = f.angle.sin_cos();
-        let place = |x: f64| [f.at[0] + c * x, f.at[1] + s * x];
+        // No two parts of a real board sit alike. These numbers only have to be the same in every picture.
+        let loose = |k: usize| {
+            let seed = r.bytes().fold(k as f64, |a, x| 7.31 * a + f64::from(x));
+            2.0 * ((12.9898 * seed).sin() * 43758.5453).rem_euclid(1.0) - 1.0
+        };
+        let angle = f.angle + loose(1) * ASKEW / (0.5 * long.hypot(wide));
+        let (s, c) = angle.sin_cos();
+        let place = |x: f64| [f.at[0] + ASIDE * loose(2) + c * x, f.at[1] + ASIDE * loose(3) + s * x];
         let film = 18.0 * UM;
         let middle = film + 0.5 * high;
         let round = 0.085 * high;
-        let base = Solid { turn: f.angle, kind: Kind::Cushion, ..Default::default() };
+        let base = Solid { turn: angle, kind: Kind::Cushion, ..Default::default() };
         let at = place(0.0);
         m.solids.push(Solid {
             centre: [at[0], at[1], middle],
@@ -492,7 +514,7 @@ fn capacitors(m: &mut Model, b: &Board) -> Result<(), String> {
             let block = turned([0.5 * end, 0.5 * wide]);
             let first = m.holes.len() as u32;
             m.holes.push(Hole { at, half: block, round: false });
-            let tall = film + 0.80 * high;
+            let tall = film + (0.76 + 0.09 * loose(4 + k)) * high;
             m.solids.push(Solid {
                 kind: Kind::Fillet,
                 centre: [to[0], to[1], 0.5 * tall],
@@ -500,8 +522,8 @@ fn capacitors(m: &mut Model, b: &Board) -> Result<(), String> {
                 holes: [first, 1],
                 matter: Stuff::Solder as u32,
                 id: joint,
-                edge: 14.0 * UM,
-                lean: 1.75,
+                edge: (15.0 + 4.0 * loose(6 + k)) * UM,
+                lean: 1.75 + 0.22 * loose(8 + k),
                 ..Default::default()
             });
         }

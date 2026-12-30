@@ -15,6 +15,7 @@ gnostic-board = { workspace = true }
 gnostic-circuit = { workspace = true }
 gnostic-coupler = { workspace = true }
 gnostic-dram = { workspace = true }
+gnostic-electricity = { workspace = true }
 gnostic-frames = { workspace = true }
 gnostic-navigation = { workspace = true }
 gnostic-reference = { workspace = true }

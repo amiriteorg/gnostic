@@ -910,6 +910,7 @@ dependencies = [
  "gnostic-circuit",
  "gnostic-coupler",
  "gnostic-dram",
+ "gnostic-electricity",
  "gnostic-frames",
  "gnostic-navigation",
  "gnostic-reference",

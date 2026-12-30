@@ -25,10 +25,13 @@ gnostic-cli compare <run> <run> --align physical-time  side by side at the same 
 gnostic-cli curves <name> --out FILE.csv [--refine 2]  write raw curves; names: line-matched, line-open, line-short, bit-one, bit-zero
 gnostic-cli read <run> [--moment 0] --out FILE.csv       every recorded curve of one full read of a run
 gnostic-cli picture <view> --out FILE.png                draw one view, or a scene of R02 [--size 1280x800]
-                                                       [--samples 256] [--cpu] [--plain] [--across METRES];
+                                                       [--samples 256] [--cpu] [--plain] [--across METRES]
+                                                       [--from X,Y,TURN,TILT: another place on the board, in
+                                                       metres and radians];
                                                        FILE.f32 keeps linear radiance; --plain leaves out what
                                                        is for the eye only
 gnostic-cli speed [--only NAME] [--plain | --moving]   milliseconds per sample, or per frame in motion, for every view
+                 [--against DIR]                       this drawing and the one in DIR/fixtures, a frame of each in turn
 gnostic-cli derive --write                             solve the board and package fields again after a drawing changed
 gnostic-cli landmarks --out FILE.json                    where every part of the assembly lies, in the board's frame
 gnostic-cli surfaces                                     where the look of every surface comes from, as a table
@@ -232,6 +235,13 @@ fn run(mut a: Args) -> Result<bool, String> {
                     .value("--across")?
                     .map(|s| s.parse().map_err(|_| "--across needs a number of metres"))
                     .transpose()?,
+                from: a
+                    .value("--from")?
+                    .map(|s| {
+                        let all: Result<Vec<f64>, _> = s.split(',').map(str::parse).collect();
+                        all.ok().and_then(|v| v.try_into().ok()).ok_or("--from needs four numbers")
+                    })
+                    .transpose()?,
                 view: String::new(),
             };
             let out = PathBuf::from(a.value("--out")?.ok_or("--out is missing")?);
@@ -243,8 +253,11 @@ fn run(mut a: Args) -> Result<bool, String> {
         "speed" => {
             let (only, plain) = (a.value("--only")?.unwrap_or_default(), a.flag("--plain"));
             let moving = a.flag("--moving");
+            let other = a.value("--against")?.map(PathBuf::from);
             a.done()?;
-            if moving {
+            if let Some(other) = other {
+                speed::against(&root(), &other, [1920, 1018], &only)?;
+            } else if moving {
                 speed::moving(&root(), [1920, 1018], &only)?;
             } else {
                 speed::measure(&root(), [1920, 1080], &only, plain)?;

@@ -111,7 +111,7 @@ pub static CARDS: &[Card] = &[
         "Dust",
         &[Mask],
         "all",
-        "grey specks 40 to 160 µm wide on a tenth of the places where one could lie",
+        "grey flakes 60 to 160 µm wide, one on every 15 mm², none on the slopes beside copper",
         Chosen,
         ["what settles on a board in an ordinary room", ""],
     ),

@@ -1,0 +1,43 @@
+pass  R02 copper-normal noise of the reference itself                              0.004855 , limit 0.005000
+pass  R02 copper-normal GPU tracer against Mitsuba, RMS radiance                   0.006272 , limit 0.020000
+pass  R02 copper-normal CPU tracer against Mitsuba, RMS radiance                   0.009198 , limit 0.020000
+pass  R02 copper-normal mean radiance, GPU over CPU                                0.999900 , expected 1.000000 within 0.002000
+pass  R02 copper-normal saturated highlights, GPU over Mitsuba                     0.999979 , expected 1.000000 within 0.020000
+pass  R02 copper-grazing noise of the reference itself                              0.002641 , limit 0.005000
+pass  R02 copper-grazing GPU tracer against Mitsuba, RMS radiance                   0.003159 , limit 0.020000
+pass  R02 copper-grazing CPU tracer against Mitsuba, RMS radiance                   0.004253 , limit 0.020000
+pass  R02 copper-grazing mean radiance, GPU over CPU                                0.999997 , expected 1.000000 within 0.002000
+pass  R02 glass-normal noise of the reference itself                              0.004699 , limit 0.005000
+pass  R02 glass-normal GPU tracer against Mitsuba, RMS radiance                   0.011125 , limit 0.020000
+pass  R02 glass-normal CPU tracer against Mitsuba, RMS radiance                   0.015008 , limit 0.020000
+pass  R02 glass-normal mean radiance, GPU over CPU                                0.999898 , expected 1.000000 within 0.002000
+pass  R02 glass-grazing noise of the reference itself                              0.004062 , limit 0.005000
+pass  R02 glass-grazing GPU tracer against Mitsuba, RMS radiance                   0.005574 , limit 0.020000
+pass  R02 glass-grazing CPU tracer against Mitsuba, RMS radiance                   0.006629 , limit 0.020000
+pass  R02 glass-grazing mean radiance, GPU over CPU                                1.000060 , expected 1.000000 within 0.002000
+pass  R02 measured-ball noise of the reference itself                              0.004518 , limit 0.005000
+pass  R02 measured-ball GPU tracer against Mitsuba, RMS radiance                   0.007392 , limit 0.020000
+pass  R02 measured-ball CPU tracer against Mitsuba, RMS radiance                   0.010901 , limit 0.020000
+pass  R02 measured-ball mean radiance, GPU over CPU                                0.999988 , expected 1.000000 within 0.002000
+pass  R02 measured-ball saturated highlights, GPU over Mitsuba                     1.004251 , expected 1.000000 within 0.020000
+pass  R02 film-normal noise of the reference itself                              0.004803 , limit 0.005000
+pass  R02 film-normal GPU tracer against Mitsuba, RMS radiance                   0.008018 , limit 0.020000
+pass  R02 film-normal CPU tracer against Mitsuba, RMS radiance                   0.011764 , limit 0.020000
+pass  R02 film-normal mean radiance, GPU over CPU                                0.999999 , expected 1.000000 within 0.002000
+pass  R02 film-grazing noise of the reference itself                              0.003794 , limit 0.005000
+pass  R02 film-grazing GPU tracer against Mitsuba, RMS radiance                   0.007314 , limit 0.020000
+pass  R02 film-grazing CPU tracer against Mitsuba, RMS radiance                   0.013131 , limit 0.020000
+pass  R02 film-grazing mean radiance, GPU over CPU                                0.999976 , expected 1.000000 within 0.002000
+pass  R02 bumps      noise of the reference itself                              0.004047 , limit 0.005000
+pass  R02 bumps      GPU tracer against Mitsuba, RMS radiance                   0.006341 , limit 0.020000
+pass  R02 bumps      CPU tracer against Mitsuba, RMS radiance                   0.010002 , limit 0.020000
+pass  R02 bumps      mean radiance, GPU over CPU                                1.000007 , expected 1.000000 within 0.002000
+pass  R02 lens       noise of the reference itself                              0.003843 , limit 0.005000
+pass  R02 lens       GPU tracer against Mitsuba, RMS radiance                   0.006863 , limit 0.020000
+pass  R02 lens       CPU tracer against Mitsuba, RMS radiance                   0.011983 , limit 0.020000
+pass  R02 lens       mean radiance, GPU over CPU                                1.000083 , expected 1.000000 within 0.002000
+pass  R02 wafer      noise of the reference itself                              0.001389 , limit 0.005000
+pass  R02 wafer      GPU tracer against Mitsuba, RMS radiance                   0.008722 , limit 0.020000
+pass  R02 wafer      CPU tracer against Mitsuba, RMS radiance                   0.009696 , limit 0.020000
+pass  R02 wafer      mean radiance, GPU over CPU                                0.999996 , expected 1.000000 within 0.002000
+42 of 42 gates passed. Source f560cf30

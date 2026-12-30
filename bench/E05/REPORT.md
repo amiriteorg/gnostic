@@ -23,32 +23,34 @@ What every stop looks like since it is drawn as a photograph, or as an electron 
 ## Light and geometry
 
 Every stop of the journey, and a view from inside the supply pad, drawn by the window's tracer and by the reference
-([gates](gates/look.json), 86 of 86 passed). No denoising in the comparison. "As it looks" is what the window shows, in
+([gates](gates/look.json), 95 of 95 passed). No denoising in the comparison. "As it looks" is what the window shows, in
 light or, for the last two rows, with electrons; the other rows are the plain solids, which stand where the solvers'
 parts are.
 
 | Stop | RMS radiance, limit 2 % | Expected from noise alone | Pixels that name another part |
 |---|---|---|---|
-| Board | 1.08 % | 1.01 % | 0 of 144000 |
-| Chip and capacitors | 1.01 % | 1.02 % | 2 of 144000 |
-| Supply pad | 0.89 % | 0.96 % | 4 of 144000 |
+| Board | 1.18 % | 1.03 % | 0 of 144000 |
+| Chip and capacitors | 0.98 % | 0.99 % | 1 of 144000 |
+| Edge connector | 1.02 % | 0.98 % | 0 of 144000 |
+| Supply pad | 0.91 % | 0.97 % | 6 of 144000 |
 | Via | 0.96 % | 0.97 % | 3 of 144000 |
 | Return plane from below | 0.97 % | 0.97 % | 2 of 144000 |
-| Package contact | 1.03 % | 0.99 % | 2 of 144000 |
+| Package contact | 1.04 % | 0.99 % | 2 of 144000 |
 | Memory array | 1.06 % | 0.98 % | 53 of 144000 |
-| Memory cell | 0.97 % | 0.97 % | 6 of 144000 |
+| Memory cell | 1.02 % | 0.98 % | 3 of 144000 |
 | Inside the supply pad | 1.10 % | 1.08 % | 0 of 144000 |
-| Board, as it looks | 0.87 % | 0.96 % | 0 of 144000 |
-| Chip and capacitors, as it looks | 1.08 % | 0.98 % | 4 of 144000 |
-| Supply pad, as it looks | 1.01 % | 1.00 % | 7 of 144000 |
-| Via, as it looks | 1.13 % | 0.99 % | 4 of 144000 |
+| Board, as it looks | 1.11 % | 1.03 % | 0 of 144000 |
+| Chip and capacitors, as it looks | 0.88 % | 1.09 % | 4 of 144000 |
+| Edge connector, as it looks | 1.00 % | 0.98 % | 0 of 144000 |
+| Supply pad, as it looks | 1.00 % | 0.99 % | 7 of 144000 |
+| Via, as it looks | 1.03 % | 1.03 % | 4 of 144000 |
 | Return plane from below, as it looks | 0.96 % | 0.98 % | 2 of 144000 |
-| Package contact, as it looks | 0.94 % | 0.99 % | 1 of 144000 |
-| Memory array, as it looks | 0.97 % | 0.97 % | 15 of 144000 |
-| Memory array, 6 um of it, as it looks | 1.05 % | 1.07 % | 96 of 144000 |
-| Memory cell, as it looks | 1.20 % | 1.09 % | 3 of 144000 |
+| Package contact, as it looks | 0.96 % | 1.00 % | 1 of 144000 |
+| Memory array, as it looks | 0.97 % | 0.98 % | 15 of 144000 |
+| Memory array, 6 um of it, as it looks | 1.05 % | 1.08 % | 48 of 144000 |
+| Memory cell, as it looks | 1.20 % | 1.07 % | 4 of 144000 |
 
-The largest error in the place of a face is 0.0042 pixel, limit 0.02. A closed hole must stay dark; what gets in is
+The largest error in the place of a face is 0.0078 pixel, limit 0.02. A closed hole must stay dark; what gets in is
 2.5e-06 of the light outside, limit 1e-4. Single precision loses about one ray in three million at the corners.
 
 The plain solids are measured in an even light, the one they always had. The small lamps of the dark room hardly reach
@@ -108,7 +110,7 @@ Source `5e61a919`, before the stop at the memory cell was moved a little farther
 - **While you move**, the picture is traced at fewer pixels where it has to be. One pixel in four of it is lit in every
   frame, with 5 bounces; the rest is carried over from the frames before and smoothed. At rest it is always drawn at full
   size with 8 bounces, and smoothing ends after 1024 samples. How far the moving picture is from the one at rest has its
-  own gates for all eight stops and one view between two of them ([motion](gates/motion.json), 45 of 45).
+  own gates for all nine stops and one view between two of them ([motion](gates/motion.json), 50 of 50).
 - **Dearer than before.** The new surfaces cost time where the board is in view. Compared with the earlier look, the board, the
   pad, the via, the power plane and the package contact are traced one or two sizes smaller while moving. The memory array and the cell are traced at more pixels than before
   ([sizes](look/REPORT.md#speed)).
@@ -144,7 +146,8 @@ Source `5e61a919`, before the stop at the memory cell was moved a little farther
   ([list](look/surfaces.md)). The geometry is L1.
 - Three colour channels. Only the colours of the bare die were worked out from the whole spectrum. Photographs were
   compared by eye only.
-- Not run: pbrt-v4, other graphics cards, Windows, Linux.
+- Not run: pbrt-v4, other graphics cards, Windows. Under Linux only what calculates was run, and `optics` in software
+  ([second machine](../machines/REPORT.md)).
 
 ## Repeat
 

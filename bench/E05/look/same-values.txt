@@ -6,7 +6,9 @@ Board files, committed version 10a4fb5 against now, line by line:
 
 Run of 900 s, made by the committed version (source 042b5ef5) against one made now. Every recorded curve is stored in a
 file that is named by the hash of its content:
-  157 curves before, 157 now, 0 names differ: every curve is the same, bit by bit.
+  243 files before, 243 now, 0 names differ: every curve and every state is the same, bit by bit.
+  Corrected on 2026-12-30. This note first said 157 curves. That was the number of subfolders, because "ls objects" lists
+  only those. Counted again with the command below, on the two runs that were kept, by name and by content.
 
 In run.json three entries differ, and nothing else:
   the hash of board.kicad_pcb  9faf99ca... -> 8ece7835...
@@ -14,4 +16,4 @@ In run.json three entries differ, and nothing else:
   the digest of the source     042b5ef5... -> 5e61a919...
 
 Repeat: git diff 10a4fb5 -- fixtures/board-read-01/board.kicad_pcb
-        gnostic-cli run board-read-01 --out NEW; diff <(ls OLD/objects) <(ls NEW/objects)
+        gnostic-cli run board-read-01 --out NEW; diff <(cd OLD; find objects -type f | sort) <(cd NEW; find objects -type f | sort)

@@ -2,21 +2,23 @@
 //!
 //! Reads are solved in full, with five participants and femtosecond ticks. Between them the same circuit is solved
 //! once per point as one steady cycle, and a fit through those points gives the joules for each window of seconds.
-use crate::heat::Warm;
+use crate::{heat::Warm, out::Output};
 use gnostic_board::{
     heat::{self, Bodies},
     power::{GRID, Path},
+    signal::Signals,
 };
 use gnostic_circuit::{Block, Drive, Netlist, Node, Port, Sense, Trace, eliminate};
 use gnostic_coupler::*;
 use gnostic_dram::{array::*, design::*};
+use gnostic_electricity::pulse::Pulse;
 use gnostic_store::Fixtures;
 use gnostic_world::{Digest, Experiment};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const EXPERIMENT: &str = include_str!("../board-read-01/experiment.json");
-const FILES: [&str; 2] = ["board-read-01/board.kicad_pcb", "board-read-01/memory-16.json"];
+const FILES: [&str; 2] = ["board-read-01/board.kicad_pcb", "board-read-01/memory-36.json"];
 const DERIVED: &str = "board-read-01/derived.json";
 
 /// What the drawn board and package come to as numbers. Solving the two fields takes seconds, so the answer is stored
@@ -26,7 +28,10 @@ pub struct Derived {
     pub files: BTreeMap<String, Digest>,
     pub path: Path,
     pub bodies: Bodies,
+    pub signals: Signals,
 }
+/// Cells in the gap below a trace when its cross-section is solved.
+const CELLS: u32 = 16;
 impl Derived {
     fn inputs(f: &Fixtures) -> Result<BTreeMap<String, Digest>, String> {
         let digest =
@@ -46,18 +51,35 @@ impl Derived {
     pub fn solve(f: &Fixtures) -> Result<Self, String> {
         let board = gnostic_board::kicad::Board::read(&f.text(FILES[0])?)?;
         let package = gnostic_board::package::Package::read(&f.text(FILES[1])?)?;
-        let (path, field) = std::thread::scope(|s| {
+        let (path, field, signals) = std::thread::scope(|s| {
             let field = s.spawn(|| heat::field(&board, &package, "U1", heat::FILM, 1.0, heat::GRID));
+            let signals = s.spawn(|| Signals::of(&board, CELLS));
             let path = Path::of(&board, &package, GRID);
-            (path, field.join().unwrap_or_else(|_| Err("the solver panicked".into())))
+            (path, field.join(), signals.join())
         });
-        Ok(Self { files: Self::inputs(f)?, path: path?.0, bodies: field?.bodies })
+        let died = "the solver panicked";
+        Ok(Self {
+            files: Self::inputs(f)?,
+            path: path?.0,
+            bodies: field.map_err(|_| died)??.bodies,
+            signals: signals.map_err(|_| died)??,
+        })
     }
     pub fn store(&self, f: &mut Fixtures) -> Result<(), String> {
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())? + "\n";
         f.put(DERIVED, &text, "gnostic-cli derive --write")
     }
 }
+
+/// Parameters that only matter once the bit has been found.
+const OUTPUT: [&str; 6] = [
+    "dram.read_delay_s",
+    "dram.output_V",
+    "dram.output_ohm",
+    "dram.output_rise_s",
+    "dram.bit_s",
+    "pcb.end_ohm",
+];
 
 /// Voltages of the slow capacitors and currents of the inductors when a cycle starts, in this order.
 pub const LEVELS: [&str; 11] = [
@@ -82,6 +104,8 @@ pub struct Setup {
     pub derived: Derived,
     pub design: Design,
     pub timing: Timing,
+    /// How the bit that was found leaves the memory.
+    pub output: Output,
     pub groups: Vec<Columns>,
     pub step: Tick,
     pub refine: u32,
@@ -116,6 +140,12 @@ impl Setup {
             ("dram.capacitance_F", 1e-10, 1e-6),
             ("dram.ones_ratio", 0.0, 1.0),
             ("dram.periphery_ohm", 5.0, 1e6),
+            ("dram.read_delay_s", 0.0, 3e-8),
+            ("dram.output_V", 0.1, 1.2),
+            ("dram.output_ohm", 10.0, 500.0),
+            ("dram.output_rise_s", 1e-11, 1e-9),
+            ("dram.bit_s", 1e-10, 1e-8),
+            ("pcb.end_ohm", 10.0, 1e6),
             ("heat.h_W_m2K", 0.0, 500.0),
             ("heat.ambient_K", 250.0, 350.0),
             ("heat.start_K", 250.0, 350.0),
@@ -139,6 +169,16 @@ impl Setup {
         Ok(Self {
             design,
             timing: Timing::default(),
+            output: Output {
+                delay_s: p("dram.read_delay_s"),
+                pulse: Pulse {
+                    volts: p("dram.output_V"),
+                    driver_ohms: p("dram.output_ohm"),
+                    end_ohms: p("pcb.end_ohm"),
+                    rise_s: p("dram.output_rise_s"),
+                    length_s: p("dram.bit_s"),
+                },
+            },
             groups: groups
                 .into_iter()
                 .filter(|g| g.0 > 0.0)
@@ -156,10 +196,12 @@ impl Setup {
             derived: derived.clone(),
         })
     }
-    /// Everything that changes the electrical cycle. Runs with the same digest may share a cycle model.
+    /// Everything that changes the electrical cycle. Runs with the same digest may share a cycle model. How the bit
+    /// is sent on changes nothing there: what the output draws from the supply is not solved.
     pub fn workload(&self) -> Digest {
+        let apart = |k: &str| k.starts_with("heat.") || OUTPUT.contains(&k);
         let electrical: BTreeMap<_, _> =
-            self.experiment.parameters.iter().filter(|(k, _)| !k.starts_with("heat.")).collect();
+            self.experiment.parameters.iter().filter(|(k, _)| !apart(k)).collect();
         Digest::of(&(electrical, &self.derived, &self.design, &self.timing, self.step))
     }
     pub fn cycle(&self) -> Tick {

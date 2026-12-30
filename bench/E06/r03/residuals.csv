@@ -13,30 +13,30 @@ group,name,dx_nm,dy_nm,dz_nm,distance_nm
 "part, lower corner",A1 package via,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A1 package via,0.000000,0.000000,0.000000,0.000000
 "part, centre",A1 package via,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",A1 trace,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A1 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A1 trace,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",A2 ball,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",A2 ball,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A2 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",A2 ball,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",A2 package pad,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, centre",A2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",A2 package via,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",A2 package via,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A2 package via,0.000000,0.000000,0.000000,0.000000
 "part, centre",A2 package via,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",A2 trace,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A2 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A2 trace,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",A3 ball,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",A3 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A3 ball,-0.000000,0.000000,0.000000,0.000000
 "part, centre",A3 ball,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",A3 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A3 package pad,-0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A3 package pad,0.000000,0.000000,0.000000,0.000000
 "part, centre",A3 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",A3 package via,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",A3 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A3 package via,-0.000000,0.000000,0.000000,0.000000
 "part, centre",A3 package via,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",A3 trace,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",A3 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A3 trace,0.000000,-0.000000,0.000000,0.000000
 "part, lower corner",A4 ball,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A4 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",A4 ball,0.000000,0.000000,0.000000,0.000000
@@ -48,39 +48,61 @@ group,name,dx_nm,dy_nm,dz_nm,distance_nm
 "part, centre",A4 package via,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",A4 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A4 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A5 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A5 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",A5 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",A5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A5 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A5 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",A5 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A5 trace,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A5 trace,-0.000000,-0.000000,0.000000,0.000000
+"part, lower corner",A6 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A6 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",A6 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",A6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A6 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A6 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",A6 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A6 trace,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A6 trace,0.000000,-0.000000,0.000000,0.000000
 "part, lower corner",B1 ball,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B1 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",B1 ball,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",B1 package pad,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B1 package pad,0.000000,0.000000,0.000000,0.000000
-"part, centre",B1 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",B1 package pad,0.000000,0.000000,-0.000000,0.000000
 "part, lower corner",B1 package via,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B1 package via,0.000000,0.000000,0.000000,0.000000
 "part, centre",B1 package via,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",B1 trace,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B1 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B1 trace,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",B2 ball,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",B2 ball,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B2 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",B2 ball,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",B2 package pad,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, centre",B2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",B2 package via,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",B2 package via,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B2 package via,0.000000,0.000000,0.000000,0.000000
 "part, centre",B2 package via,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",B2 trace,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B2 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B2 trace,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",B3 ball,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",B3 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B3 ball,-0.000000,0.000000,0.000000,0.000000
 "part, centre",B3 ball,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",B3 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B3 package pad,-0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B3 package pad,0.000000,0.000000,0.000000,0.000000
 "part, centre",B3 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",B3 package via,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",B3 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B3 package via,-0.000000,0.000000,0.000000,0.000000
 "part, centre",B3 package via,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",B3 trace,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",B3 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B3 trace,-0.000000,0.000000,0.000000,0.000000
 "part, lower corner",B4 ball,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B4 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",B4 ball,0.000000,0.000000,0.000000,0.000000
@@ -92,39 +114,61 @@ group,name,dx_nm,dy_nm,dz_nm,distance_nm
 "part, centre",B4 package via,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",B4 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B4 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B5 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B5 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",B5 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",B5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B5 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B5 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",B5 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B5 trace,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B5 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B6 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B6 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",B6 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",B6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B6 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B6 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",B6 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B6 trace,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B6 trace,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",C1 ball,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C1 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",C1 ball,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",C1 package pad,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C1 package pad,0.000000,0.000000,0.000000,0.000000
-"part, centre",C1 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",C1 package pad,0.000000,0.000000,-0.000000,0.000000
 "part, lower corner",C1 package via,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C1 package via,0.000000,0.000000,0.000000,0.000000
 "part, centre",C1 package via,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",C1 trace,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C1 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C1 trace,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",C2 ball,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",C2 ball,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C2 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",C2 ball,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",C2 package pad,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, centre",C2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",C2 package via,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",C2 package via,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C2 package via,0.000000,0.000000,0.000000,0.000000
 "part, centre",C2 package via,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",C2 trace,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C2 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C2 trace,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",C3 ball,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",C3 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C3 ball,-0.000000,0.000000,0.000000,0.000000
 "part, centre",C3 ball,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",C3 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C3 package pad,-0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C3 package pad,0.000000,0.000000,0.000000,0.000000
 "part, centre",C3 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",C3 package via,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",C3 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C3 package via,-0.000000,0.000000,0.000000,0.000000
 "part, centre",C3 package via,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",C3 trace,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",C3 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C3 trace,-0.000000,0.000000,0.000000,0.000000
 "part, lower corner",C4 ball,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C4 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",C4 ball,0.000000,0.000000,0.000000,0.000000
@@ -136,50 +180,226 @@ group,name,dx_nm,dy_nm,dz_nm,distance_nm
 "part, centre",C4 package via,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",C4 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C4 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C5 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C5 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",C5 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",C5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C5 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C5 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",C5 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C5 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C5 trace,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C6 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C6 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",C6 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",C6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C6 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C6 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",C6 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C6 trace,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C6 trace,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",D1 ball,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",D1 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",D1 ball,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",D1 package pad,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",D1 package pad,0.000000,0.000000,0.000000,0.000000
-"part, centre",D1 package pad,0.000000,0.000000,-0.000000,0.000000
+"part, centre",D1 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",D1 package via,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",D1 package via,0.000000,0.000000,0.000000,0.000000
 "part, centre",D1 package via,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",D1 trace,-0.000000,0.000000,0.000000,0.000000
-"part, upper corner",D1 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D1 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D1 trace,0.000000,-0.000000,0.000000,0.000000
 "part, lower corner",D2 ball,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",D2 ball,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D2 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",D2 ball,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",D2 package pad,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",D2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, centre",D2 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",D2 package via,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",D2 package via,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D2 package via,0.000000,0.000000,0.000000,0.000000
 "part, centre",D2 package via,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",D2 trace,-0.000000,0.000000,0.000000,0.000000
-"part, upper corner",D2 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D2 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D2 trace,0.000000,-0.000000,0.000000,0.000000
 "part, lower corner",D3 ball,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",D3 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D3 ball,-0.000000,0.000000,0.000000,0.000000
 "part, centre",D3 ball,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",D3 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D3 package pad,-0.000000,0.000000,0.000000,0.000000
 "part, upper corner",D3 package pad,0.000000,0.000000,0.000000,0.000000
 "part, centre",D3 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",D3 package via,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",D3 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D3 package via,-0.000000,0.000000,0.000000,0.000000
 "part, centre",D3 package via,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",D3 trace,0.000000,0.000000,0.000000,0.000000
-"part, upper corner",D3 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D3 trace,-0.000000,-0.000000,0.000000,0.000000
 "part, lower corner",D4 ball,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",D4 ball,0.000000,0.000000,0.000000,0.000000
 "part, centre",D4 ball,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",D4 package pad,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",D4 package pad,0.000000,0.000000,0.000000,0.000000
-"part, centre",D4 package pad,0.000000,0.000000,-0.000000,0.000000
+"part, centre",D4 package pad,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",D4 package via,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",D4 package via,0.000000,0.000000,0.000000,0.000000
 "part, centre",D4 package via,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",D4 trace,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",D4 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D5 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D5 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",D5 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",D5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D5 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D5 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",D5 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D5 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D5 trace,-0.000000,-0.000000,0.000000,0.000000
+"part, lower corner",D6 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D6 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",D6 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",D6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D6 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D6 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",D6 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D6 trace,-0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",D6 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E1 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E1 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",E1 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E1 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E1 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",E1 package pad,0.000000,0.000000,-0.000000,0.000000
+"part, lower corner",E1 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E1 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",E1 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E1 trace,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",E1 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E2 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E2 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",E2 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E2 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E2 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",E2 package pad,0.000000,0.000000,-0.000000,0.000000
+"part, lower corner",E2 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E2 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",E2 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E2 trace,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",E2 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E3 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E3 ball,-0.000000,0.000000,0.000000,0.000000
+"part, centre",E3 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E3 package pad,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E3 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",E3 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E3 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E3 package via,-0.000000,0.000000,0.000000,0.000000
+"part, centre",E3 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E3 trace,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",E3 trace,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E4 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E4 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",E4 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E4 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E4 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",E4 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E4 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E4 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",E4 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E4 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E4 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E5 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E5 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",E5 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",E5 package pad,0.000000,0.000000,-0.000000,0.000000
+"part, lower corner",E5 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E5 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",E5 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E5 trace,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E5 trace,0.000000,-0.000000,0.000000,0.000000
+"part, lower corner",E6 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E6 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",E6 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",E6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E6 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E6 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",E6 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E6 trace,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",E6 trace,0.000000,-0.000000,0.000000,0.000000
+"part, lower corner",F1 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F1 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",F1 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F1 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F1 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",F1 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F1 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F1 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",F1 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F1 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F1 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F2 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F2 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",F2 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F2 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F2 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",F2 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F2 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F2 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",F2 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F2 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F2 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F3 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F3 ball,-0.000000,0.000000,0.000000,0.000000
+"part, centre",F3 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F3 package pad,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F3 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",F3 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F3 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F3 package via,-0.000000,0.000000,0.000000,0.000000
+"part, centre",F3 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F3 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F3 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F4 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F4 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",F4 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F4 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F4 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",F4 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F4 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F4 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",F4 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F4 trace,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F4 trace,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F5 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F5 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",F5 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",F5 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F5 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F5 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",F5 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F5 trace,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F5 trace,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F6 ball,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F6 ball,0.000000,0.000000,0.000000,0.000000
+"part, centre",F6 ball,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, centre",F6 package pad,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F6 package via,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F6 package via,0.000000,0.000000,0.000000,0.000000
+"part, centre",F6 package via,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F6 trace,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F6 trace,0.000000,0.000000,0.000000,0.000000
 "part, lower corner",A1 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A1 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",A1 bump,0.000000,0.000000,0.000000,0.000000
@@ -189,9 +409,15 @@ group,name,dx_nm,dy_nm,dz_nm,distance_nm
 "part, lower corner",A3 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A3 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",A3 bump,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",A4 bump,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A4 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",A4 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",A4 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A5 bump,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A5 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",A5 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",A6 bump,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",A6 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",A6 bump,0.000000,0.000000,-0.000000,0.000000
 "part, lower corner",B1 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B1 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",B1 bump,0.000000,0.000000,0.000000,0.000000
@@ -201,21 +427,33 @@ group,name,dx_nm,dy_nm,dz_nm,distance_nm
 "part, lower corner",B3 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B3 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",B3 bump,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",B4 bump,-0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B4 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",B4 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",B4 bump,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",C1 bump,0.000000,-0.000000,0.000000,0.000000
+"part, lower corner",B5 bump,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B5 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",B5 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",B6 bump,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",B6 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",B6 bump,0.000000,0.000000,-0.000000,0.000000
+"part, lower corner",C1 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C1 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",C1 bump,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",C2 bump,0.000000,-0.000000,0.000000,0.000000
+"part, lower corner",C2 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C2 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",C2 bump,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",C3 bump,0.000000,-0.000000,0.000000,0.000000
+"part, lower corner",C3 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C3 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",C3 bump,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",C4 bump,-0.000000,-0.000000,0.000000,0.000000
+"part, lower corner",C4 bump,0.000000,0.000000,0.000000,0.000000
 "part, upper corner",C4 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",C4 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C5 bump,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",C5 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",C5 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",C6 bump,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",C6 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",C6 bump,0.000000,0.000000,-0.000000,0.000000
 "part, lower corner",D1 bump,0.000000,-0.000000,0.000000,0.000000
 "part, upper corner",D1 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",D1 bump,0.000000,0.000000,0.000000,0.000000
@@ -225,9 +463,51 @@ group,name,dx_nm,dy_nm,dz_nm,distance_nm
 "part, lower corner",D3 bump,0.000000,-0.000000,0.000000,0.000000
 "part, upper corner",D3 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",D3 bump,0.000000,0.000000,0.000000,0.000000
-"part, lower corner",D4 bump,-0.000000,-0.000000,0.000000,0.000000
+"part, lower corner",D4 bump,0.000000,-0.000000,0.000000,0.000000
 "part, upper corner",D4 bump,0.000000,0.000000,-0.000000,0.000000
 "part, centre",D4 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D5 bump,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",D5 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",D5 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",D6 bump,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",D6 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",D6 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E1 bump,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",E1 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",E1 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E2 bump,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",E2 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",E2 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E3 bump,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",E3 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",E3 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E4 bump,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",E4 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",E4 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E5 bump,-0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",E5 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",E5 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",E6 bump,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",E6 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",E6 bump,0.000000,0.000000,-0.000000,0.000000
+"part, lower corner",F1 bump,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F1 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",F1 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F2 bump,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F2 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",F2 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F3 bump,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F3 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",F3 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F4 bump,0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F4 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",F4 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F5 bump,-0.000000,0.000000,0.000000,0.000000
+"part, upper corner",F5 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",F5 bump,0.000000,0.000000,0.000000,0.000000
+"part, lower corner",F6 bump,0.000000,-0.000000,0.000000,0.000000
+"part, upper corner",F6 bump,0.000000,0.000000,-0.000000,0.000000
+"part, centre",F6 bump,0.000000,0.000000,-0.000000,0.000000
 "part, lower corner",die silicon,0.000000,0.000000,-0.000000,0.000000
 "part, upper corner",die silicon,0.000000,0.000000,0.000000,0.000000
 "part, centre",die silicon,0.000000,0.000000,0.000000,0.000000
@@ -246,18 +526,38 @@ land against bump,A1 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,A2 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,A3 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,A4 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,A5 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,A6 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,B1 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,B2 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,B3 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,B4 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,B5 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,B6 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,C1 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,C2 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,C3 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,C4 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,C5 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,C6 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,D1 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,D2 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,D3 bump,0.000000,0.000000,0.000000,0.000000
 land against bump,D4 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,D5 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,D6 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,E1 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,E2 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,E3 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,E4 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,E5 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,E6 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,F1 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,F2 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,F3 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,F4 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,F5 bump,0.000000,0.000000,0.000000,0.000000
+land against bump,F6 bump,0.000000,0.000000,0.000000,0.000000
 die outline,lower,0.000000,0.000000,0.000000,0.000000
 die outline,upper,0.000000,0.000000,0.000000,0.000000
 silicon surface,height,0.000000,0.000000,0.000000,0.000000

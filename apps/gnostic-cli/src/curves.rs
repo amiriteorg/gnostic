@@ -37,6 +37,28 @@ pub fn write(name: &str, refine: u32, out: &Path) -> Result<(), String> {
                 text.push('\n');
             }
         }
+        // One steady cycle of the whole experiment at 300 K, with the network it ran in and the state it began from, so
+        // that another program can solve the same cycle.
+        "whole-cycle" => {
+            use gnostic_experiments::{board_read::*, timeline::centre};
+            let fixtures = gnostic_store::Fixtures::open(&crate::root().join("fixtures"))?;
+            let e = gnostic_world::Experiment::from_json(EXPERIMENT).map_err(|e| e.to_string())?;
+            let s = Setup::new(&e, &Derived::of(&fixtures)?, refine)?;
+            let k = [s.start; 3];
+            let (levels, _) = s.steady(k, &s.response(centre(k))?)?;
+            let mut seen = gnostic_coupler::Recording::default();
+            s.watched_cycle(k, &levels, Some(&mut seen))?;
+            let given = serde_json::json!({
+                "path": s.derived.path, "levels": levels, "names": LEVELS, "parameters": e.parameters,
+            });
+            writeln!(text, "# given {given}").unwrap();
+            text.push_str("time_fs,pad_V,die_V,cell_V\n");
+            let names = ["pcb.pad.V", "dram.vdd", "dram.cell0"];
+            for (k, (tick, _)) in seen.curves[names[0]].iter().enumerate() {
+                let v = names.map(|n| seen.curves[n][k].1);
+                writeln!(text, "{tick},{:.12e},{:.12e},{:.12e}", v[0], v[1], v[2]).unwrap();
+            }
+        }
         "lost-below" => {
             let (d, t) = (Design::default(), Timing::default());
             text.push_str("mismatch_V,cell_V\n");

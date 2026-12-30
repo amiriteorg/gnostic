@@ -1,0 +1,610 @@
+[
+  {
+    "step": "The board",
+    "seconds": 3.786066292,
+    "picture": "1-board.png",
+    "readings": [],
+    "instant": "0.00 ns into the read at 0 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "The key lamp moved",
+    "seconds": 8.422826042,
+    "picture": "2-light.png",
+    "readings": [],
+    "instant": "0.00 ns into the read at 0 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "The supply pad picked",
+    "seconds": 9.712768459,
+    "picture": null,
+    "readings": [
+      [
+        "Supply here",
+        "1026.3 mV",
+        "Recorded run, where the supply enters the board. Above the 1.0 V setting because board and package still swing back from the read before this one."
+      ],
+      [
+        "Lowest in this read",
+        "925.9 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.00 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "0.00 ns into the read at 0 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "Inside the plated hole",
+    "seconds": 87.56599225,
+    "picture": "3-barrel.png",
+    "readings": [
+      [
+        "Supply here",
+        "1026.3 mV",
+        "Recorded run, where the supply enters the board. Above the 1.0 V setting because board and package still swing back from the read before this one."
+      ],
+      [
+        "Lowest in this read",
+        "925.9 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.00 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "0.00 ns into the read at 0 s",
+    "observation": "Outside view, drawn without a lens"
+  },
+  {
+    "step": "The via that feeds the chip",
+    "seconds": 110.783280959,
+    "picture": "4-via.png",
+    "readings": [
+      [
+        "Supply at the chip",
+        "1028.6 mV",
+        "Recorded run, at the pads under the chip. Above the 1.0 V setting because board and package still swing back from the read before this one."
+      ],
+      [
+        "Lowest in this read",
+        "925.9 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.00 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "0.00 ns into the read at 0 s",
+    "observation": "Parts of one net, tinted"
+  },
+  {
+    "step": "The package contact",
+    "seconds": 137.647897625,
+    "picture": "5-contact.png",
+    "readings": [
+      [
+        "Supply at the chip",
+        "1028.6 mV",
+        "Recorded run, at the pads under the chip. Above the 1.0 V setting because board and package still swing back from the read before this one."
+      ],
+      [
+        "Lowest in this read",
+        "925.9 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Package",
+        "300.00 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "0.00 ns into the read at 0 s",
+    "observation": "Parts of one net, tinted"
+  },
+  {
+    "step": "Under the return plane",
+    "seconds": 148.095806375,
+    "picture": "6-plane.png",
+    "readings": [
+      [
+        "Board here",
+        "300.00 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "0.00 ns into the read at 0 s",
+    "observation": "Parts of one net, tinted"
+  },
+  {
+    "step": "The memory array",
+    "seconds": 153.089813292,
+    "picture": "7-array.png",
+    "readings": [
+      [
+        "Die",
+        "300.00 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "0.00 ns into the read at 0 s",
+    "observation": "Parts of one net, tinted"
+  },
+  {
+    "step": "A memory access, paused",
+    "seconds": 161.8978995,
+    "picture": "8-access.png",
+    "readings": [
+      [
+        "Cell",
+        "620.9 mV",
+        "Recorded run. One of 4096 columns with a one, solved as one."
+      ],
+      [
+        "Its bit line",
+        "698.5 mV",
+        ""
+      ],
+      [
+        "Word line",
+        "2.50 V",
+        ""
+      ]
+    ],
+    "instant": "9.09 ns into the read at 0 s",
+    "observation": "Voltage, painted on"
+  },
+  {
+    "step": "The supply waveform beside the charge",
+    "seconds": 162.194299584,
+    "picture": "9-waveform.png",
+    "readings": [
+      [
+        "Cell",
+        "577.4 mV",
+        "Recorded run. One of 4096 columns with a one, solved as one."
+      ],
+      [
+        "Its bit line",
+        "627.7 mV",
+        ""
+      ],
+      [
+        "Word line",
+        "2.50 V",
+        ""
+      ]
+    ],
+    "instant": "8.51 ns into the read at 0 s",
+    "observation": "Voltage, painted on"
+  },
+  {
+    "step": "Heat after 15 minutes",
+    "seconds": 177.664305709,
+    "picture": "10-heat.png",
+    "readings": [
+      [
+        "Cell",
+        "1011.4 mV",
+        "Holds a one, as the last read left it."
+      ],
+      [
+        "Margin if read now",
+        "46.5 mV",
+        ""
+      ]
+    ],
+    "instant": "900 s",
+    "observation": "Temperature, painted on"
+  },
+  {
+    "step": "Two coolings compared",
+    "seconds": 181.718486459,
+    "picture": "11-comparison.png",
+    "readings": [
+      [
+        "Cell",
+        "1011.6 mV",
+        "Holds a one, as the last read left it."
+      ],
+      [
+        "Margin if read now",
+        "46.5 mV",
+        ""
+      ]
+    ],
+    "instant": "900 s",
+    "observation": "Temperature, painted on"
+  },
+  {
+    "step": "The kept place, first run",
+    "seconds": 192.8185125,
+    "picture": "12-kept-base.png",
+    "readings": [
+      [
+        "Cell",
+        "699.7 mV",
+        "Recorded run. One of 4096 columns with a one, solved as one."
+      ],
+      [
+        "Its bit line",
+        "795.5 mV",
+        ""
+      ],
+      [
+        "Word line",
+        "2.50 V",
+        ""
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Voltage, painted on"
+  },
+  {
+    "step": "The kept place, second run",
+    "seconds": 194.034014459,
+    "picture": "13-kept-cooled.png",
+    "readings": [
+      [
+        "Cell",
+        "700.4 mV",
+        "Recorded run. One of 4096 columns with a one, solved as one."
+      ],
+      [
+        "Its bit line",
+        "796.1 mV",
+        ""
+      ],
+      [
+        "Word line",
+        "2.50 V",
+        ""
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Voltage, painted on"
+  },
+  {
+    "step": "Exported",
+    "seconds": 204.333843959,
+    "picture": null,
+    "readings": [
+      [
+        "Cell",
+        "700.4 mV",
+        "Recorded run. One of 4096 columns with a one, solved as one."
+      ],
+      [
+        "Its bit line",
+        "796.1 mV",
+        ""
+      ],
+      [
+        "Word line",
+        "2.50 V",
+        ""
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Voltage, painted on"
+  },
+  {
+    "step": "Cut open by hand",
+    "seconds": 232.006897,
+    "picture": "15-section.png",
+    "readings": [
+      [
+        "Supply here",
+        "935.1 mV",
+        "Recorded run, where the supply enters the board."
+      ],
+      [
+        "Lowest in this read",
+        "926.7 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Section, cut open for viewing only, stereo microscope"
+  },
+  {
+    "step": "Read in a small window",
+    "seconds": 245.556802459,
+    "picture": "16-small-read.png",
+    "readings": [
+      [
+        "Supply here",
+        "935.1 mV",
+        "Recorded run, where the supply enters the board."
+      ],
+      [
+        "Lowest in this read",
+        "926.7 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "Heat in a small window",
+    "seconds": 245.925745917,
+    "picture": "16-small-heat.png",
+    "readings": [
+      [
+        "Supply here",
+        "935.1 mV",
+        "Recorded run, where the supply enters the board."
+      ],
+      [
+        "Lowest in this read",
+        "926.7 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "Cooling in a small window",
+    "seconds": 246.284868959,
+    "picture": "16-small-cooling.png",
+    "readings": [
+      [
+        "Supply here",
+        "935.1 mV",
+        "Recorded run, where the supply enters the board."
+      ],
+      [
+        "Lowest in this read",
+        "926.7 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "Light in a small window",
+    "seconds": 258.731694917,
+    "picture": "16-small-light.png",
+    "readings": [
+      [
+        "Supply here",
+        "935.1 mV",
+        "Recorded run, where the supply enters the board."
+      ],
+      [
+        "Lowest in this read",
+        "926.7 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "Section in a small window",
+    "seconds": 259.073574,
+    "picture": "16-small-section.png",
+    "readings": [
+      [
+        "Supply here",
+        "935.1 mV",
+        "Recorded run, where the supply enters the board."
+      ],
+      [
+        "Lowest in this read",
+        "926.7 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "Export in a small window",
+    "seconds": 259.397434792,
+    "picture": "16-small-export.png",
+    "readings": [
+      [
+        "Supply here",
+        "935.1 mV",
+        "Recorded run, where the supply enters the board."
+      ],
+      [
+        "Lowest in this read",
+        "926.7 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "About in a small window",
+    "seconds": 259.734472417,
+    "picture": "16-small-about.png",
+    "readings": [
+      [
+        "Supply here",
+        "935.1 mV",
+        "Recorded run, where the supply enters the board."
+      ],
+      [
+        "Lowest in this read",
+        "926.7 mV",
+        "At the pads under the chip."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "10.00 ns into the read at 900 s",
+    "observation": "Outside view, 100 mm macro lens at f/16"
+  },
+  {
+    "step": "The bit at the edge connector",
+    "seconds": 278.9622025,
+    "picture": "17-bit.png",
+    "readings": [
+      [
+        "Bit that was read",
+        "one",
+        "Row 512, column 4096, at the last stop."
+      ],
+      [
+        "Arrives after",
+        "31.87 ns",
+        "Since the read began; 373 ps on the trace."
+      ],
+      [
+        "Level in its middle",
+        "293.4 mV",
+        "The connector takes it for a one."
+      ],
+      [
+        "At the connector now",
+        "293.4 mV",
+        ""
+      ],
+      [
+        "Assumed",
+        "",
+        "17.5 ns from the read command to the bit, a driver of 0.6 V and 50 Ω, an edge of 60 ps, 3200 Mbit/s, and 50 Ω at the far end."
+      ],
+      [
+        "Not simulated",
+        "",
+        "Crosstalk, the way from the driver through die and package to the ball, the current the driver takes from the supply, and the plane between capacitors and chip."
+      ],
+      [
+        "Trace",
+        "64.45 mm",
+        "From ball to finger: 2.40 mm at 81 Ω, 62.05 mm at 50 Ω."
+      ],
+      [
+        "Weaker at its end by",
+        "0.36 dB",
+        "At 1.6 GHz. At rest the copper has 91 mΩ."
+      ],
+      [
+        "Left out",
+        "",
+        "A real memory of this kind has more pins: reset, calibration, data mask and separate supplies."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "32.03 ns into the read at 900 s",
+    "observation": "Parts of one net, tinted"
+  },
+  {
+    "step": "The bit's card in a small window",
+    "seconds": 285.031195209,
+    "picture": "18-small-bit.png",
+    "readings": [
+      [
+        "Bit that was read",
+        "one",
+        "Row 512, column 4096, at the last stop."
+      ],
+      [
+        "Arrives after",
+        "31.87 ns",
+        "Since the read began; 373 ps on the trace."
+      ],
+      [
+        "Level in its middle",
+        "293.4 mV",
+        "The connector takes it for a one."
+      ],
+      [
+        "At the connector now",
+        "293.4 mV",
+        ""
+      ],
+      [
+        "Assumed",
+        "",
+        "17.5 ns from the read command to the bit, a driver of 0.6 V and 50 Ω, an edge of 60 ps, 3200 Mbit/s, and 50 Ω at the far end."
+      ],
+      [
+        "Not simulated",
+        "",
+        "Crosstalk, the way from the driver through die and package to the ball, the current the driver takes from the supply, and the plane between capacitors and chip."
+      ],
+      [
+        "Trace",
+        "64.45 mm",
+        "From ball to finger: 2.40 mm at 81 Ω, 62.05 mm at 50 Ω."
+      ],
+      [
+        "Weaker at its end by",
+        "0.36 dB",
+        "At 1.6 GHz. At rest the copper has 91 mΩ."
+      ],
+      [
+        "Left out",
+        "",
+        "A real memory of this kind has more pins: reset, calibration, data mask and separate supplies."
+      ],
+      [
+        "Board here",
+        "300.43 K",
+        "Recorded run, mean of the whole body."
+      ]
+    ],
+    "instant": "32.03 ns into the read at 900 s",
+    "observation": "Parts of one net, tinted"
+  }
+]

@@ -116,7 +116,8 @@ pub fn resistance(b: &Board, net: &str, from: &str, to: &str, fine: f64) -> Resu
         let mut last = (-0.5 * b.layer("F.Cu").thickness, top);
         touch[k].sort_by(|a, b| b.0.total_cmp(&a.0));
         for &(z, n) in &touch[k] {
-            links.push((last.1, n, 1.0 / barrel(v.hole.diameter, last.0 - z)));
+            // A sheet on the top layer meets the barrel where it begins.
+            links.push((last.1, n, 1.0 / barrel(v.hole.diameter, last.0 - z).max(1e-9)));
             kind.push(1);
             last = (z, n);
         }

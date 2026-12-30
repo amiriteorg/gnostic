@@ -1,5 +1,5 @@
 #!/bin/sh
-# Every gate of E01 to E09 on the source as it stands, in one recorded pass of about a quarter of an hour.
+# Every gate of E01 to E09 on the source as it stands, in one recorded pass of about twenty minutes.
 # Run from the workspace root: tools/pass.sh. Needs the outside tools in .tools; what is missing is recorded as not run.
 # BEFORE, if set, is a command run before each step, for example to wait for disk space.
 set -u
@@ -42,6 +42,11 @@ RUNS=target/pass-runs; rm -rf $RUNS
   gates E07 dram 2
   step E03 copper $PY tools/same.py bench/E03/copper/found.json -- $PY bench/E03/copper/check.py fixtures/board-read-01/board.kicad_pcb
   step E03 section $PY tools/same.py bench/E03/line/found.txt -- $PY bench/E03/line/section.py
+  for b in board board-slot; do
+    step E03 "signals-$b" $PY tools/same.py bench/E03/signals/found.json -- $PY bench/E03/signals/check.py fixtures/board-read-01/$b.kicad_pcb
+  done
+  step E03 bit $PY tools/same.py bench/E03/bit/found.txt -- $PY bench/E03/bit/send.py fixtures/board-read-01/board.kicad_pcb
+  if [ -x .tools/prefix/bin/ngspice ]; then step E08 pad $PY bench/E08/pad/check.py $RUNS/pad; fi
   # These two need much memory, so one waits for the other.
   gates E03 board 2
   gates E08 board-read-01 2 --require-ledgers
@@ -64,6 +69,7 @@ RUNS=target/pass-runs; rm -rf $RUNS
   step E06 registration bench/E06/r03/run.sh "$OUT/r03"
 ) &
 ( gates E05 look 1 ) &
+( step E03 supply $PY tools/same.py bench/E03/supply/found.txt -- $PY bench/E03/supply/run.py fixtures/board-read-01/board.kicad_pcb ) &
 wait
 rm -rf $RUNS
 [ "$($CLI source)" = "$SOURCE" ] || { echo "the source changed during the pass" | tee "$OUT/INVALID.txt"; exit 1; }

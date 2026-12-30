@@ -46,8 +46,8 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<(Vec<Row>, Vec<Gate>), String
         stage.model.solids.iter().filter(|s| k(s)).map(|s| s.volume()).sum::<f64>()
     };
     let round = copper(&|s| s.kind == Kind::Ball);
-    // Sixteen balls of radius r cut flat at h above and below: 2 pi (r^2 h - h^3 / 3) each.
-    let want = 16.0 * 2.0 * std::f64::consts::PI * (0.225f64.powi(2) * 0.125 - 0.125f64.powi(3) / 3.0);
+    // 36 balls of radius r cut flat at h above and below: 2 pi (r^2 h - h^3 / 3) each.
+    let want = 36.0 * 2.0 * std::f64::consts::PI * (0.225f64.powi(2) * 0.125 - 0.125f64.powi(3) / 3.0);
     gates.push(Gate::within("E05 solids", "volume of the balls", "mm3", want, round * 1e9, 1e-9, "by hand"));
     gates.push(Gate::at_most(
         "E05 solids",

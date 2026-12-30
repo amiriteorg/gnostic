@@ -1,0 +1,49 @@
+# A second machine: do the same sources give the same numbers there?
+
+**Question.** Do the checks that only calculate also pass on another kind of processor and another system, and does a run made
+there hold the same numbers?
+
+**Answer.** Yes, on a 16-core x86 machine under Linux, against the Apple M5 Pro on which everything else was recorded.
+
+| | Source `1d46f752` | Source `2257a652` |
+|---|---|---|
+| audit | 20 of 20 | 20 of 20 |
+| r01 | 39 of 39 | 39 of 39 |
+| line | 21 of 21 | 21 of 21 |
+| dram | 48 of 48 | 48 of 48 |
+| board | 50 of 50 | 69 of 69 |
+| board-read-01 | 37 of 37 | 45 of 45 |
+| optics, with Vulkan in software | 42 of 42 | not run |
+| unit tests | 129 of 129 | 135 of 135 |
+
+**The run, number by number** ([same-run.py](../../tools/same-run.py)). It follows the log of both runs and compares what stands
+at the same place. Digests are left out: one last digit that differs changes them.
+
+| | `1d46f752` | `2257a652` |
+|---|---|---|
+| Numbers | 1 011 100 | 1 010 305 |
+| Equal to the last bit | 522 147 | 491 100 |
+| Anything else that differs | 0 | 0 |
+| Furthest apart: a measure of error | 5.0e-7 | 6.1e-7 |
+| Furthest apart among physical quantities: energy stored in the board | 4.8e-10 | 4.2e-10 |
+
+Shares are of the largest value of the same kind.
+
+**Why not equal to the last bit.** Probably because the two systems round sine, exponential and the like differently. It was
+not looked into. A run's digest therefore proves sameness on one machine only.
+
+**Not run there:** the pictures, their speed, and the outside programs (KLayout, ngspice, preCICE). The machine has no graphics
+card that could be used.
+
+## Repeat
+
+On each machine, from the same source (`gnostic-cli source` prints its digest):
+
+```
+cargo build --release --locked -p gnostic-cli
+gnostic-cli audit fixtures/browser --expect-stops 52
+gnostic-cli verify <case> --refine 2 --report DIR       # r01 with --refine 1; line, dram, board, board-read-01
+cargo test --workspace --locked
+gnostic-cli run board-read-01 --out RUN
+```
+Then bring one run to the other machine: `python3 tools/same-run.py RUN OTHER`.

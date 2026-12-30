@@ -39,10 +39,11 @@ outline, window, bumps, marks = (layout.layer(n, 0) for n in (1, 2, 3, 4))
 die.shapes(outline).insert(kdb.Box(-DIE[0] // 2, -DIE[1] // 2, DIE[0] // 2, DIE[1] // 2))
 size = (ROWS * PITCH[0], COLUMNS * PITCH[1])
 die.shapes(window).insert(kdb.Box(ARRAY[0], ARRAY[1], ARRAY[0] + size[0], ARRAY[1] + size[1]))
-package = json.loads((OUT / "memory-16.json").read_text())
+package = json.loads((OUT / "memory-36.json").read_text())
 for b in package["bumps"]:
     # Seen from the wiring side, the board's y runs the other way.
-    x, y, r = round(b["at"][0] * 1e6), round(-b["at"][1] * 1e6), round(package["bump"]["diameter"] * 5e5)
+    x, y = (round((b["at"][k] - package["die"]["at"][k]) * (1e6, -1e6)[k]) for k in (0, 1))
+    r = round(package["bump"]["diameter"] * 5e5)
     die.shapes(bumps).insert(kdb.Polygon.ellipse(kdb.Box(x - r, y - r, x + r, y + r), 64))
 for x in (-1_150_000, 1_150_000):
     for y in (-950_000, 950_000):

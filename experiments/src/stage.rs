@@ -3,8 +3,10 @@ use crate::states::{OPEN, Pattern};
 use gnostic_board::{
     Reference,
     dress::{Dress, dress},
+    power::NEAR,
     scan::{ETCHED, targets},
     scene::{Entity, Faces, Model, Stuff, matters, model},
+    shape::Shape as Flat,
 };
 use gnostic_dram::{cell::Shape, design::Design, die::Die};
 use gnostic_frames::Vec3;
@@ -15,6 +17,8 @@ use serde::{Deserialize, Serialize};
 use std::f64::consts::{FRAC_PI_2, PI};
 
 const MM: f64 = 1e-3;
+/// The signal on which the bit that is read leaves the memory.
+pub const READ: &str = "DQ0";
 /// Behind everything when the eye looks up from below: nearly black, so that the assembly stands out.
 const CURTAIN: Vec3 = [0.0035, 0.0034, 0.0032];
 /// Behind the table, level with it and higher up.
@@ -188,12 +192,13 @@ impl Array {
 pub mod stops {
     pub const BOARD: usize = 0;
     pub const CHIP: usize = 1;
-    pub const SUPPLY: usize = 2;
-    pub const VIA: usize = 3;
-    pub const PLANE: usize = 4;
-    pub const CONTACT: usize = 5;
-    pub const ARRAY: usize = 6;
-    pub const CELL: usize = 7;
+    pub const EDGE: usize = 2;
+    pub const SUPPLY: usize = 3;
+    pub const VIA: usize = 4;
+    pub const PLANE: usize = 5;
+    pub const CONTACT: usize = 6;
+    pub const ARRAY: usize = 7;
+    pub const CELL: usize = 8;
 }
 pub struct Stage {
     /// The solids that every solver and every gate knows.
@@ -220,7 +225,9 @@ impl Stage {
         let [a, b] = r.board.outline;
         let centre = [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.0];
         let faces = Faces::of(&r.package);
-        let chip = r.board.part("U1").ok_or("no U1")?.at;
+        let seat = r.board.part("U1").ok_or("no U1")?.at;
+        let on = |at: [f64; 2]| [seat[0] + at[0] * MM, seat[1] + at[1] * MM];
+        let chip = on(r.package.die.at);
         let array = wire(&mut model, die, chip, &faces)?;
         let mut dress = dress(&mut model, &r.board, &r.package, &r.marking)?;
         // To light the array is one flat face: its parts are far smaller than a wavelength.
@@ -247,14 +254,13 @@ impl Stage {
             }
         }
         let bottom = r.board.layers.last().ok_or("no layers")?.bottom();
-        let pad = r.board.barrels.iter().find(|v| v.id == "J1.1").ok_or("no J1.1")?.hole.at;
-        // The board via that carries ball C1.
-        let place = |list: &[gnostic_board::package::Contact]| {
-            let c = list.iter().find(|c| c.id == "C1")?;
-            Some([chip[0] + c.at[0] * MM, chip[1] + c.at[1] * MM])
-        };
-        let ball = place(&r.package.balls).ok_or("no ball C1")?;
-        let post = place(&r.package.bumps).ok_or("no bump C1")?;
+        // Where the supply comes in: the plated hole of a part on that net.
+        let plug = r.board.barrels.iter().find(|v| v.net == "VDD" && v.id.contains('.'));
+        let plug = plug.ok_or("the supply has no connector")?;
+        let pad = plug.hole.at;
+        let visited = r.package.visited().ok_or("no supply ball")?;
+        let ball = on(visited.at);
+        let post = on(r.package.bumps.iter().find(|c| c.id == visited.id).ok_or("no bump for it")?.at);
         let slant = (post[1] - ball[1]).atan2(post[0] - ball[0]);
         let near = r.board.barrels.iter().filter(|v| v.net == "VDD" && !v.id.contains('.'));
         let via = near
@@ -280,6 +286,17 @@ impl Stage {
         let column = (n[1] / 2..n[1]).find(|c| pattern.one(OPEN, *c)).ok_or("a row without ones")?;
         let address = [OPEN, column];
         let cell = array.origin(address);
+        // Halfway between the memory and the middle of the capacitors beside it, so that both are in the picture.
+        let near: Vec<[f64; 2]> = r.board.parts.iter().filter(|p| p.value == NEAR).map(|p| p.at).collect();
+        let beside = [0, 1].map(|k| {
+            let mean = near.iter().map(|p| p[k]).sum::<f64>() / near.len().max(1) as f64;
+            0.5 * (seat[k] + mean)
+        });
+        let out = r.board.copper.iter().find(|c| c.net == READ && c.id.starts_with("J2."));
+        let out = out.ok_or("the bit has no way out")?;
+        let Flat::Rect { at: finger, .. } = out.shape else {
+            return Err("a finger is not a rectangle".into());
+        };
         let anchors = vec![
             Anchor {
                 name: "Board",
@@ -290,16 +307,24 @@ impl Stage {
             },
             Anchor {
                 name: "Chip and capacitors",
-                orbit: Orbit { wide: 0.112, ..view([chip[0], chip[1], 0.55 * MM], 0.145, -0.32, 0.72) },
+                orbit: Orbit { wide: 0.112, ..view([beside[0], beside[1], 0.55 * MM], 0.150, -0.32, 0.72) },
                 cut: None,
                 entity: "U1 mould".into(),
+                cell: None,
+            },
+            Anchor {
+                name: "Edge connector",
+                // Along the row of gold fingers. The one on which the bit leaves lies in the sharp middle.
+                orbit: view([finger[0] - 1.2 * MM, finger[1], 0.0], 50.0 * MM, 0.85, 0.85),
+                cut: None,
+                entity: format!("{} F.Cu", out.id),
                 cell: None,
             },
             Anchor {
                 name: "Supply pad",
                 orbit: Orbit { wide: 0.112, ..view([pad[0], pad[1], 0.0], 0.0480, 0.3, 0.75) },
                 cut: None,
-                entity: "J1.1 barrel".into(),
+                entity: format!("{} barrel", plug.id),
                 cell: None,
             },
             Anchor {
@@ -329,7 +354,7 @@ impl Stage {
                     )
                 },
                 cut: Some(Cut { at: [ball[0], ball[1], 0.0], normal: [slant.sin(), -slant.cos(), 0.0] }),
-                entity: "U1.C1 ball".into(),
+                entity: format!("U1.{} ball", visited.id),
                 cell: None,
             },
             Anchor {

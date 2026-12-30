@@ -244,22 +244,33 @@ pub fn openings(b: &Board, net: &str, corners: &[P]) -> Result<([P; 2], Vec<Hole
         }
     }
     let edge = |p: &P| (0..2).any(|k| (p[k] - low[k]).abs() < 1e-9 || (p[k] - high[k]).abs() < 1e-9);
-    let mut found: Vec<(P, f64, f64)> = vec![];
+    let mut found: Vec<(P, Vec<f64>)> = vec![];
     for v in b.barrels.iter().filter(|v| v.net != net) {
         if (0..2).all(|k| v.hole.at[k] > low[k] && v.hole.at[k] < high[k]) {
-            found.push((v.hole.at, f64::MAX, 0.0));
+            found.push((v.hole.at, vec![]));
         }
     }
     for p in corners.iter().filter(|p| !edge(p)) {
         let near = found.iter_mut().min_by(|a, b| apart(a.0, *p).total_cmp(&apart(b.0, *p)));
         let near = near.ok_or("a corner belongs to no opening")?;
-        let r = apart(near.0, *p);
-        (near.1, near.2) = (near.1.min(r), near.2.max(r));
+        near.1.push(apart(near.0, *p));
     }
-    if let Some(bad) = found.iter().find(|f| f.2 - f.1 > 3e-6 || f.2 <= 0.0) {
-        return Err(format!("the opening at {:?} is not round: {} to {} m", bad.0, bad.1, bad.2));
+    let mut holes = vec![];
+    for (at, mut far) in found {
+        let most = far.iter().copied().fold(0.0, f64::max);
+        // A slit may meet the outline between two corners. It then adds a point on the straight line between them.
+        let line = most * (std::f64::consts::PI / 32.0).cos();
+        far.retain(|r| *r > most - 3e-6 || (r - line).abs() > 1.5e-6);
+        let least = far.iter().copied().fold(f64::MAX, f64::min);
+        if far.len() < 32 || most - least > 3e-6 {
+            return Err(format!(
+                "the opening at {at:?} is not round: {least} to {most} m, {} corners",
+                far.len()
+            ));
+        }
+        holes.push(round(at, 0.5 * (least + most)));
     }
-    Ok(([low, high], found.into_iter().map(|(at, least, most)| round(at, 0.5 * (least + most))).collect()))
+    Ok(([low, high], holes))
 }
 
 /// Body length, width, height and terminal length in millimetres of the chip capacitors, by the size in their value.
@@ -293,7 +304,20 @@ pub fn model(b: &Board, p: &Package) -> Result<Model, String> {
         // A plane is already named after its layer.
         let name = if c.id.ends_with(&c.layer) { c.id.clone() } else { format!("{} {}", c.id, c.layer) };
         let id = m.entity(name, kind, &c.net, FILE);
-        if let Shape::Area(corners) = &c.shape {
+        if let Some(blocks) = c.shape.blocks() {
+            // Around the parts on the top. Barrels of the same net pass through and touch.
+            for s in blocks {
+                let through = |h: &&Hole| s.outside(h.at) < h.half[0];
+                let own: Vec<Hole> = walls.iter().filter(through).copied().collect();
+                match s {
+                    Shape::Rect { at, half, angle: 0.0 } => {
+                        let ends = [[at[0] - half[0], at[1] - half[1]], [at[0] + half[0], at[1] + half[1]]];
+                        m.plate(ends, span, own, Stuff::Copper, id);
+                    }
+                    _ => m.flat(&s, span, &own, Stuff::Copper, id),
+                }
+            }
+        } else if let Shape::Area(corners) = &c.shape {
             let (outer, mut holes) = openings(b, &c.net, corners)?;
             // Barrels of the same net pass through and touch.
             let inside = |h: &Hole| (0..2).all(|k| h.at[k] > outer[0][k] && h.at[k] < outer[1][k]);
@@ -330,7 +354,19 @@ pub fn model(b: &Board, p: &Package) -> Result<Model, String> {
     for (mask, side) in [("F.Mask", "F.Cu"), ("B.Mask", "B.Cu")] {
         let (l, c) = (b.layer(mask), b.layer(side));
         let mut holes = vec![];
+        let bare = if mask == "F.Mask" { &b.bare[..] } else { &[] };
+        for shape in bare {
+            holes.push(match shape {
+                Shape::Disc { at, r } => round(*at, *r),
+                Shape::Rect { at, half, .. } => Hole { at: *at, half: *half, round: false },
+                _ => continue,
+            });
+        }
         for pad in b.on(side).filter(|c| c.id.contains('.')) {
+            // A larger opening takes in all of its own.
+            if bare.iter().any(|o| pad.shape.outline().iter().all(|p| o.holds(*p))) {
+                continue;
+            }
             let grow = b.mask_clearance;
             holes.push(match &pad.shape {
                 Shape::Disc { at, r } => round(*at, r + grow),
@@ -350,9 +386,54 @@ pub fn model(b: &Board, p: &Package) -> Result<Model, String> {
         let span = [l.bottom().min(c.bottom()), l.top.max(c.top)];
         m.plate(b.outline, span, holes, Stuff::Mask, id);
     }
+    bevel(&mut m, b)?;
     chips(&mut m, b);
     package(&mut m, b, p, "U1")?;
     Ok(m)
+}
+/// The edge at the connector, ground at 30 degrees from both faces so that the board slides into its socket. The board
+/// file says that it is slanted; how far is usual for this thickness.
+const BEVEL: [f64; 2] = [0.5 * MM, 0.29 * MM];
+fn bevel(m: &mut Model, b: &Board) -> Result<(), String> {
+    let [low, high] = b.outline;
+    let end = |s: &Shape| matches!(s, Shape::Rect { at, half, .. } if at[0] + half[0] > high[0] - 1e-9);
+    if !b.bevelled {
+        return Ok(());
+    }
+    if !b.bare.iter().any(end) {
+        return Err("a slanted edge is only modelled at a connector on the right".into());
+    }
+    let [deep, fall] = BEVEL;
+    let edge = high[0] - deep;
+    for s in &mut m.solids {
+        let kind = m.entities.get((s.id as usize).wrapping_sub(1)).map_or("", |e| e.kind);
+        if matches!(kind, "laminate" | "solder mask") && s.centre[0] + s.half[0] > edge {
+            let from = s.centre[0] - s.half[0];
+            (s.centre[0], s.half[0]) = (0.5 * (from + edge), 0.5 * (edge - from));
+        }
+    }
+    let ids = ["dielectric 1", "dielectric 2", "dielectric 3"].map(|n| m.find(n));
+    let [Some(over), Some(core), Some(under)] = ids else {
+        return Err("the laminate has no three parts".into());
+    };
+    let (top, bottom) = (b.layer("dielectric 1").top, b.layer("dielectric 3").bottom());
+    let y = 0.5 * (low[1] + high[1]);
+    // Boxes that reach a little into the laminate, where nobody sees their other sides.
+    let mut strip = |[a, z]: [f64; 2], [from, to]: [f64; 2], lean: f64, s: Stuff, id: u32| {
+        m.solids.push(Solid {
+            centre: [0.5 * (from + to), y, 0.5 * (a + z)],
+            half: [0.5 * (to - from), 0.5 * (high[1] - low[1]) - 0.5 * lean.abs() * (z - a), 0.5 * (z - a)],
+            matter: s as u32,
+            id,
+            lean,
+            ..Default::default()
+        });
+    };
+    let slant = [edge - deep, high[0] - 0.5 * deep];
+    strip([top - fall, top], slant, deep / fall, Stuff::Prepreg, over);
+    strip([bottom + fall, top - fall], [edge - deep, high[0]], 0.0, Stuff::Core, core);
+    strip([bottom, bottom + fall], slant, -deep / fall, Stuff::Prepreg, under);
+    Ok(())
 }
 
 fn chips(m: &mut Model, b: &Board) {
@@ -425,12 +506,13 @@ fn package(m: &mut Model, b: &Board, p: &Package, reference: &str) -> Result<(),
     }
     let on = |at: P| [seat.at[0] + at[0] * MM, seat.at[1] + at[1] * MM];
     let f = Faces::of(p);
-    let slab = |m: &mut Model, name: &str, size: P, [low, high]: [f64; 2], s: Stuff| {
+    let slab = |m: &mut Model, name: &str, at: P, size: P, [low, high]: [f64; 2], s: Stuff| {
         let id = m.entity(format!("{reference} {name}"), "package", "", PACKAGE);
         let half = [size[0] * MM / 2.0, size[1] * MM / 2.0, 0.5 * (high - low)];
-        m.add(Kind::Box, [seat.at[0], seat.at[1], 0.5 * (low + high)], half, 0.0, &[], s, id);
+        let at = on(at);
+        m.add(Kind::Box, [at[0], at[1], 0.5 * (low + high)], half, 0.0, &[], s, id);
     };
-    slab(m, "substrate", p.substrate.size, f.substrate, Stuff::Substrate);
+    slab(m, "substrate", [0.0; 2], p.substrate.size, f.substrate, Stuff::Substrate);
     // The moulding compound leaves room for the die: below it, above it and on its four sides.
     let id = m.entity(format!("{reference} mould"), "package", "", PACKAGE);
     let (outer, inner) = (p.mould.size.map(|s| s * MM / 2.0), p.die.size.map(|s| s * MM / 2.0));
@@ -440,14 +522,15 @@ fn package(m: &mut Model, b: &Board, p: &Package, reference: &str) -> Result<(),
         let at = [seat.at[0] + mid(x), seat.at[1] + mid(y), mid(z)];
         m.add(Kind::Box, at, [half(x), half(y), half(z)], 0.0, &[], Stuff::Mould, id);
     };
-    let ([ox, oy], [ix, iy]) = (outer, inner);
+    let [ox, oy] = outer;
+    let [x, y] = [0, 1].map(|k| [-1.0, 1.0].map(|s| p.die.at[k] * MM + s * inner[k]));
     fill([-ox, ox], [-oy, oy], [f.substrate[1], f.die[0]]);
     fill([-ox, ox], [-oy, oy], [f.die[1], f.top]);
-    fill([-ox, -ix], [-oy, oy], f.die);
-    fill([ix, ox], [-oy, oy], f.die);
-    fill([-ix, ix], [-oy, -iy], f.die);
-    fill([-ix, ix], [iy, oy], f.die);
-    slab(m, "die", p.die.size, f.die, Stuff::Silicon);
+    fill([-ox, x[0]], [-oy, oy], f.die);
+    fill([x[1], ox], [-oy, oy], f.die);
+    fill(x, [-oy, y[0]], f.die);
+    fill(x, [y[1], oy], f.die);
+    slab(m, "die", p.die.at, p.die.size, f.die, Stuff::Silicon);
     for c in &p.balls {
         let name = |what: &str| format!("{reference}.{} {what}", c.id);
         let at = on(c.at);
@@ -472,8 +555,9 @@ fn package(m: &mut Model, b: &Board, p: &Package, reference: &str) -> Result<(),
             id,
         );
         let id = m.entity(name("trace"), "trace", &c.net, PACKAGE);
-        for [a, b] in p.fan(&c.id).ok_or(format!("{} has no bump", c.id))? {
-            let leg = Shape::Track { a: on(a), b: on(b), r: p.traces.width * MM / 2.0 };
+        let route = p.route(&c.id)?;
+        for [a, b] in route.legs() {
+            let leg = Shape::Track { a: on(a), b: on(b), r: route.width * MM / 2.0 };
             m.flat(&leg, [f.substrate[1], f.traces], &[], Stuff::Copper, id);
         }
     }

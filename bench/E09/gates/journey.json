@@ -3,17 +3,17 @@
   "case": "journey",
   "command": "journey target/pass-runs/base --out target/pass-runs/journey",
   "refine": 1,
-  "source": "042b5ef5b403f9ded1b435e7bd74710bcb2b86914430ac60b53c672f784a18c2",
+  "source": "2257a65215869363f4aeca93194ed25326e0ca9681f07039411d8744989d1278",
   "machine": "macos aarch64 Apple M5 Pro 27.2.1",
-  "seconds": 56.197638041,
-  "passed": 33,
+  "seconds": 265.671302125,
+  "passed": 41,
   "gates": [
     {
       "case": "E09 journey",
       "name": "turn of the key lamp by its slider",
       "unit": "rad",
       "expected": 0.5,
-      "actual": 2.573598775598299,
+      "actual": 2.0235987755982983,
       "rule": "AtLeast",
       "basis": "one click"
     },
@@ -22,7 +22,7 @@
       "name": "share of the picture that the lamp changed",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.1458587962962963,
+      "actual": 0.6249035493827161,
       "rule": "AtLeast",
       "basis": "pixels off by more than 6 of 255"
     },
@@ -52,8 +52,8 @@
       "case": "E09 journey",
       "name": "supply on the card against the record",
       "unit": "mV",
-      "expected": 1026.533630903321,
-      "actual": 1026.5,
+      "expected": 1026.2986112730616,
+      "actual": 1026.3,
       "rule": {
         "Within": 0.05
       },
@@ -79,7 +79,7 @@
       "rule": {
         "Within": 0.0
       },
-      "basis": "J1.1 barrel, via9 barrel, U1.C1 ball"
+      "basis": "J1.1 barrel, via9 barrel, U1.D1 ball"
     },
     {
       "case": "E09 journey",
@@ -138,7 +138,7 @@
       "case": "E09 journey",
       "name": "cell voltage on the card against the record",
       "unit": "mV",
-      "expected": 620.9129707954621,
+      "expected": 620.948576236297,
       "actual": 620.9,
       "rule": {
         "Within": 0.05
@@ -149,8 +149,8 @@
       "case": "E09 journey",
       "name": "bit line voltage on the card against the record",
       "unit": "mV",
-      "expected": 698.4347623887458,
-      "actual": 698.4,
+      "expected": 698.4660985876706,
+      "actual": 698.5,
       "rule": {
         "Within": 0.05
       },
@@ -196,7 +196,7 @@
       "rule": {
         "Within": 0.0
       },
-      "basis": "9 to 10 ns, 7 times round in 1.1 s"
+      "basis": "9 to 10 ns, 7 times round in 2.1 s"
     },
     {
       "case": "E09 journey",
@@ -213,8 +213,8 @@
       "case": "E09 journey",
       "name": "die at the end against the record",
       "unit": "K",
-      "expected": 314.01753115720555,
-      "actual": 314.01753115720555,
+      "expected": 311.06822853466474,
+      "actual": 311.06822853466474,
       "rule": {
         "Within": 1e-9
       },
@@ -240,7 +240,7 @@
       "rule": {
         "Within": 0.0
       },
-      "basis": "3.4 s, 4814 frames drawn meanwhile"
+      "basis": "4.5 s, 219 frames drawn meanwhile"
     },
     {
       "case": "E09 journey",
@@ -262,7 +262,7 @@
       "rule": {
         "Within": 0.0
       },
-      "basis": "workload aa6cfe26, equal ticks"
+      "basis": "workload f27bc772, equal ticks"
     },
     {
       "case": "E09 journey",
@@ -295,23 +295,23 @@
       "rule": {
         "Within": 0.0
       },
-      "basis": "voltage drop 72.74 and 72.87 mV, margin after 64 ms 45.597 and 45.697 mV"
+      "basis": "voltage drop 73.15 and 73.26 mV, margin after 64 ms 45.793 and 45.868 mV"
     },
     {
       "case": "E09 journey",
       "name": "die cooler in the branch",
       "unit": "K",
       "expected": 1.0,
-      "actual": 1.4169735027294337,
+      "actual": 1.2370371743967894,
       "rule": "AtLeast",
-      "basis": "314.02 and 312.60 K at 900 s"
+      "basis": "311.07 and 309.83 K at 900 s"
     },
     {
       "case": "E09 journey",
       "name": "margin after 64 ms, larger in the branch",
       "unit": "mV",
       "expected": 0.01,
-      "actual": 0.10035777119070133,
+      "actual": 0.07513715087475958,
       "rule": "AtLeast",
       "basis": "less leakage in a cooler die"
     },
@@ -346,7 +346,7 @@
       "rule": {
         "Within": 0.0
       },
-      "basis": "46 % of the picture changed, no value of the run did"
+      "basis": "74 % of the picture changed, no value of the run did"
     },
     {
       "case": "E09 journey",
@@ -358,6 +358,94 @@
         "Within": 0.0
       },
       "basis": "7 panels at 1000x640, 1600x860, 1440x900; all fit"
+    },
+    {
+      "case": "E09 journey",
+      "name": "a click on the board picks the trace of the bit",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "track638 F.Cu, net DQ0"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the net leads from there to the connector",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "J2.17 F.Cu, net DQ0"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the bit on the card is the one in the cell at the last stop",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "row 512, column 4096: one"
+    },
+    {
+      "case": "E09 journey",
+      "name": "arrival of the bit on the card against the record",
+      "unit": "ns",
+      "expected": 31.873093461292896,
+      "actual": 31.87,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "one digit less than the record"
+    },
+    {
+      "case": "E09 journey",
+      "name": "level of the bit on the card against the record",
+      "unit": "mV",
+      "expected": 293.40976158479583,
+      "actual": 293.4,
+      "rule": {
+        "Within": 0.05
+      },
+      "basis": "one digit less than the record"
+    },
+    {
+      "case": "E09 journey",
+      "name": "voltage at the finger on the card against its curve",
+      "unit": "mV",
+      "expected": 293.40974760452565,
+      "actual": 293.4,
+      "rule": {
+        "Within": 0.05
+      },
+      "basis": "one digit less than the record"
+    },
+    {
+      "case": "E09 journey",
+      "name": "voltage at the finger in the middle of the bit",
+      "unit": "mV",
+      "expected": 293.40976158479583,
+      "actual": 293.40974760452565,
+      "rule": {
+        "Within": 0.05
+      },
+      "basis": "the curve at the playhead against the level in the record"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the bit's card shows its values and button above the scale bar",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "1000x640: 8 to spare, 1600x1000: 368 to spare, 1440x900: 268 to spare"
     }
   ]
 }

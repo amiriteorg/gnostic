@@ -9,12 +9,14 @@ pub mod measure;
 pub mod motion;
 pub mod paint;
 pub mod shell;
+pub mod signal;
 pub mod trips;
 pub mod ui;
 
 use gnostic_coupler::Recording;
 use gnostic_dram::design::TICK_S;
 use gnostic_experiments::{
+    out,
     runs::{self, Comparison, Finished, Origin},
     stage::{Anchor, Cut, SoftBox, Stage, Studio, beam, by_electrons, camera, photograph},
     states::{Cells, LEVELS, OPEN, Pattern, fade, level},
@@ -60,9 +62,22 @@ impl Run {
     pub fn open(dir: &Path) -> Result<Self, String> {
         let done = Finished::open(dir)?;
         let r = &done.receipt;
-        let cycle = gnostic_experiments::board_read::Setup::new(&r.experiment, &r.derived, r.refine)?.cycle();
-        let reads = done.summary.moments.iter().map(|m| done.curves(m.tick, m.tick + cycle));
-        let reads = reads.collect::<Result<Vec<_>, _>>()?;
+        let setup = gnostic_experiments::board_read::Setup::new(&r.experiment, &r.derived, r.refine)?;
+        let (cycle, one) = (setup.cycle(), out::wave(&setup)?);
+        let reads = done.summary.moments.iter().map(|m| {
+            let mut read = done.curves(m.tick, m.tick + cycle)?;
+            // The bit on its trace is worked out from the read, not part of the log.
+            if out::out(&setup, &one, &read, m.tick)? != m.sent {
+                return Err(format!(
+                    "{}: the bit that was sent is not the one the read found",
+                    dir.display()
+                ));
+            }
+            let names = out::CURVES.map(String::from);
+            read.curves.extend(names.into_iter().zip(out::curves(&setup, &one, &m.sent, m.tick)));
+            Ok(read)
+        });
+        let reads = reads.collect::<Result<Vec<_>, String>>()?;
         let name = dir.file_name().map_or("run".into(), |n| n.to_string_lossy().into_owned());
         Ok(Self { dir: dir.into(), name, done, reads, cycle, serial: SERIAL.fetch_add(1, Relaxed) })
     }
@@ -447,8 +462,24 @@ impl Desk {
         })
     }
     pub fn click(&mut self, x: f64, y: f64) {
-        self.picked = self.see(x, y).filter(|p| p.entity > 0);
+        self.picked = self.see(x, y).filter(|p| p.entity > 0).map(|p| self.under_mask(x, y, p).unwrap_or(p));
         self.notice = None;
+    }
+    /// The solder mask is clear. Where copper lies right under it, that is what one sees there and means.
+    fn under_mask(&self, x: f64, y: f64, seen: Pick) -> Option<Pick> {
+        // The mask is 20 um thick there.
+        const DEEP: f64 = 30e-6;
+        let ray = self.camera().ray(x, y);
+        let top = self.scene.hit(&ray, 1e-12, f64::MAX)?;
+        let part = |solid: u32| self.stage.entity(self.scene.solids[solid as usize].id);
+        if part(top.solid)?.kind != "solder mask" {
+            return None;
+        }
+        let mask = self.scene.solids[top.solid as usize].matter;
+        let hit = self.scene.hit_without(&ray, top.t, f64::MAX, Some(mask))?;
+        let at = ray.at(hit.t);
+        let copper = (at[2] - seen.at[2]).abs() < DEEP && !part(hit.solid)?.net.is_empty();
+        copper.then(|| Pick { entity: self.scene.solids[hit.solid as usize].id, at, on_cut: false, ..seen })
     }
     /// Look at the picked point from where the eye is, closer if it is far away.
     pub fn centre(&mut self) {
@@ -537,7 +568,7 @@ impl Desk {
         self.send(b.orbit, b.cut, b.studio);
         (self.stop, self.picked, self.clock, self.look) = (None, b.pick, b.clock, b.look);
     }
-    /// The next stop along the net of the picked part, in the direction of the memory.
+    /// The next stop along the net of the picked part: for the supply towards the memory, for the bit away from it.
     pub fn along_net(&self) -> Option<usize> {
         let net = self.net()?;
         let on: Vec<usize> = (0..self.stage.anchors.len())

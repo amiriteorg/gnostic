@@ -2,10 +2,12 @@
 use crate::board_read::{Cycle, Kelvin, Levels, Response, Setup, fast};
 use crate::{
     heat::{FAR, GIVES, TAKES},
+    out::{Sent, out, wave},
     r01::take,
 };
 use gnostic_coupler::*;
 use gnostic_dram::{array::Status, design::*};
+use gnostic_electricity::pulse::Wave;
 use gnostic_store::RunLog;
 use gnostic_world::{Digest, PortKind};
 use serde::{Deserialize, Serialize};
@@ -226,6 +228,8 @@ pub struct Moment {
     pub margin_mv: f64,
     pub cell_v: f64,
     pub read_ok: bool,
+    /// The bit of one column that holds a one, on its way off the board.
+    pub sent: Sent,
     /// Seconds a freshly restored one keeps half of its margin at this temperature, with a word line at rest.
     pub holds_s: f64,
     /// Margin left after the refresh interval at this temperature.
@@ -326,6 +330,7 @@ pub fn run(
     let begin = [s.start; 3];
     let cold = |k: Kelvin| if o.feedback { k } else { begin };
     let (workload, response) = (s.workload(), s.response(centre(begin))?);
+    let one = wave(s)?;
     let fetch = |k: Kelvin| {
         let same = |m: &&CycleModel| m.workload == workload && m.centre == centre(k);
         let known = o.known.iter().find(same).cloned();
@@ -426,14 +431,17 @@ pub fn run(
         .map_err(|e| e.to_string())?;
         failed?;
         account(&r, &mut out);
-        let m = moment(s, &seen, now, kelvin)?;
+        let m = moment(s, &one, &seen, now, kelvin)?;
         say(&format!(
-            "{:>6.1} s  die {:.3} K  pad at least {:.4} V  sensed after {:.1} ps  margin after 64 ms {:.3} mV",
+            "{:>6.1} s  die {:.3} K  pad at least {:.4} V  sensed after {:.1} ps  margin after 64 ms {:.3} mV  \
+             sent {} and there after {:.1} ps",
             m.seconds,
             m.die_k,
             m.pad_least_v,
             m.sensed_ps.unwrap_or(f64::NAN),
-            m.margin_after_refresh_mv
+            m.margin_after_refresh_mv,
+            m.sent.bit.map_or("nothing", |b| if b { "1" } else { "0" }),
+            m.sent.arrives_ps
         ));
         out.moments.push(m);
         now += s.cycle();
@@ -450,7 +458,7 @@ pub fn run(
     Ok(out)
 }
 
-fn moment(s: &Setup, seen: &Recording, at: Tick, kelvin: Kelvin) -> Result<Moment, String> {
+fn moment(s: &Setup, one: &Wave, seen: &Recording, at: Tick, kelvin: Kelvin) -> Result<Moment, String> {
     let (d, t) = (&s.design, &s.timing);
     // Every group is read; the figures are those of the ones, which leak.
     let bits: Vec<_> = (0..s.groups.len()).map(|k| gnostic_dram::array::bit(seen, d, t, k, at)).collect();
@@ -475,6 +483,7 @@ fn moment(s: &Setup, seen: &Recording, at: Tick, kelvin: Kelvin) -> Result<Momen
         restored_ps: ps(b.restored_s),
         margin_mv: b.margin_v * 1e3,
         cell_v: cell,
+        sent: out(s, one, seen, at)?,
         read_ok: bits
             .iter()
             .zip(&s.groups)

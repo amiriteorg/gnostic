@@ -1,5 +1,8 @@
 //! What is really joined to what, found from where copper meets copper. The file's net names are only compared after.
-use crate::{kicad::*, shape::Shape};
+use crate::{
+    kicad::*,
+    shape::{Shape, between},
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Copper on the hole's wall.
@@ -15,10 +18,14 @@ impl Continuity {
     pub fn shorts(&self) -> Vec<Vec<String>> {
         self.groups.iter().filter(|g| g.0.len() > 1).map(|g| g.0.iter().cloned().collect()).collect()
     }
-    /// Nets that fall into several pieces, and into how many.
+    /// Nets that fall into several pieces, and into how many. Pads without a net belong to none.
     pub fn opens(&self) -> Vec<(String, usize)> {
         let mut count = BTreeMap::<_, usize>::new();
-        self.groups.iter().flat_map(|g| &g.0).for_each(|n| *count.entry(n.clone()).or_default() += 1);
+        self.groups
+            .iter()
+            .flat_map(|g| &g.0)
+            .filter(|n| !n.is_empty())
+            .for_each(|n| *count.entry(n.clone()).or_default() += 1);
         count.into_iter().filter(|(_, n)| *n > 1).collect()
     }
     pub fn joined(&self, a: &str, b: &str) -> bool {
@@ -40,15 +47,17 @@ pub fn continuity(b: &Board) -> Continuity {
         let (a, b) = (root(&mut parent, a), root(&mut parent, b));
         parent[a] = b;
     };
-    for i in 0..n {
-        for j in i + 1..n {
-            if b.copper[i].layer == b.copper[j].layer && b.copper[i].shape.touches(&b.copper[j].shape) {
+    let boxes: Vec<_> = b.copper.iter().map(|c| c.shape.bounds()).collect();
+    let near = |i: usize, other| between(boxes[i], other) < 2e-9;
+    for (i, x) in b.copper.iter().enumerate() {
+        for (j, y) in b.copper.iter().enumerate().skip(i + 1) {
+            if x.layer == y.layer && near(i, boxes[j]) && x.shape.touches(&y.shape) {
                 join(i, j);
             }
         }
         for (k, v) in b.barrels.iter().enumerate() {
             let wall = Shape::Disc { at: v.hole.at, r: v.hole.diameter / 2.0 + PLATING };
-            if b.copper[i].shape.touches(&wall) {
+            if near(i, wall.bounds()) && x.shape.touches(&wall) {
                 join(i, n + k);
             }
         }
@@ -70,9 +79,10 @@ pub fn continuity(b: &Board) -> Continuity {
 /// Smallest distance between copper of different nets, and where.
 pub fn clearance(b: &Board) -> (f64, String) {
     let mut least = (f64::MAX, String::new());
+    let boxes: Vec<_> = b.copper.iter().map(|c| c.shape.bounds()).collect();
     for (k, x) in b.copper.iter().enumerate() {
-        for y in &b.copper[k + 1..] {
-            if x.layer == y.layer && x.net != y.net {
+        for (y, box_y) in b.copper[k + 1..].iter().zip(&boxes[k + 1..]) {
+            if x.layer == y.layer && x.net != y.net && between(boxes[k], *box_y) < least.0 {
                 let gap = x.shape.gap(&y.shape);
                 if gap < least.0 {
                     least = (gap, format!("{} and {} on {}", x.id, y.id, x.layer));

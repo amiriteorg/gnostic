@@ -62,7 +62,7 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
             s.parse::<usize>().map(|m| m << 20).map_err(|_| "--cache needs whole mebibytes".to_string())
         })?;
         let only = value("--stop")?
-            .map(|s| s.parse::<usize>().map_err(|_| "--stop needs a number from 0 to 7".to_string()))
+            .map(|s| s.parse::<usize>().map_err(|_| "--stop needs a number from 0 to 8".to_string()))
             .transpose()?;
         let size = value("--size")?.map_or(Ok([1440, 900]), |s| {
             let two = s.split_once('x').and_then(|(a, b)| Some([a.parse().ok()?, b.parse().ok()?]));

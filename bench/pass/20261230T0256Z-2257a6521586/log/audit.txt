@@ -1,0 +1,22 @@
+The three built HTML files were waived by the user on 2026-12-29 and are not checked.
+pass  baseline       both inputs match their recorded sha256                    yes
+pass  baseline       every archive member matches its recorded sha256           yes
+pass  baseline       stops recorded are the stops in engine/main.js             yes
+pass  baseline       stops agree with docket 03 section 6, in order             yes
+pass  baseline       13 packs with 4 stops each                                 yes
+pass  baseline       unique stops                                               52 , expected 52
+pass  baseline       one check(chapter, stop) picture for each stop             yes
+pass  baseline       every picture matches its recorded sha256                  yes
+pass  baseline       no two stops look the same                                 yes
+pass  baseline       the rebuilt page asked the network for nothing             yes
+pass  baseline       every stop has an update class                             yes
+pass  baseline       class 'static' agrees with the page, one known fault aside yes
+pass  baseline       expected failures are listed once each with their basis    yes
+pass  sources        source register: rows                                      106 , expected 106
+pass  sources        source register: unique links                              106 , expected 106
+pass  sources        source register: papers                                    28 , expected 28
+pass  sources        source register: theses                                    1 , expected 1
+pass  licences       every locked crate is in the register, and nothing else    yes
+pass  licences       every linked crate may be used in an MIT program           yes
+pass  licences       every outside file has an entry                            yes
+20 of 20 gates passed. Source dc9302f2

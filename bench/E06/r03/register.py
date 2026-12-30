@@ -25,7 +25,7 @@ from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool as Shapes
 
 LIMIT = 1.0                                                          # nanometres
 IN, OUT = Path("fixtures/board-read-01"), Path(sys.argv[1])
-STEP = Path(sys.argv[2]) if len(sys.argv) > 2 else IN / "memory-16.step"
+STEP = Path(sys.argv[2]) if len(sys.argv) > 2 else IN / "memory-36.step"
 engine = json.loads((OUT / "landmarks.json").read_text())
 stack = json.loads((IN / "die-stack.json").read_text())
 gates, table = [], []
@@ -44,7 +44,7 @@ def residual(group, name, a, b):
 
 # --- the seat of the package, from KiCad's file. KiCad's y runs downwards.
 board = (IN / "board.kicad_pcb").read_text()
-x, y, turn = re.search(r'\(footprint "gnostic:memory-16" \(layer "F\.Cu"\) \(uuid "[^"]+"\)\s*\(at (\S+) (\S+) (\S+)\)', board).groups()
+x, y, turn = re.search(r'\(footprint "gnostic:memory-36" \(layer "F\.Cu"\) \(uuid "[^"]+"\)\s*\(at (\S+) (\S+) (\S+)\)', board).groups()
 assert float(turn) == 0
 seat = np.array([float(x), -float(y), 0.0]) * 1e-3
 
@@ -150,9 +150,12 @@ for n, m in step.items():
         lo, hi = np.min([a - e for a, e in zip(c, ext)], axis=0), np.max([a + e for a, e in zip(c, ext)], axis=0)
     volume = sum(s["volume"] for s in theirs)
     if n.endswith("trace"):
-        # The two strips share the disc at the corner and the quarter square beside it.
-        r = min(theirs[0]["half"][:2])
-        volume -= (0.75 * math.pi + 1) * r * r * 2 * theirs[0]["half"][2]
+        # Two strips share the disc at their corner. Beyond it the inner sides overlap in a kite, and the disc fills a
+        # sector between the outer sides.
+        r = theirs[0]["half"][1]
+        for a, b in zip(theirs, theirs[1:]):
+            bend = abs(math.remainder(b["turn"] - a["turn"], math.tau))
+            volume -= (math.pi - bend / 2 + math.tan(bend / 2)) * r * r * 2 * theirs[0]["half"][2]
     worst["box"] = max(worst["box"], residual("part, lower corner", n, m["lo"], lo), residual("part, upper corner", n, m["hi"], hi))
     worst["volume"] = max(worst["volume"], abs(m["volume"] / volume - 1))
     if len(theirs) == 1:
@@ -192,7 +195,7 @@ gate("alignment marks: program against the layout", far <= LIMIT, far, LIMIT, "n
 lands = [from_die([*b, front]) for b in merged(die, stack["bumps"])]
 bumps = {n: m for n, m in step.items() if n.endswith("bump")}
 far = max(residual("land against bump", n, m["centre"] * [1, 1, 0], near(m["centre"], lands) * [1, 1, 0]) for n, m in bumps.items())
-gate("lands in the layout against the bumps in the package", len(lands) == len(bumps) and far <= LIMIT, far, LIMIT, "nm, 16 bumps")
+gate("lands in the layout against the bumps in the package", len(lands) == len(bumps) and far <= LIMIT, far, LIMIT, f"nm, {len(bumps)} bumps")
 edge = die.dbbox(layer(stack["outline"]))
 corners = [from_die([a * 1e-6, b * 1e-6, front]) for a, b in ((edge.left, edge.bottom), (edge.right, edge.top))]
 lo, hi = np.min(corners, axis=0), np.max(corners, axis=0)
@@ -240,7 +243,7 @@ gate("control: one column off the same test fails", cells(from_die, (0, 1))[0] >
 digest = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 from importlib.metadata import version
 report = dict(schema=1, question="R03: one place for package, layout and scene", passed=all(g["passed"] for g in gates), limit_nm=LIMIT, gates=gates,
-              files={p.name: digest(p) for p in (STEP, IN / "die.gds", IN / "die.oas", IN / "die-stack.json", IN / "memory-16.json", IN / "board.kicad_pcb")},
+              files={p.name: digest(p) for p in (STEP, IN / "die.gds", IN / "die.oas", IN / "die-stack.json", IN / "memory-36.json", IN / "board.kicad_pcb")},
               landmarks=digest(OUT / "landmarks.json"), objects={n: v for n, v in sorted(seen.items())},
               tools={"python": platform.python_version(), "klayout": version("klayout"), "cadquery-ocp": version("cadquery-ocp"), "numpy": np.__version__},
               machine=platform.machine())

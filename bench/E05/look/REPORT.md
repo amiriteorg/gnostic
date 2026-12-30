@@ -1,5 +1,8 @@
 # "Make the instrument look real", stages 1 and 2
 
+*Since then the board got real signal traces, an edge connector and a larger package. What that changed, with new pictures:
+[traces](../../traces/REPORT.md).*
+
 **Question.** Would someone who works with circuit boards and chips take these pictures for photographs?
 
 **Answer.** Several of them, at a glance: the cut via, the gold pad, the cut package, and the memory cell under the
@@ -76,7 +79,8 @@ detector. The parts of a cell are 5 to 112 nm wide, green light has a wavelength
 
 ## No value has changed
 
-[same-values.txt](same-values.txt): all 157 recorded curves of a run are the same as before stage 1, bit by bit. What is
+[same-values.txt](same-values.txt): all 243 recorded files of a run, curves and states, are the same as before stage 1, bit
+by bit. What is
 drawn for the eye is a separate set of solids that no solver reads, and every card says so. A gate checks that no drawn
 part lies farther than 45 µm from its place in the solvers' geometry, 1 nm under electrons. Left out are ink, solder and
 the ends of the capacitors, and under electrons the etched oxide, because only the eye has them in that shape.
