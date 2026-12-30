@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "case": "optics",
-  "command": "verify optics --refine 1 --report bench/pass/20261230T0256Z-2257a6521586/gates",
+  "command": "verify optics --refine 1 --report bench/pass/20261230T1437Z-a8b8de475798/gates",
   "refine": 1,
-  "source": "2257a65215869363f4aeca93194ed25326e0ca9681f07039411d8744989d1278",
+  "source": "a8b8de47579889aea803fc37f564bb0c97a3e5df7cc5317285bd917969127bc0",
   "machine": "macos aarch64 Apple M5 Pro 27.2.1",
-  "seconds": 146.652897125,
-  "passed": 42,
+  "seconds": 164.995520333,
+  "passed": 77,
   "gates": [
     {
       "case": "R02 copper-normal",
@@ -22,7 +22,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.006272203712016951,
+      "actual": 0.006272203782306024,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 3.40e-3"
     },
@@ -40,7 +40,7 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9998999990726193,
+      "actual": 0.9998999990776647,
       "rule": {
         "Within": 0.002
       },
@@ -51,7 +51,56 @@
       "name": "saturated highlights, GPU over Mitsuba",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9999788934338016,
+      "actual": 0.9999788934318264,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "5811 of 19200 pixels above white, compared by their mean"
+    },
+    {
+      "case": "R02 copper-normal, pbrt-v4",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.004069246673644065,
+      "rule": "AtMost",
+      "basis": "pbrt-v4, path integrator, 17 segments, two halves of 28672 samples"
+    },
+    {
+      "case": "R02 copper-normal, pbrt-v4",
+      "name": "GPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.005626083510908551,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 3.40e-3"
+    },
+    {
+      "case": "R02 copper-normal, pbrt-v4",
+      "name": "CPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.00892592269536713,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 6.80e-3"
+    },
+    {
+      "case": "R02 copper-normal, pbrt-v4",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.999897958739782,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 copper-normal, pbrt-v4",
+      "name": "saturated highlights, GPU over pbrt-v4",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0000196643183632,
       "rule": {
         "Within": 0.02
       },
@@ -71,7 +120,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.003159383560118021,
+      "actual": 0.0031593835732959858,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 1.41e-3"
     },
@@ -89,7 +138,45 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.999996971376164,
+      "actual": 0.9999969713786181,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 copper-grazing, pbrt-v4",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.0031731489014960664,
+      "rule": "AtMost",
+      "basis": "pbrt-v4, path integrator, 17 segments, two halves of 8192 samples"
+    },
+    {
+      "case": "R02 copper-grazing, pbrt-v4",
+      "name": "GPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.003572643170364411,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 1.41e-3"
+    },
+    {
+      "case": "R02 copper-grazing, pbrt-v4",
+      "name": "CPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.004527573216662508,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 2.82e-3"
+    },
+    {
+      "case": "R02 copper-grazing, pbrt-v4",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9999976168158697,
       "rule": {
         "Within": 0.002
       },
@@ -109,7 +196,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.011125211253618776,
+      "actual": 0.01112521125483413,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 1.01e-2"
     },
@@ -127,7 +214,45 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9998980568699937,
+      "actual": 0.9998980568597798,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 glass-normal, pbrt-v4",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.004176635188509065,
+      "rule": "AtMost",
+      "basis": "pbrt-v4, path integrator, 17 segments, two halves of 81920 samples"
+    },
+    {
+      "case": "R02 glass-normal, pbrt-v4",
+      "name": "GPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.01089570819343706,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 1.01e-2"
+    },
+    {
+      "case": "R02 glass-normal, pbrt-v4",
+      "name": "CPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.01488536774093891,
+      "rule": "AtMost",
+      "basis": "docket 5; 8192 samples, own noise 1.43e-2"
+    },
+    {
+      "case": "R02 glass-normal, pbrt-v4",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9998980568597798,
       "rule": {
         "Within": 0.002
       },
@@ -147,7 +272,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.005573899597927169,
+      "actual": 0.00557389960486668,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 3.92e-3"
     },
@@ -165,7 +290,45 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0000602114094306,
+      "actual": 1.000060211407249,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 glass-grazing, pbrt-v4",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.003941484935543886,
+      "rule": "AtMost",
+      "basis": "pbrt-v4, path integrator, 17 segments, two halves of 20480 samples"
+    },
+    {
+      "case": "R02 glass-grazing, pbrt-v4",
+      "name": "GPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.005491726163680765,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 3.92e-3"
+    },
+    {
+      "case": "R02 glass-grazing, pbrt-v4",
+      "name": "CPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.006714672826937559,
+      "rule": "AtMost",
+      "basis": "docket 5; 8192 samples, own noise 5.54e-3"
+    },
+    {
+      "case": "R02 glass-grazing, pbrt-v4",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.000060211407249,
       "rule": {
         "Within": 0.002
       },
@@ -185,7 +348,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.007391725905484129,
+      "actual": 0.0073917258560852175,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 4.62e-3"
     },
@@ -203,7 +366,7 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9999884603178005,
+      "actual": 0.9999884602894539,
       "rule": {
         "Within": 0.002
       },
@@ -221,6 +384,55 @@
       "basis": "33 of 19200 pixels above white, compared by their mean"
     },
     {
+      "case": "R02 measured-ball, pbrt-v4",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.003952602220133267,
+      "rule": "AtMost",
+      "basis": "pbrt-v4, path integrator, 17 segments, two halves of 32768 samples"
+    },
+    {
+      "case": "R02 measured-ball, pbrt-v4",
+      "name": "GPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.006974190831074533,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 4.65e-3"
+    },
+    {
+      "case": "R02 measured-ball, pbrt-v4",
+      "name": "CPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.010687964746565479,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 9.26e-3"
+    },
+    {
+      "case": "R02 measured-ball, pbrt-v4",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9999767278434559,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 measured-ball, pbrt-v4",
+      "name": "saturated highlights, GPU over pbrt-v4",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0054040423698247,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "32 of 19200 pixels above white, compared by their mean"
+    },
+    {
       "case": "R02 film-normal",
       "name": "noise of the reference itself",
       "unit": "",
@@ -234,7 +446,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.008017972353446812,
+      "actual": 0.008017972484040866,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 7.01e-3"
     },
@@ -252,7 +464,7 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9999994284736803,
+      "actual": 0.9999994291092072,
       "rule": {
         "Within": 0.002
       },
@@ -272,7 +484,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.007313725260809272,
+      "actual": 0.00731372486828074,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 5.82e-3"
     },
@@ -290,7 +502,7 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9999756992971487,
+      "actual": 0.9999756991603759,
       "rule": {
         "Within": 0.002
       },
@@ -310,7 +522,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.006341479350680199,
+      "actual": 0.006341479662376418,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 3.76e-3"
     },
@@ -328,7 +540,7 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0000071735195721,
+      "actual": 1.0000071735573486,
       "rule": {
         "Within": 0.002
       },
@@ -348,7 +560,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.006863257146349464,
+      "actual": 0.006863257707960405,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 5.62e-3"
     },
@@ -366,7 +578,45 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0000833373182496,
+      "actual": 1.0000833372289262,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 lens, pbrt-v4",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.0041034977690899655,
+      "rule": "AtMost",
+      "basis": "pbrt-v4, path integrator, 17 segments, two halves of 24576 samples"
+    },
+    {
+      "case": "R02 lens, pbrt-v4",
+      "name": "GPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0069101520749103845,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 5.62e-3"
+    },
+    {
+      "case": "R02 lens, pbrt-v4",
+      "name": "CPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.012083138503621018,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 1.12e-2"
+    },
+    {
+      "case": "R02 lens, pbrt-v4",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0000833372289262,
       "rule": {
         "Within": 0.002
       },
@@ -386,7 +636,7 @@
       "name": "GPU tracer against Mitsuba, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.00872163024997527,
+      "actual": 0.008721630276565015,
       "rule": "AtMost",
       "basis": "docket 5; 16384 samples, own noise 2.27e-3"
     },
@@ -404,7 +654,94 @@
       "name": "mean radiance, GPU over CPU",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9999961759285625,
+      "actual": 0.9999961759450366,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 flat-normal, pbrt-v4",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.003905735416358122,
+      "rule": "AtMost",
+      "basis": "pbrt-v4, path integrator, 17 segments, two halves of 18432 samples"
+    },
+    {
+      "case": "R02 flat-normal, pbrt-v4",
+      "name": "GPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.00681319643960686,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 4.00e-3"
+    },
+    {
+      "case": "R02 flat-normal, pbrt-v4",
+      "name": "CPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.010445611631712563,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 7.93e-3"
+    },
+    {
+      "case": "R02 flat-normal, pbrt-v4",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0001681236227793,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 flat-normal, pbrt-v4",
+      "name": "saturated highlights, GPU over pbrt-v4",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9999999561632873,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "2254 of 19200 pixels above white, compared by their mean"
+    },
+    {
+      "case": "R02 flat-grazing, pbrt-v4",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.002894462409920621,
+      "rule": "AtMost",
+      "basis": "pbrt-v4, path integrator, 17 segments, two halves of 8192 samples"
+    },
+    {
+      "case": "R02 flat-grazing, pbrt-v4",
+      "name": "GPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0028762735722744994,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 7.29e-4"
+    },
+    {
+      "case": "R02 flat-grazing, pbrt-v4",
+      "name": "CPU tracer against pbrt-v4, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0037939628271240347,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 1.46e-3"
+    },
+    {
+      "case": "R02 flat-grazing, pbrt-v4",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0000126666521871,
       "rule": {
         "Within": 0.002
       },

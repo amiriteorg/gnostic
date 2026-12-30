@@ -1,0 +1,860 @@
+--- a/apps/gnostic/src/desk/beside.rs
++++ b/apps/gnostic/src/desk/beside.rs
+@@ -0,0 +1,191 @@
++//! Whole frames of two builds of this program side by side, one from each in turn, so that whatever else the card does
++//! meets both alike: samples, filter, overlays, the line around the selected part and the panels.
++use super::{
++    Desk,
++    film::Film,
++    hands::{Done, Hands},
++};
++use std::{
++    io::{BufRead, BufReader, Lines, Write},
++    path::Path,
++    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
++    time::Instant,
++};
++
++/// Radians from frame to frame, about as fast as a hand turns the board.
++const TURN: f64 = 0.006;
++/// What the window gives new samples in a frame at rest, in milliseconds.
++const AT_REST_MS: f32 = 12.8;
++/// Rounds that count, and rounds before them. On a card that is busy otherwise, 64 still scattered by a sixth.
++const ROUNDS: usize = 225;
++const WAKING: usize = 6;
++/// The most frames for one pass over a picture at rest.
++const STRIPS: u32 = 15;
++/// Window, and eighths of it that a picture in motion has, 0 for an eye at rest.
++const VIEWS: [([u32; 2], u32); 4] =
++    [([1920, 1080], 6), ([1920, 1080], 4), ([2880, 1800], 3), ([2880, 1800], 0)];
++
++/// Draws what the lines on standard input ask for and answers each with one line: `stops`; `view STOP WIDTH HEIGHT
++/// EIGHTHS`, answered with the rows that a frame at rest has time for; `clear` to select nothing; `rows N`; `frame`,
++/// answered with its milliseconds.
++pub fn serve(desk: Desk) -> Done {
++    let mut f = Film::new(desk, [1920, 1080], 1.0)?;
++    let mut n = 0u32;
++    let mut turns = false;
++    for line in std::io::stdin().lines() {
++        let line = line.map_err(|e| e.to_string())?;
++        let words: Vec<&str> = line.split(' ').collect();
++        let number = |k: usize| -> Done<u32> {
++            words.get(k).and_then(|w| w.parse().ok()).ok_or(format!("no number {k} in '{line}'"))
++        };
++        let answer = match words[0] {
++            "stops" => f.desk.stops().iter().map(|a| a.name).collect::<Vec<_>>().join("|"),
++            "view" => {
++                let (stop, size, eighths) = (number(1)? as usize, [number(2)?, number(3)?], number(4)?);
++                f.painter.view.held = None;
++                f.resize(size)?;
++                f.desk.go(stop);
++                f.desk.pick_stop(stop);
++                f.desk.land();
++                f.painter.held = (eighths > 0).then_some(eighths);
++                (n, turns) = (0, eighths > 0);
++                f.settle(1)?;
++                let area = size[0] as f32 * size[1] as f32 * 1e-6;
++                let blocks = AT_REST_MS / (f.painter.view.cost()[1] * area) * size[1] as f32 / 8.0;
++                // A share without a rest, so that every frame gets as much to do.
++                let all = size[1].div_ceil(8);
++                let shares = || (all.div_ceil(STRIPS)..=all).filter(|n| all.is_multiple_of(*n));
++                let even = shares().rfind(|n| *n as f32 <= blocks).or(shares().next());
++                (8 * even.unwrap_or(all)).to_string()
++            }
++            "rows" => {
++                f.painter.view.held = Some([1, number(1)?]);
++                "ok".into()
++            }
++            "clear" => {
++                f.desk.picked = None;
++                f.settle(1)?;
++                "ok".into()
++            }
++            "frame" => {
++                if turns {
++                    f.desk.orbit.turn += if n % 16 < 8 { TURN } else { -TURN };
++                    n += 1;
++                }
++                let begun = Instant::now();
++                f.step(vec![])?;
++                (begun.elapsed().as_secs_f64() * 1e3).to_string()
++            }
++            other => return Err(format!("did not understand '{other}'")),
++        };
++        println!("{answer}");
++    }
++    Ok(())
++}
++
++struct Player {
++    child: Child,
++    to: ChildStdin,
++    from: Lines<BufReader<ChildStdout>>,
++}
++impl Player {
++    /// `run` is looked at by `program`, which finds its own board from the folder it lies in.
++    fn new(program: &Path, run: &Path) -> Done<Self> {
++        let whole = |p: &Path| p.canonicalize().map_err(|e| format!("{}: {e}", p.display()));
++        let (program, run) = (whole(program)?, whole(run)?);
++        let mut child = Command::new(&program)
++            .arg("frames")
++            .arg(run)
++            .current_dir(program.parent().ok_or("a program without a folder")?)
++            .stdin(Stdio::piped())
++            .stdout(Stdio::piped())
++            .spawn()
++            .map_err(|e| format!("{}: {e}", program.display()))?;
++        let (to, from) = (child.stdin.take().ok_or("no way in")?, child.stdout.take().ok_or("no way out")?);
++        Ok(Self { child, to, from: BufReader::new(from).lines() })
++    }
++    fn ask(&mut self, what: &str) -> Done<String> {
++        writeln!(self.to, "{what}").map_err(|e| e.to_string())?;
++        self.from.next().ok_or(format!("no answer to '{what}'"))?.map_err(|e| e.to_string())
++    }
++    fn frame(&mut self) -> Done<f64> {
++        self.ask("frame")?.parse().map_err(|_| "no time".into())
++    }
++}
++impl Drop for Player {
++    fn drop(&mut self) {
++        _ = self.child.kill();
++        _ = self.child.wait();
++    }
++}
++
++/// `here` and `there`: a program and the run that it shows. Prints for every stop that both have the milliseconds of
++/// whole frames there, here, and here with nothing selected, all with the panels: means over the fastest quarter; then here over there,
++/// and the same for medians.
++pub fn compare(here: (&Path, &Path), there: (&Path, &Path), only: Option<usize>) -> Done {
++    let new = |(program, run)| Player::new(program, run);
++    let mut all = [new(here)?, new(there)?, new(here)?];
++    let [own, other] = [all[0].ask("stops")?, all[1].ask("stops")?];
++    println!("stop\twindow\tpicture\tthere_ms\there_ms\tbare_ms\tratio\tmedian_ratio\tbare_ratio");
++    for (k, name) in own.split('|').enumerate().filter(|(k, _)| only.is_none_or(|o| o == *k)) {
++        let Some(j) = other.split('|').position(|n| n == name) else { continue };
++        for (size, eighths) in VIEWS {
++            let view = |stop: usize| format!("view {stop} {} {} {eighths}", size[0], size[1]);
++            all[0].ask(&view(k))?;
++            let rows = all[1].ask(&view(j))?;
++            all[2].ask(&view(k))?;
++            all[2].ask("clear")?;
++            if eighths == 0 {
++                // First a whole picture each, then as many rows as the other program has time for in one frame.
++                for p in &mut all {
++                    p.ask(&format!("rows {}", size[1]))?;
++                    p.frame()?;
++                    p.frame()?;
++                    p.ask(&format!("rows {rows}"))?;
++                }
++            }
++            let mut ms = [vec![], vec![], vec![]];
++            for n in 0..ROUNDS + WAKING {
++                // Who goes first changes from round to round.
++                for lane in (0..3).map(|k| (n + k) % 3) {
++                    let took = all[lane].frame()?;
++                    if n >= WAKING {
++                        ms[lane].push(took);
++                    }
++                }
++            }
++            // Each strip of a picture at rest has something else to show, so they count one by one and then alike.
++            let strips = if eighths == 0 {
++                size[1].div_ceil(rows.parse().map_err(|_| "no number of rows")?) as usize
++            } else {
++                1
++            };
++            let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
++            let over = |v: &[f64], pick: &dyn Fn(&[f64]) -> f64| {
++                let one = |k: usize| {
++                    let mut own: Vec<f64> = v.iter().skip(k).step_by(strips).copied().collect();
++                    own.sort_by(f64::total_cmp);
++                    pick(&own)
++                };
++                mean(&(0..strips).map(one).collect::<Vec<_>>())
++            };
++            let [a, b, c] = [0, 1, 2].map(|w| over(&ms[w], &|v| mean(&v[..(v.len() / 4).max(1)])));
++            let [half_a, half_b] = [0, 1].map(|w| over(&ms[w], &|v| v[v.len() / 2]));
++            let picture = if eighths == 0 {
++                format!("rest, {rows} rows")
++            } else {
++                let [w, h] = size.map(|n| (n * eighths / 8).next_multiple_of(8));
++                format!("motion, {w}x{h}")
++            };
++            println!(
++                "{name}\t{}x{}\t{picture}\t{b:.2}\t{a:.2}\t{c:.2}\t{:.2}\t{:.2}\t{:.2}",
++                size[0],
++                size[1],
++                a / b,
++                half_a / half_b,
++                c / b
++            );
++        }
++    }
++    Ok(())
++}
+--- a/apps/gnostic/src/desk/mod.rs
++++ b/apps/gnostic/src/desk/mod.rs
+@@ -1,5 +1,6 @@
+ //! The experiment on the desk: where the eye is, what is selected, which instant of which run is shown. Nothing here
+ //! draws, and nothing the eye does changes a value.
++pub mod beside;
+ pub mod charts;
+ pub mod film;
+ pub mod hands;
+--- a/apps/gnostic/src/main.rs
++++ b/apps/gnostic/src/main.rs
+@@ -10,6 +10,7 @@
+ mod native {
+     use gnostic::desk::{
+         BUDGET, Desk,
++        beside,
+         film::Film,
+         hands::Hands,
+         journey, measure, motion,
+@@ -117,6 +118,7 @@
+                 Ok(())
+             }
+             ["measure", a] => measure(Desk::open(&root(), &[a.into()], cache)?, (size, free), only, report),
++            ["frames", a] => beside::serve(Desk::open(&root(), &[a.into()], cache)?),
+             ["motion", a] => {
+                 let out = PathBuf::from(out.ok_or("--out is missing")?);
+                 std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+--- a/apps/gnostic-cli/src/main.rs
++++ b/apps/gnostic-cli/src/main.rs
+@@ -241,9 +241,11 @@
+             Ok(true)
+         }
+         "speed" => {
++            let keep = a.value("--save")?;
+             let (only, plain) = (a.value("--only")?.unwrap_or_default(), a.flag("--plain"));
+             let moving = a.flag("--moving");
+             a.done()?;
++            if let Some(to) = keep { speed::save(&root(), &PathBuf::from(to), [1920, 1018])?; return Ok(true); }
+             if moving {
+                 speed::moving(&root(), [1920, 1018], &only)?;
+             } else {
+--- a/apps/gnostic-cli/src/speed.rs
++++ b/apps/gnostic-cli/src/speed.rs
+@@ -1,6 +1,6 @@
+ //! How long the graphics card needs for one sample per pixel of every view.
+ use gnostic_experiments::stage::{Stage, Studio, camera, photograph};
+-use gnostic_render::{Canvas, Gpu, Shot, Tracer, View, Work};
++use gnostic_render::{Canvas, Gpu, Shot, Tape, Tracer, View, Work};
+ use std::{path::Path, time::Instant};
+ 
+ /// As in the window; see `MOTION_BOUNCES` in apps/gnostic/src/desk/paint.rs.
+@@ -90,6 +90,113 @@
+             all.sort_by(f64::total_cmp);
+             samples.sort_by(f64::total_cmp);
+             line += &format!("  {}x{} {:5.1} {:5.1}", small[0], small[1], samples[20], all[20]);
++        }
++        println!("{line}");
++    }
++    Ok(())
++}
++
++/// Every view as the card gets it, with 24 eyes in turn: a sample for each pixel at the two sizes that the window mostly
++/// takes, and what the window does while the eye moves, all names and one pixel in four lit.
++fn tapes(root: &Path, gpu: &Gpu, size: [u32; 2], only: &str) -> Result<Vec<Tape>, String> {
++    let stage = Stage::read(&gnostic_store::Fixtures::open(&root.join("fixtures"))?)?;
++    let aspect = f64::from(size[0]) / f64::from(size[1]);
++    let named = stage.anchors.iter().filter(|a| a.name.to_lowercase().contains(&only.to_lowercase()));
++    named
++        .map(|a| {
++            let scene = stage.looks(&a.orbit, &Studio::around(&a.orbit, a.cut), a.cut);
++            let mut t = Tracer::new(gpu);
++            t.load(gpu, &scene, a.orbit.focus);
++            let mut tape = t.tape(gpu, a.name)?;
++            for (eighths, side) in [(5, 1), (6, 1), (5, 2)] {
++                let small = size.map(|n| (n * eighths / 8).next_multiple_of(8));
++                let mut canvas = Canvas::new(gpu, small);
++                (canvas.lattice, canvas.guess) = ((side, [0; 2]), side > 1);
++                tape.begin(small, side);
++                for k in 0..24 {
++                    let mut orbit = a.orbit;
++                    orbit.turn += 0.004 * f64::from(k);
++                    let camera = photograph(&orbit, a.cut, None, aspect);
++                    let shot = Shot { camera, size: small, seed: 1, bounces: MOTION_BOUNCES, ceiling: 12.0 };
++                    let mut e = gpu.device.create_command_encoder(&Default::default());
++                    t.add(gpu, &mut e, &scene, a.orbit.focus, &shot, &mut canvas, 1, small[1], None);
++                    gpu.queue.submit([e.finish()]);
++                    tape.frame(gpu, &t)?;
++                }
++            }
++            Ok(tape)
++        })
++        .collect()
++}
++/// Keep them in a folder, a file for each view.
++pub fn save(root: &Path, to: &Path, size: [u32; 2]) -> Result<(), String> {
++    let gpu = pollster::block_on(Gpu::headless_full())?;
++    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
++    for t in tapes(root, &gpu, size, "")? {
++        let file = to.join(format!("{}.tape", t.name.to_lowercase().replace(' ', "-")));
++        std::fs::write(&file, t.bytes()).map_err(|e| format!("{}: {e}", file.display()))?;
++    }
++    Ok(())
++}
++/// What a ray looks at, on average, and how many rays a pixel takes. `from`: a kept version instead of this one.
++pub fn count(root: &Path, from: Option<&Path>, size: [u32; 2]) -> Result<(), String> {
++    let gpu = pollster::block_on(Gpu::headless_full())?;
++    println!("per ray: boxes of the tree, solids, openings, steps along walked shapes; rays for each pixel");
++    let mut all = tapes(root, &gpu, size, "")?;
++    if let Some(from) = from {
++        let kept = |t: &Tape| std::fs::read(from.join(format!("{}.tape", t.name.to_lowercase().replace(' ', "-")))).ok();
++        all = all.iter().filter_map(kept).map(|b| Tape::read(&b)).collect::<Result<_, _>>()?;
++    }
++    for t in all {
++        let mut line = format!("{:<24}", t.name);
++        let n = t.count(&gpu, 0)?;
++        let pixels = f64::from(t.runs[0].size[0]) * f64::from(t.runs[0].size[1]);
++        for (kind, k) in ["eye", "below film", "bounced", "to a lamp"].iter().zip(n) {
++            let each = |x: f64| x / k[0].max(1.0);
++            line += &format!("  {kind} {:5.1} {:4.1} {:5.1} {:4.1} x{:4.2}", each(k[1]), each(k[2]), each(k[3]), each(k[4]), k[0] / pixels);
++        }
++        println!("{line}");
++    }
++    Ok(())
++}
++/// This version against the one that wrote `other`, one frame of each in turn, so that whatever else the card has to do
++/// slows both alike.
++pub fn against(root: &Path, other: &Path, size: [u32; 2], only: &str) -> Result<(), String> {
++    let gpu = pollster::block_on(Gpu::headless_full())?;
++    println!("ms for a frame, here and there; median of here over there, with its quarters");
++    for here in tapes(root, &gpu, size, only)? {
++        let file = other.join(format!("{}.tape", here.name.to_lowercase().replace(' ', "-")));
++        let Ok(bytes) = std::fs::read(&file) else {
++            println!("{:<24}  not recorded there", here.name);
++            continue;
++        };
++        let there = Tape::read(&bytes)?;
++        let players = [here.player(&gpu), there.player(&gpu)];
++        let mut line = format!("{:<24}", here.name);
++        for (n, run) in here.runs.iter().enumerate() {
++            let mut all = [vec![], vec![]];
++            for k in 0..66 {
++                // Who goes first changes from pair to pair.
++                for w in [k % 2, 1 - k % 2] {
++                    let ms = players[w].play(&gpu, n, k % run.frames());
++                    if k >= 6 {
++                        all[w].push(ms);
++                    }
++                }
++            }
++            let mut ratio: Vec<f64> = all[0].iter().zip(&all[1]).map(|(a, b)| a / b).collect();
++            all.iter_mut().chain([&mut ratio]).for_each(|v| v.sort_by(f64::total_cmp));
++            line += &format!(
++                "  {}x{}{} {:5.1} {:5.1}  {:.2} ({:.2} to {:.2})",
++                run.size[0],
++                run.size[1],
++                if run.side > 1 { " moving" } else { "" },
++                all[0][30],
++                all[1][30],
++                ratio[30],
++                ratio[15],
++                ratio[45]
++            );
+         }
+         println!("{line}");
+     }
+--- a/crates/render/src/lib.rs
++++ b/crates/render/src/lib.rs
+@@ -4,6 +4,7 @@
+ #[cfg(not(target_arch = "wasm32"))]
+ mod png;
+ mod scene;
++mod tape;
+ mod tracer;
+ mod viewport;
+ 
+@@ -15,6 +16,7 @@
+ pub fn wait() -> wgpu::PollType {
+     wgpu::PollType::wait_indefinitely()
+ }
++pub use tape::Tape;
+ pub use tracer::{Canvas, Seen, Shot, Tracer};
+ pub use viewport::{Cells, ENOUGH, Overlay, PAGE, SETTLED, States, View, Work, levels};
+ pub use wgpu::TextureFormat;
+--- a/crates/render/src/tape.rs
++++ b/crates/render/src/tape.rs
+@@ -0,0 +1,147 @@
++//! A drawing just as the graphics card gets it: the program, its buffers and one eye after another. Kept in a file, it
++//! can be timed against another version of the program, a frame of each in turn.
++use crate::{Canvas, Gpu, Tracer, wait};
++
++pub struct Tape {
++    pub name: String,
++    shader: String,
++    constants: Vec<(String, f64)>,
++    /// What bindings 1 to 5 and 8 read.
++    buffers: Vec<Vec<u8>>,
++    pub runs: Vec<Run>,
++}
++/// Pictures of one size. In blocks of `side` pixels one is lit, and all get their names.
++pub struct Run {
++    pub size: [u32; 2],
++    pub side: u32,
++    frames: Vec<Vec<u8>>,
++}
++impl Run {
++    pub fn frames(&self) -> usize {
++        self.frames.len()
++    }
++}
++impl Tape {
++    pub(crate) fn new(name: &str, shader: &str, constants: &[(&str, f64)], buffers: Vec<Vec<u8>>) -> Self {
++        let constants = constants.iter().map(|(k, v)| (k.to_string(), *v)).collect();
++        Self { name: name.into(), shader: shader.into(), constants, buffers, runs: vec![] }
++    }
++    pub fn begin(&mut self, size: [u32; 2], side: u32) {
++        self.runs.push(Run { size, side, frames: vec![] });
++    }
++    /// The eye that `tracer` was last used with.
++    pub fn frame(&mut self, gpu: &Gpu, tracer: &Tracer) -> Result<(), String> {
++        let eye = tracer.eye(gpu)?;
++        self.runs.last_mut().ok_or("no run was begun")?.frames.push(eye);
++        Ok(())
++    }
++    /// Pieces, each after its length.
++    pub fn bytes(&self) -> Vec<u8> {
++        let constants: String = self.constants.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
++        let mut out = vec![];
++        let mut put = |b: &[u8]| {
++            out.extend((b.len() as u64).to_le_bytes());
++            out.extend(b);
++        };
++        [self.name.as_bytes(), self.shader.as_bytes(), constants.as_bytes()].into_iter().for_each(&mut put);
++        put(&(self.buffers.len() as u32).to_le_bytes());
++        self.buffers.iter().for_each(|b| put(b));
++        for r in &self.runs {
++            put(bytemuck::bytes_of(&[r.size[0], r.size[1], r.side, r.frames.len() as u32]));
++            r.frames.iter().for_each(|f| put(f));
++        }
++        out
++    }
++    pub fn read(mut from: &[u8]) -> Result<Self, String> {
++        let mut piece = || -> Option<Vec<u8>> {
++            let (n, rest) = from.split_first_chunk::<8>()?;
++            let (now, later) = rest.split_at_checked(u64::from_le_bytes(*n) as usize)?;
++            from = later;
++            Some(now.to_vec())
++        };
++        let bad = || "the recording is cut short".to_string();
++        let text = |b: Option<Vec<u8>>| String::from_utf8(b.ok_or_else(bad)?).map_err(|e| e.to_string());
++        let (name, shader, list) = (text(piece())?, text(piece())?, text(piece())?);
++        let pair = |l: &str| l.split_once('=').and_then(|(k, v)| Some((k.to_string(), v.parse().ok()?)));
++        let constants = list.lines().map(pair).collect::<Option<_>>().ok_or_else(bad)?;
++        let count = piece().and_then(|b| Some(u32::from_le_bytes(b.try_into().ok()?))).ok_or_else(bad)?;
++        let buffers = (0..count).map(|_| piece()).collect::<Option<_>>().ok_or_else(bad)?;
++        let mut runs = vec![];
++        while let Some(head) = piece() {
++            let [w, h, side, n]: [u32; 4] = bytemuck::try_pod_read_unaligned(&head).map_err(|_| bad())?;
++            let frames = (0..n).map(|_| piece()).collect::<Option<_>>().ok_or_else(bad)?;
++            runs.push(Run { size: [w, h], side, frames });
++        }
++        Ok(Self { name, shader, constants, buffers, runs })
++    }
++    /// What the first frame of a run looks at: for each kind of ray how many there are, and boxes of the tree, solids,
++    /// openings and steps along walked shapes, all of the whole picture. See the shader.
++    pub fn count(&self, gpu: &Gpu, run: usize) -> Result<[[f64; 5]; 4], String> {
++        let mut out = [[0.0; 5]; 4];
++        for (kind, to) in out.iter_mut().enumerate() {
++            let shader = self.shader.replace("//# ", "");
++            let constants = [&self.constants[..], &[("COUNTED".into(), kind as f64)]].concat();
++            let own = Self { shader, constants, buffers: self.buffers.clone(), name: String::new(), runs: vec![] };
++            let runs = [Run { frames: self.runs[run].frames[..1].to_vec(), ..self.runs[run] }];
++            let own = Self { runs: runs.into(), ..own };
++            let player = own.player(gpu);
++            player.play(gpu, 0, 0);
++            for p in crate::tracer::fetch(gpu, &player.canvases[0].sum)? {
++                (0..4).for_each(|k| to[k] += f64::from(p[k]));
++            }
++            for p in crate::tracer::fetch(gpu, &player.canvases[0].seen)? {
++                to[4] += f64::from(p[0]);
++            }
++        }
++        Ok(out)
++    }
++    pub fn player(&self, gpu: &Gpu) -> Player<'_> {
++        use wgpu::util::DeviceExt;
++        let (layout, group) = crate::tracer::layouts(gpu);
++        let buffers = self.buffers.iter().map(|b| {
++            gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
++                label: Some("played"),
++                contents: b,
++                usage: wgpu::BufferUsages::STORAGE,
++            })
++        });
++        let constants: Vec<_> = self.constants.iter().map(|(k, v)| (k.as_str(), *v)).collect();
++        let shader = crate::tracer::module(gpu, &self.shader);
++        let canvases = self.runs.iter().map(|r| Canvas::new(gpu, r.size)).collect();
++        Player {
++            tape: self,
++            pipelines: crate::tracer::pipelines(gpu, &layout, &shader, &constants),
++            group,
++            buffers: buffers.collect(),
++            canvases,
++        }
++    }
++}
++pub struct Player<'a> {
++    tape: &'a Tape,
++    pipelines: [wgpu::ComputePipeline; 2],
++    group: wgpu::BindGroupLayout,
++    buffers: Vec<wgpu::Buffer>,
++    canvases: Vec<Canvas>,
++}
++impl Player<'_> {
++    /// Milliseconds from handing over one frame until it is done.
++    pub fn play(&self, gpu: &Gpu, run: usize, frame: usize) -> f64 {
++        use wgpu::util::DeviceExt;
++        let (r, canvas) = (&self.tape.runs[run], &self.canvases[run]);
++        let eye = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
++            label: Some("eye"),
++            contents: &r.frames[frame],
++            usage: wgpu::BufferUsages::UNIFORM,
++        });
++        let [a, b, c, d, e, heights] = &self.buffers[..] else { return f64::NAN };
++        let all = [&eye, a, b, c, d, e, &canvas.sum, &canvas.seen, heights];
++        let bound = crate::tracer::bind(gpu, &self.group, &all);
++        let clock = std::time::Instant::now();
++        let mut encoder = gpu.device.create_command_encoder(&Default::default());
++        crate::tracer::dispatch(&mut encoder, &self.pipelines, &bound, r.size, r.size[1], r.side, None);
++        gpu.queue.submit([encoder.finish()]);
++        _ = gpu.device.poll(wait());
++        clock.elapsed().as_secs_f64() * 1e3
++    }
++}
+--- a/crates/render/src/tracer.rs
++++ b/crates/render/src/tracer.rs
+@@ -252,6 +252,9 @@
+ }
+ 
+ pub(crate) fn fetch(gpu: &Gpu, from: &wgpu::Buffer) -> Result<Vec<[f32; 4]>, String> {
++    raw(gpu, from).map(|b| bytemuck::pod_collect_to_vec(&b))
++}
++fn raw(gpu: &Gpu, from: &wgpu::Buffer) -> Result<Vec<u8>, String> {
+     let copy = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+         label: Some("copy"),
+         size: from.size(),
+@@ -268,38 +271,95 @@
+     gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
+     rx.recv().map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+     let view = copy.slice(..).get_mapped_range().map_err(|e| e.to_string())?;
+-    Ok(bytemuck::cast_slice(&view).to_vec())
++    Ok(view.to_vec())
+ }
+ 
++const SHADER: &str = include_str!("tracer.wgsl");
++pub(crate) fn module(gpu: &Gpu, text: &str) -> wgpu::ShaderModule {
++    gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
++        label: Some("path tracer"),
++        source: wgpu::ShaderSource::Wgsl(text.into()),
++    })
++}
++pub(crate) fn layouts(gpu: &Gpu) -> (wgpu::PipelineLayout, wgpu::BindGroupLayout) {
++    let d = &gpu.device;
++    let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
++        binding,
++        visibility: wgpu::ShaderStages::COMPUTE,
++        ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
++        count: None,
++    };
++    let storage = |read_only| wgpu::BufferBindingType::Storage { read_only };
++    let mut entries = vec![entry(0, wgpu::BufferBindingType::Uniform)];
++    entries.extend((1..6).map(|k| entry(k, storage(true))));
++    entries.extend((6..8).map(|k| entry(k, storage(false))));
++    entries.push(entry(8, storage(true)));
++    let group =
++        d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries });
++    let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
++        label: None,
++        bind_group_layouts: &[Some(&group)],
++        immediate_size: 0,
++    });
++    (layout, group)
++}
++/// One names every pixel, the other samples them.
++pub(crate) fn pipelines(
++    gpu: &Gpu,
++    layout: &wgpu::PipelineLayout,
++    shader: &wgpu::ShaderModule,
++    constants: &[(&str, f64)],
++) -> [wgpu::ComputePipeline; 2] {
++    ["names", "paint"].map(|name| {
++        gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
++            label: Some(name),
++            layout: Some(layout),
++            module: shader,
++            entry_point: Some(name),
++            compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
++            cache: None,
++        })
++    })
++}
++pub(crate) fn bind(gpu: &Gpu, layout: &wgpu::BindGroupLayout, all: &[&wgpu::Buffer]) -> wgpu::BindGroup {
++    let entries: Vec<_> = all
++        .iter()
++        .enumerate()
++        .map(|(k, b)| wgpu::BindGroupEntry { binding: k as u32, resource: b.as_entire_binding() })
++        .collect();
++    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
++}
++/// `rows` rows of a picture in which one pixel of every block of `side` is lit.
++pub(crate) fn dispatch(
++    encoder: &mut wgpu::CommandEncoder,
++    [names, paint]: &[wgpu::ComputePipeline; 2],
++    bound: &wgpu::BindGroup,
++    size: [u32; 2],
++    rows: u32,
++    side: u32,
++    times: Option<wgpu::ComputePassTimestampWrites<'_>>,
++) {
++    let mut pass = encoder
++        .begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("samples"), timestamp_writes: times });
++    pass.set_bind_group(0, bound, &[]);
++    if side > 1 {
++        pass.set_pipeline(names);
++        pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
++    }
++    pass.set_pipeline(paint);
++    pass.dispatch_workgroups(size[0].div_ceil(8 * side), rows.div_ceil(8 * side), 1);
++}
++
+ impl Tracer {
+     pub fn new(gpu: &Gpu) -> Self {
+-        let d = &gpu.device;
+-        let shader = d.create_shader_module(wgpu::ShaderModuleDescriptor {
+-            label: Some("path tracer"),
+-            source: wgpu::ShaderSource::Wgsl(include_str!("tracer.wgsl").into()),
+-        });
+-        let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
+-            binding,
+-            visibility: wgpu::ShaderStages::COMPUTE,
+-            ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
+-            count: None,
+-        };
+-        let storage = |read_only| wgpu::BufferBindingType::Storage { read_only };
+-        let mut entries = vec![entry(0, wgpu::BufferBindingType::Uniform)];
+-        entries.extend((1..6).map(|k| entry(k, storage(true))));
+-        entries.extend((6..8).map(|k| entry(k, storage(false))));
+-        entries.push(entry(8, storage(true)));
+-        let group =
+-            d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries });
+-        let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+-            label: None,
+-            bind_group_layouts: &[Some(&group)],
+-            immediate_size: 0,
+-        });
+-        let frame = d.create_buffer(&wgpu::BufferDescriptor {
++        let shader = module(gpu, SHADER);
++        let (layout, group) = layouts(gpu);
++        let frame = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+             label: Some("frame"),
+             size: size_of::<Frame>() as u64,
+-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
++            usage: wgpu::BufferUsages::UNIFORM
++                | wgpu::BufferUsages::COPY_DST
++                | wgpu::BufferUsages::COPY_SRC,
+             mapped_at_creation: false,
+         });
+         Self { pipelines: HashMap::new(), shader, layout, group, frame, loaded: None, canvas: None }
+@@ -307,21 +367,9 @@
+     /// Have the program for this scene ready, so that nothing waits for it later.
+     pub fn prepare(&mut self, gpu: &Gpu, s: &Scene) {
+         let parts = Parts::of(s);
+-        self.pipelines.entry(parts).or_insert_with(|| {
+-            ["names", "paint"].map(|name| {
+-                gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+-                    label: Some(name),
+-                    layout: Some(&self.layout),
+-                    module: &self.shader,
+-                    entry_point: Some(name),
+-                    compilation_options: wgpu::PipelineCompilationOptions {
+-                        constants: &parts.constants(),
+-                        ..Default::default()
+-                    },
+-                    cache: None,
+-                })
+-            })
+-        });
++        self.pipelines
++            .entry(parts)
++            .or_insert_with(|| pipelines(gpu, &self.layout, &self.shader, &parts.constants()));
+     }
+     /// Hand over a scene, its positions counted from `origin`.
+     pub fn load(&mut self, gpu: &Gpu, s: &Scene, origin: [f64; 3]) {
+@@ -495,7 +543,7 @@
+         let buffer = |label, bytes: &[u8]| {
+             // An empty list still needs a buffer.
+             let bytes = if bytes.is_empty() { &[0u8; 64][..] } else { bytes };
+-            let usage = wgpu::BufferUsages::STORAGE;
++            let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
+             gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                 label: Some(label),
+                 contents: bytes,
+@@ -542,7 +590,7 @@
+         times: Option<wgpu::ComputePassTimestampWrites<'_>>,
+     ) -> bool {
+         let Some(l) = &self.loaded else { return false };
+-        let Some([names, paint]) = self.pipelines.get(&l.parts) else { return false };
++        let Some(pipelines) = self.pipelines.get(&l.parts) else { return false };
+         let rows = rows.max(1).next_multiple_of(8).min(t.size[1] - t.row);
+         let mut frame = Frame {
+             eye: near(shot.camera.eye, origin),
+@@ -642,29 +690,8 @@
+             &t.seen,
+             &l.heights.on_card,
+         ];
+-        let entries: Vec<_> = all
+-            .iter()
+-            .enumerate()
+-            .map(|(k, b)| wgpu::BindGroupEntry { binding: k as u32, resource: b.as_entire_binding() })
+-            .collect();
+-        let bound = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+-            label: None,
+-            layout: &self.group,
+-            entries: &entries,
+-        });
+-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+-            label: Some("samples"),
+-            timestamp_writes: times,
+-        });
+-        pass.set_bind_group(0, &bound, &[]);
+-        let side = 8 * t.lattice.0;
+-        if t.lattice.0 > 1 {
+-            pass.set_pipeline(names);
+-            pass.dispatch_workgroups(t.size[0].div_ceil(8), t.size[1].div_ceil(8), 1);
+-        }
+-        pass.set_pipeline(paint);
+-        pass.dispatch_workgroups(t.size[0].div_ceil(side), rows.div_ceil(side), 1);
+-        drop(pass);
++        let bound = bind(gpu, &self.group, &all);
++        dispatch(encoder, pipelines, &bound, t.size, rows, t.lattice.0, times);
+         t.row += rows;
+         let done = t.row >= t.size[1];
+         if done {
+@@ -672,6 +699,16 @@
+             t.samples += samples;
+         }
+         done
++    }
++    /// The program and the scene just as they are on the card, to be timed against another version.
++    pub fn tape(&self, gpu: &Gpu, name: &str) -> Result<crate::Tape, String> {
++        let l = self.loaded.as_ref().ok_or("nothing was loaded")?;
++        let all = [&l.solids, &l.holes, &l.nodes, &l.matters, &l.table, &l.heights.on_card];
++        let buffers = all.iter().map(|b| raw(gpu, b)).collect::<Result<_, _>>()?;
++        Ok(crate::Tape::new(name, SHADER, &l.parts.constants(), buffers))
++    }
++    pub(crate) fn eye(&self, gpu: &Gpu) -> Result<Vec<u8>, String> {
++        raw(gpu, &self.frame)
+     }
+     /// Mean of every pixel so far. Only the green variance is known.
+     pub fn read(&self, gpu: &Gpu) -> Result<Image, String> {
+--- a/crates/render/src/tracer.wgsl
++++ b/crates/render/src/tracer.wgsl
+@@ -95,6 +95,13 @@
+ const PI = 3.14159265358979;
+ const FAR = 1e30;
+ 
++// Lines that begin with a slash, a slash and a hash count what a ray looks at. They are only part of the program that
++// `Tape::count` runs. Rays by kind: of the eye, below a film, on after a bounce, towards a lamp. For each kind: rays,
++// boxes of the tree, solids, openings, steps along walked shapes.
++//# override COUNTED: u32 = 0u;
++//# var<private> tally: array<array<u32, 5>, 4>;
++//# var<private> ray: u32;
++
+ var<private> dice: u32;
+ fn roll() -> f32 {
+     dice = dice * 747796405u + 2891336453u;
+@@ -504,6 +511,7 @@
+     return select(vec3f(0.0, 0.0, 1.0), g / l, l > 0.0);
+ }
+ fn through_hole(h: vec4f, origin: vec3f, along: vec3f) -> vec2f {
++    //# tally[ray][3]++;
+     let q = origin.xy - h.xy;
+     if h.w < 0.0 { return disc(q, along.xy, h.z); }
+     return both(slab(q.x, along.x, h.z), slab(q.y, along.y, h.w));
+@@ -517,6 +525,7 @@
+ }
+ // From opening to opening, walking in between.
+ fn stroll(i: u32, origin: vec3f, along: vec3f, left: Left, least: f32, far: f32, hit: ptr<function, Hit>) -> bool {
++    //# tally[ray][2]++;
+     let s = solids[i];
+     let o = outer(s, origin, along);
+     var t = o.x;
+@@ -572,6 +581,7 @@
+         var met = false;
+         while steps < 400u {
+             steps++;
++            //# tally[ray][4]++;
+             t += max(q.y, close);
+             if t >= stop { break; }
+             if t > far { return false; }
+@@ -602,6 +612,7 @@
+ var<private> shut: bool;
+ // `shift` moves a part to its place in a lattice.
+ fn meet(i: u32, shift: vec2f, origin: vec3f, along: vec3f, free: Left, least: f32, far: f32, hit: ptr<function, Hit>) -> bool {
++    //# tally[ray][2]++;
+     let s = solids[i];
+     var left = free;
+     if SCAN && s.rag > 0.0 { left = uncut(origin, along, s.rag); }
+@@ -631,6 +642,7 @@
+         for (var round = 0u; round <= s.holes.y; round++) {
+             var moved = false;
+             for (var k = s.holes.x; k < s.holes.x + s.holes.y; k++) {
++                //# tally[ray][3]++;
+                 let h = holes[k];
+                 let q = origin.xy - h.xy;
+                 let circle = h.w < 0.0;
+@@ -745,6 +757,7 @@
+ }
+ 
+ fn crosses(n: Node, origin: vec3f, inverse: vec3f, least: f32, far: f32) -> f32 {
++    //# tally[ray][1]++;
+     let a = (n.low - origin) * inverse;
+     let b = (n.high - origin) * inverse;
+     let l = min(a, b);
+@@ -760,6 +773,8 @@
+ var<private> put: u32;
+ // `hidden`: 1 for light that has bounced, 2 for the eye, 3 below a film, where everything is plain.
+ fn trace(origin: vec3f, along: vec3f, least: f32, most: f32, any_hit: bool, without: u32, light: u32, hit: ptr<function, Hit>) -> bool {
++    //# ray = select(select(2u, 3u, any_hit), select(1u, 0u, light == EYE), light != BOUNCED);
++    //# tally[ray][0]++;
+     let safe = select(along, vec3f(1e-20), abs(along) < vec3f(1e-20));
+     let inverse = 1.0 / safe;
+     var stack: array<u32, 32>;
+@@ -1587,4 +1602,6 @@
+         add += vec4f(c, c.y * c.y);
+     }
+     if frame.before == 0u { sum[pixel] = add; } else { sum[pixel] += add; }
++    //# sum[pixel] = vec4f(f32(tally[COUNTED][0]), f32(tally[COUNTED][1]), f32(tally[COUNTED][2]), f32(tally[COUNTED][3]));
++    //# seen[pixel] = vec4f(f32(tally[COUNTED][4]), 0.0, 0.0, 0.0);
+ }
+--- a/crates/render/src/viewport.rs
++++ b/crates/render/src/viewport.rs
+@@ -248,6 +248,7 @@
+     display: wgpu::RenderPipeline,
+     display_group: wgpu::BindGroupLayout,
+     show: wgpu::Buffer,
++    pub held: Option<[u32; 2]>,
+     /// One for an eye that moves and one for an eye at rest, and which of them is on the screen.
+     pictures: [Option<Picture>; 2],
+     shown: usize,
+@@ -357,6 +358,7 @@
+             display,
+             display_group,
+             show,
++            held: None,
+             pictures: [None, None],
+             shown: 0,
+             turn: 0,
+@@ -454,6 +456,8 @@
+                 if past.is_some() { (SIDE, TURNS[turn as usize % TURNS.len()]) } else { (1, [0; 2]) };
+             self.turn = turn.wrapping_add(1);
+             (1, size[1])
++        } else if let Some([samples, rows]) = self.held {
++            (samples, rows.min(size[1]))
+         } else {
+             let passes = work.budget / (cost * area);
+             // Whole passes when they fit, a part of one otherwise.

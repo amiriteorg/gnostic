@@ -4,12 +4,13 @@ import json, re, sys
 from pathlib import Path
 
 out = Path(sys.argv[1])
-TICKET = {"r01": "E04", "line": "E07", "dram": "E07", "board": "E03", "board-read-01": "E08", "optics": "E05", "look": "E05", "motion": "E05", "trips": "E06", "journey": "E09"}
+TICKET = {"r01": "E04", "line": "E07", "dram": "E07", "board": "E03", "board-read-01": "E08", "optics": "E05", "look": "E05", "outline": "E05", "motion": "E05", "motion-1440x900": "E05", "trips": "E06", "journey": "E09"}
 EXPECTED = [("E01", "audit"), ("E02", "format"), ("E02", "lint"), ("E02", "lint-web"), ("E02", "tests"), ("E04", "r01"),
             ("E04", "precice"), ("E04", "r01-table"), ("E07", "line"), ("E07", "dram"), ("E07", "r04"), ("E03", "board"),
             ("E03", "copper"), ("E03", "section"), ("E03", "supply"), ("E03", "signals-board"),
             ("E03", "signals-board-slot"), ("E03", "bit"), ("E08", "board-read-01"), ("E08", "pad"), ("E08", "run"), ("E08", "branch"),
-            ("E08", "compare"), ("E08", "field"), ("E05", "optics"), ("E05", "die"), ("E05", "look"), ("E05", "motion"),
+            ("E08", "compare"), ("E08", "field"), ("E05", "optics"), ("E05", "die"), ("E05", "look"), ("E05", "outline"), ("E05", "motion"),
+            ("E05", "motion-1440x900"),
             ("E06", "registration"), ("E06", "trips"), ("E09", "journey")]
 steps = {(t, n): (int(code), int(s), cmd) for t, n, code, s, cmd in
          (l.rstrip("\n").split("\t") for l in open(out / "steps.tsv"))}
@@ -68,8 +69,8 @@ md = [f"# Every gate on source `{source[:12]}`", "", f"Started {started}, ended 
       "| Ticket | Check | Result | Gates | Time | Log |", "|---|---|---|---|---|---|"]
 for t, n, state, count, secs, cmd in rows:
     md.append(f"| {t} | {n} | {state} | {count} | {secs} | " + (f"[log](log/{n}.txt) |" if cmd else "|"))
-md += ["", "Not run, and why: Xyce (no build for Apple Silicon inside the tool limit), pbrt-v4, KiCad itself, continuous",
-       "integration on other systems, the Linux host and the RTX laptop named in 13C.", ""]
+md += ["", "Not run, and why: KiCad itself, continuous integration on other systems, the Linux host and the RTX laptop named in",
+       "13C. Mitsuba, pbrt-v4 and Xyce did not run again: the gates compare with their stored pictures and curves.", ""]
 total = wrong = 0
 for case, ticket in TICKET.items():
     f = out / "gates" / f"{case}.json"

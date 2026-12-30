@@ -53,7 +53,7 @@ First picture 0.3 to 0.8 s after the start. Frame times in the real window are i
 - Presses, drags and the wheel are fed into the program's input, in the real window too. Nobody else has used it yet.
 - The model behind it is synthetic. The coupled run is L2 and waits for an independent reviewer before it can be L3.
 - The docket lets E09 claim a coupled prototype only when R01 to R04 and its earlier gates pass. R04 was done with
-  ngspice; Xyce was not run. R02 was done with Mitsuba; pbrt was not run.
+  ngspice and Xyce, R02 with Mitsuba and pbrt-v4.
 
 ## Repeat
 

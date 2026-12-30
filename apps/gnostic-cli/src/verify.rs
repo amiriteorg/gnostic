@@ -10,7 +10,7 @@ pub struct Options {
     pub report: Option<PathBuf>,
     pub ledgers: bool,
 }
-pub const CASES: [&str; 7] = ["line", "dram", "r01", "board", "board-read-01", "optics", "look"];
+pub const CASES: [&str; 8] = ["line", "dram", "r01", "board", "board-read-01", "optics", "look", "outline"];
 
 pub fn verify(case: &str, o: &Options, root: &Path) -> Result<bool, String> {
     if o.refine == 0 {
@@ -44,7 +44,7 @@ pub fn verify(case: &str, o: &Options, root: &Path) -> Result<bool, String> {
             }
             "optics" => {
                 let fixtures = gnostic_store::Fixtures::open(&root.join("fixtures"))?;
-                let outside = root.join("bench/E05/r02/mitsuba");
+                let outside = root.join("bench/E05/r02");
                 let (r, g) = gnostic_optics::verify(&fixtures, &outside, o.refine)?;
                 rows = Some(serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?);
                 g
@@ -55,11 +55,12 @@ pub fn verify(case: &str, o: &Options, root: &Path) -> Result<bool, String> {
                 rows = Some(serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?);
                 g
             }
+            "outline" => crate::outline::verify(&gnostic_store::Fixtures::open(&root.join("fixtures"))?)?,
             _ => unreachable!(),
         };
         // Pictures exchange no energy, so there is nothing to account for.
         if o.ledgers
-            && !["optics", "look"].contains(&case)
+            && !["optics", "look", "outline"].contains(&case)
             && !gates
                 .iter()
                 .any(|g| g.name.contains("out of balance") || g.name.contains("against volts x amperes"))

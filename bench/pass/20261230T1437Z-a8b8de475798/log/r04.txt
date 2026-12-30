@@ -1,0 +1,115 @@
+pass  line matched, gnostic: near level before the echo                  0.5 V, expected 0.5 within 1e-06
+pass  line matched, gnostic: near level after the echo                   0.5 V, expected 0.5 within 1e-06
+pass  line matched, gnostic: far level                                   0.5 V, expected 0.5 within 1e-06
+pass  line matched, gnostic: half-way arrival                            577.828 ps, expected 577.75 within 1
+pass  line matched, ngspice: near level before the echo                  0.5 V, expected 0.5 within 1e-06
+pass  line matched, ngspice: near level after the echo                   0.5 V, expected 0.5 within 1e-06
+pass  line matched, ngspice: far level                                   0.5 V, expected 0.5 within 1e-06
+pass  line matched, ngspice: half-way arrival                            577.75 ps, expected 577.75 within 1
+pass  line matched, equations: near level before the echo                0.5 V, expected 0.5 within 1e-06
+pass  line matched, equations: near level after the echo                 0.5 V, expected 0.5 within 1e-06
+pass  line matched, equations: far level                                 0.5 V, expected 0.5 within 1e-06
+pass  line matched, equations: half-way arrival                          577.75 ps, expected 577.75 within 1
+pass  line matched, Xyce: near level before the echo                     0.5 V, expected 0.5 within 1e-06
+pass  line matched, Xyce: near level after the echo                      0.5 V, expected 0.5 within 1e-06
+pass  line matched, Xyce: far level                                      0.5 V, expected 0.5 within 1e-06
+pass  line matched, Xyce: half-way arrival                               577.75 ps, expected 577.75 within 1
+pass  line open, gnostic: near level before the echo                     0.5 V, expected 0.5 within 1e-06
+pass  line open, gnostic: near level after the echo                      1 V, expected 1 within 1e-06
+pass  line open, gnostic: far level                                      1 V, expected 1 within 1e-06
+pass  line open, gnostic: half-way arrival                               577.828 ps, expected 577.75 within 1
+pass  line open, ngspice: near level before the echo                     0.5 V, expected 0.5 within 1e-06
+pass  line open, ngspice: near level after the echo                      1 V, expected 1 within 1e-06
+pass  line open, ngspice: far level                                      1 V, expected 1 within 1e-06
+pass  line open, ngspice: half-way arrival                               577.75 ps, expected 577.75 within 1
+pass  line open, equations: near level before the echo                   0.5 V, expected 0.5 within 1e-06
+pass  line open, equations: near level after the echo                    1 V, expected 1 within 1e-06
+pass  line open, equations: far level                                    1 V, expected 1 within 1e-06
+pass  line open, equations: half-way arrival                             577.75 ps, expected 577.75 within 1
+pass  line open, Xyce: near level before the echo                        0.5 V, expected 0.5 within 1e-06
+pass  line open, Xyce: near level after the echo                         1 V, expected 1 within 1e-06
+pass  line open, Xyce: far level                                         1 V, expected 1 within 1e-06
+pass  line open, Xyce: half-way arrival                                  577.75 ps, expected 577.75 within 1
+pass  line short, gnostic: near level before the echo                    0.5 V, expected 0.5 within 1e-06
+pass  line short, gnostic: near level after the echo                     2e-11 V, expected 0 within 1e-06
+pass  line short, gnostic: far level                                     2e-11 V, expected 0 within 1e-06
+pass  line short, ngspice: near level before the echo                    0.5 V, expected 0.5 within 1e-06
+pass  line short, ngspice: near level after the echo                     2e-11 V, expected 0 within 1e-06
+pass  line short, ngspice: far level                                     2e-11 V, expected 0 within 1e-06
+pass  line short, equations: near level before the echo                  0.5 V, expected 0.5 within 1e-06
+pass  line short, equations: near level after the echo                   0 V, expected 0 within 1e-06
+pass  line short, equations: far level                                   0 V, expected 0 within 1e-06
+pass  line short, Xyce: near level before the echo                       0.5 V, expected 0.5 within 1e-06
+pass  line short, Xyce: near level after the echo                        4.50966e-17 V, expected 0 within 1e-06
+pass  line short, Xyce: far level                                        0 V, expected 0 within 1e-06
+pass  bit one, gnostic: shared level on the bit line at 6 ns             0.545424 V, expected 0.545455 within 0.0001
+pass  bit one, gnostic: cell at the end                                  0.999994 V, expected 1 within 0.001
+pass  bit one, ngspice: shared level on the bit line at 6 ns             0.545424 V, expected 0.545455 within 0.0001
+pass  bit one, ngspice: cell at the end                                  0.999994 V, expected 1 within 0.001
+pass  bit one, equations: shared level on the bit line at 6 ns           0.545424 V, expected 0.545455 within 0.0001
+pass  bit one, equations: cell at the end                                0.999994 V, expected 1 within 0.001
+pass  bit one, Xyce: shared level on the bit line at 6 ns                0.545424 V, expected 0.545455 within 0.0001
+pass  bit one, Xyce: cell at the end                                     0.999994 V, expected 1 within 0.001
+pass  bit one, Xyce: energy added up inside the netlist                  158.076 fJ, expected 158.076 within 0.790381
+pass  bit one, gnostic against ngspice: largest difference of BL         0.0670191 mV, expected 0 within 1
+pass  bit one, gnostic against ngspice: largest difference of BLB        0.0480817 mV, expected 0 within 1
+pass  bit one, gnostic against ngspice: largest difference of cell       0.0121231 mV, expected 0 within 1
+pass  bit one, gnostic against ngspice: restore time                     0.0116789 ps, expected 0 within 5
+pass  bit one, ngspice: supply energy during restore                     158.076 fJ, expected 158.076 within 0.790379
+pass  bit one, gnostic against equations: largest difference of BL       0.0519932 mV, expected 0 within 1
+pass  bit one, gnostic against equations: largest difference of BLB      0.0481081 mV, expected 0 within 1
+pass  bit one, gnostic against equations: largest difference of cell     0.00837336 mV, expected 0 within 1
+pass  bit one, gnostic against equations: restore time                   -0.0146891 ps, expected 0 within 5
+pass  bit one, equations: supply energy during restore                   158.076 fJ, expected 158.076 within 0.790379
+pass  bit one, gnostic against Xyce: largest difference of BL            0.0530093 mV, expected 0 within 1
+pass  bit one, gnostic against Xyce: largest difference of BLB           0.0497299 mV, expected 0 within 1
+pass  bit one, gnostic against Xyce: largest difference of cell          0.0190742 mV, expected 0 within 1
+pass  bit one, gnostic against Xyce: restore time                        -0.0126674 ps, expected 0 within 5
+pass  bit one, Xyce: supply energy during restore                        158.076 fJ, expected 158.076 within 0.790379
+pass  bit one, ngspice against Xyce: largest difference of BL            0.0419728 mV, expected 0 within 1
+pass  bit one, ngspice against Xyce: largest difference of BLB           0.0322486 mV, expected 0 within 1
+pass  bit one, ngspice against Xyce: largest difference of cell          0.0255898 mV, expected 0 within 1
+pass  bit one, ngspice against Xyce: restore time                        -0.0243463 ps, expected 0 within 5
+pass  bit one, Xyce: supply energy during restore against ngspice        158.076 fJ, expected 158.076 within 0.790379
+pass  bit one, equations against Xyce: largest difference of BL          0.00161291 mV, expected 0 within 1
+pass  bit one, equations against Xyce: largest difference of BLB         0.00207373 mV, expected 0 within 1
+pass  bit one, equations against Xyce: largest difference of cell        0.0107009 mV, expected 0 within 1
+pass  bit one, equations against Xyce: restore time                      0.0020217 ps, expected 0 within 5
+pass  bit one, Xyce: supply energy during restore against equations      158.076 fJ, expected 158.076 within 0.790381
+pass  bit zero, gnostic: shared level on the bit line at 6 ns            0.454554 V, expected 0.454545 within 0.0001
+pass  bit zero, gnostic: cell at the end                                 2.59356e-06 V, expected 0 within 0.001
+pass  bit zero, ngspice: shared level on the bit line at 6 ns            0.454554 V, expected 0.454545 within 0.0001
+pass  bit zero, ngspice: cell at the end                                 2.59356e-06 V, expected 0 within 0.001
+pass  bit zero, equations: shared level on the bit line at 6 ns          0.454554 V, expected 0.454545 within 0.0001
+pass  bit zero, equations: cell at the end                               2.59356e-06 V, expected 0 within 0.001
+pass  bit zero, Xyce: shared level on the bit line at 6 ns               0.454554 V, expected 0.454545 within 0.0001
+pass  bit zero, Xyce: cell at the end                                    2.59356e-06 V, expected 0 within 0.001
+pass  bit zero, Xyce: energy added up inside the netlist                 158.71 fJ, expected 158.71 within 0.79355
+pass  bit zero, gnostic against ngspice: largest difference of BL        0.0480817 mV, expected 0 within 1
+pass  bit zero, gnostic against ngspice: largest difference of BLB       0.0670191 mV, expected 0 within 1
+pass  bit zero, gnostic against ngspice: largest difference of cell      0.0181944 mV, expected 0 within 1
+pass  bit zero, gnostic against ngspice: restore time                    0.231088 ps, expected 0 within 5
+pass  bit zero, ngspice: supply energy during restore                    158.71 fJ, expected 158.71 within 0.793549
+pass  bit zero, gnostic against equations: largest difference of BL      0.0481081 mV, expected 0 within 1
+pass  bit zero, gnostic against equations: largest difference of BLB     0.0519932 mV, expected 0 within 1
+pass  bit zero, gnostic against equations: largest difference of cell    0.00868697 mV, expected 0 within 1
+pass  bit zero, gnostic against equations: restore time                  0.20432 ps, expected 0 within 5
+pass  bit zero, equations: supply energy during restore                  158.71 fJ, expected 158.71 within 0.793549
+pass  bit zero, gnostic against Xyce: largest difference of BL           0.0497299 mV, expected 0 within 1
+pass  bit zero, gnostic against Xyce: largest difference of BLB          0.0530093 mV, expected 0 within 1
+pass  bit zero, gnostic against Xyce: largest difference of cell         0.0138367 mV, expected 0 within 1
+pass  bit zero, gnostic against Xyce: restore time                       0.20367 ps, expected 0 within 5
+pass  bit zero, Xyce: supply energy during restore                       158.71 fJ, expected 158.71 within 0.793549
+pass  bit zero, ngspice against Xyce: largest difference of BL           0.0322486 mV, expected 0 within 1
+pass  bit zero, ngspice against Xyce: largest difference of BLB          0.0419727 mV, expected 0 within 1
+pass  bit zero, ngspice against Xyce: largest difference of cell         0.00541955 mV, expected 0 within 1
+pass  bit zero, ngspice against Xyce: restore time                       -0.0274183 ps, expected 0 within 5
+pass  bit zero, Xyce: supply energy during restore against ngspice       158.71 fJ, expected 158.71 within 0.793549
+pass  bit zero, equations against Xyce: largest difference of BL         0.00207373 mV, expected 0 within 1
+pass  bit zero, equations against Xyce: largest difference of BLB        0.00161287 mV, expected 0 within 1
+pass  bit zero, equations against Xyce: largest difference of cell       0.00577729 mV, expected 0 within 1
+pass  bit zero, equations against Xyce: restore time                     -0.000649553 ps, expected 0 within 5
+pass  bit zero, Xyce: supply energy during restore against equations     158.71 fJ, expected 158.71 within 0.79355
+pass  mismatch 0 mV: cell voltage where a one is lost, against equations -0.030518 mV, expected 0 within 1
+pass  mismatch 10 mV: cell voltage where a one is lost, against equations -0.12207 mV, expected 0 within 1
+114 of 114 gates passed

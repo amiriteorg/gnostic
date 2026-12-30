@@ -2,7 +2,7 @@
 use super::{
     Desk, Look, Span,
     charts::{Chart, Line, Moved, SERIES},
-    paint::{PARTS, charge, heat},
+    paint::{PARTS, Waits, charge, heat},
     signal::{self, Row},
 };
 use crate::style::{AMBER, DIM, PANEL, RAISED, RULE, TEXT, medium, regular};
@@ -17,6 +17,7 @@ use gnostic_board::{
 };
 use gnostic_dram::design::TICK_S;
 use gnostic_experiments::stage::{Optics, READ};
+use gnostic_render::State;
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,6 +194,8 @@ pub struct Controls {
     pub places: Vec<(String, Rect)>,
     /// No panels: only what an export must carry.
     pub bare: bool,
+    /// What of the picture is not there yet.
+    pub waits: Option<Waits>,
     dragged: bool,
 }
 
@@ -210,12 +213,19 @@ impl Controls {
         if self.bare {
             return caption(ui, d, area, samples);
         }
-        self.specimen(ui, d, area);
+        // Nobody can point at what is not there.
+        let blank = self.waits.as_ref().is_some_and(|w| w.without.is_none());
+        if !blank {
+            self.specimen(ui, d, area);
+        }
         self.keys(ui, d);
         let bar = self.time(ui, d, area);
         let head = self.head(ui, d, area);
         self.stops(ui, d, area, bar);
         self.tools(ui, d, area, [head, bar]);
+        if blank {
+            return self.wait(ui, area, bar);
+        }
         let scale = scale_bar(ui, d, pos2(area.left() + 20.0, bar - 14.0));
         self.places.push(("Scale bar".into(), scale));
         self.notice(ui, d, area, bar);
@@ -483,7 +493,7 @@ impl Controls {
 
     /// The bar along the bottom. Returns its upper edge.
     fn time(&mut self, ui: &mut Ui, d: &mut Desk, area: Rect) -> f32 {
-        let bar = Rect::from_min_max(pos2(area.left(), area.bottom() - 52.0), area.max);
+        let bar = Rect::from_min_max(pos2(area.left(), area.bottom() - BAR), area.max);
         ui.painter().rect_filled(bar, 0.0, Color32::from_rgba_unmultiplied(12, 11, 9, 225));
         let inside = bar.shrink2(vec2(14.0, 8.0));
         ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| {
@@ -903,18 +913,108 @@ impl Controls {
             None => {}
         }
     }
+    /// In place of the picture, what it waits for.
+    fn wait(&self, ui: &Ui, area: Rect, bar: f32) {
+        let Some(w) = &self.waits else { return };
+        let (title, lines, marks) = match &w.state {
+            State::Failed(e) => {
+                let more = "Without it there is no picture. The whole message is in the terminal once this window is closed.";
+                ("The picture cannot be drawn", vec![short(e, 700), more.into()], None)
+            }
+            State::Preparing { ready, of } => (
+                "Preparing the picture",
+                vec![
+                    format!(
+                        "The driver of the graphics card is translating the programs that work out the light. Ready: {ready} of {of} parts, after {} s.",
+                        w.since.as_secs()
+                    ),
+                    "The first start takes longest, because drivers usually keep the result. Meanwhile this window can be moved, resized and closed.".into(),
+                ],
+                Some((*ready, *of)),
+            ),
+            State::Ready => return,
+        };
+        if marks.is_some() {
+            // The seconds go on.
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        instead(ui, area, bar, title, marks, lines);
+    }
     fn notice(&self, ui: &Ui, d: &Desk, area: Rect, bar: f32) {
         let hint = d.picked.is_none() && d.stop == Some(0) && self.open.is_none() && !d.flying();
-        let text = match &d.notice {
-            Some(n) => n.clone(),
-            None if hint => "Click a part to select it. Drag to turn, scroll to go in.".into(),
-            None => return,
+        let text = match (&d.notice, &self.waits) {
+            (Some(n), _) => n.clone(),
+            (None, Some(w)) => still(w),
+            _ if hint => "Click a part to select it. Drag to turn, scroll to go in.".into(),
+            _ => return,
         };
         let p = ui.painter();
         let g = p.layout(text, medium(14.0), TEXT, 460.0);
         let r = Align2::CENTER_BOTTOM.anchor_size(pos2(area.center().x - 60.0, bar - 22.0), g.size());
         p.rect(r.expand2(vec2(12.0, 7.0)), 4.0, PANEL, Stroke::new(1.0, RULE), egui::StrokeKind::Outside);
         p.galley(r.min, g, TEXT);
+    }
+}
+
+/// Height of the bar along the bottom.
+const BAR: f32 = 52.0;
+/// What the window says before there is a run to show.
+pub fn reads(ui: &Ui) {
+    let area = ui.max_rect();
+    let line = "Its log is checked and its curves are unpacked.";
+    instead(ui, area, area.bottom() - BAR, "Reading the run", None, vec![line.into()]);
+}
+/// A title and lines where the picture will be, and between them how many parts are ready.
+fn instead(ui: &Ui, area: Rect, bar: f32, title: &str, marks: Option<(usize, usize)>, lines: Vec<String>) {
+    let p = ui.painter();
+    let wide = 440f32.min(area.width() - 40.0);
+    let title = p.layout(title.into(), medium(20.0), TEXT, wide);
+    let lines = lines.into_iter().zip([TEXT, DIM]).map(|(t, c)| p.layout(t, regular(14.0), c, wide));
+    let lines: Vec<_> = lines.collect();
+    let high = title.size().y + lines.iter().map(|g| 12.0 + g.size().y).sum::<f32>();
+    let high = high + marks.map_or(0.0, |_| 26.0);
+    let middle = pos2(area.center().x, 0.5 * (area.top() + bar));
+    let mut at = middle - vec2(0.5 * wide, 0.5 * high);
+    let step = title.size().y + 12.0;
+    p.galley(at, title, TEXT);
+    at.y += step;
+    if let Some((ready, of)) = marks {
+        // One mark for every part, not a length that would promise a time.
+        for k in 0..of {
+            let r = Rect::from_min_size(at + vec2(16.0 * k as f32, 0.0), vec2(11.0, 11.0));
+            if k < ready {
+                p.rect_filled(r, 2.0, AMBER);
+            } else {
+                p.rect_stroke(r, 2.0, Stroke::new(1.0, DIM), egui::StrokeKind::Inside);
+            }
+        }
+        at.y += 26.0;
+    }
+    for g in lines {
+        let step = g.size().y + 12.0;
+        p.galley(at, g, TEXT);
+        at.y += step;
+    }
+}
+/// What is said over a picture that lacks something.
+fn still(w: &Waits) -> String {
+    let what = w.without.unwrap_or("the picture");
+    match &w.state {
+        State::Preparing { ready, of } => {
+            format!("Not ready yet: {what}. Ready: {ready} of {of} parts.")
+        }
+        State::Failed(e) => format!("Missing: {what}. {}", short(e, 240)),
+        State::Ready => String::new(),
+    }
+}
+/// The beginning of a message, for a small place. The whole of it goes to the terminal.
+fn short(text: &str, most: usize) -> String {
+    // Compilers frame the line they mean with characters that this font lacks.
+    let text = text.replace(|c| ('\u{2500}'..='\u{257f}').contains(&c), " ").replace('`', "\"");
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match text.char_indices().nth(most) {
+        Some((end, _)) => format!("{} …", &text[..end]),
+        None => text,
     }
 }
 
@@ -1231,6 +1331,7 @@ fn icon(ui: &mut Ui, what: Icon) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     #[test]
     fn lengths_and_speeds_read_well() {
         assert_eq!(metres(0.12), "12.0 cm");
@@ -1239,5 +1340,61 @@ mod tests {
         assert_eq!(pace(2e-9), "1 s here is 2.0 ns there, 500 million times slower");
         assert_eq!(pace(2e-11), "1 s here is 20 ps there, 50 billion times slower");
         assert_eq!(pace(60.0), "1 s here is 60 s there, 60 times faster");
+    }
+
+    fn waits(state: State, without: Option<&'static str>) -> Waits {
+        Waits { state, without, since: Duration::from_millis(35_400) }
+    }
+    /// Every text that stands in the window's place for the picture.
+    fn said(w: Waits) -> String {
+        let controls = Controls { waits: Some(w), ..Default::default() };
+        texts(|ui| controls.wait(ui, ui.max_rect(), 800.0))
+    }
+    fn texts(show: impl FnMut(&mut Ui)) -> String {
+        let ctx = egui::Context::default();
+        crate::style::apply(&ctx);
+        let area = Rect::from_min_size(egui::Pos2::ZERO, vec2(1440.0, 900.0));
+        let raw = egui::RawInput { screen_rect: Some(area), ..Default::default() };
+        let mut out = ctx.run_ui(raw, show);
+        out.textures_delta.clear();
+        let texts = out.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+            _ => None,
+        });
+        texts.collect::<Vec<_>>().join("\n")
+    }
+    #[test]
+    fn says_that_the_run_is_read() {
+        assert!(texts(|ui| reads(ui)).starts_with("Reading the run\n"));
+    }
+    #[test]
+    fn says_how_far_the_first_picture_is() {
+        let text = said(waits(State::Preparing { ready: 4, of: 16 }, None));
+        assert!(text.contains("Preparing the picture"), "{text}");
+        assert!(text.contains("Ready: 4 of 16 parts, after 35 s."), "{text}");
+        assert!(!text.contains('%'), "{text}");
+        assert_eq!(said(waits(State::Ready, None)), "");
+    }
+    #[test]
+    fn says_why_there_is_no_picture() {
+        let why = format!(
+            "The part \"picture, light\" could not be prepared. In line 7:\n  ┌─ wgsl:7:1\n  │ `{}`",
+            "x".repeat(2000)
+        );
+        let text = said(waits(State::Failed(why), None));
+        assert!(
+            text.contains("The picture cannot be drawn") && text.contains("In line 7: wgsl:7:1 \"x"),
+            "{text}"
+        );
+        // What does not fit is in the terminal.
+        assert!(text.len() < 1200 && text.contains(" …"), "{text}");
+    }
+    #[test]
+    fn says_what_a_picture_lacks() {
+        let line = Some("the line around a selected part");
+        let text = still(&waits(State::Preparing { ready: 14, of: 16 }, line));
+        assert_eq!(text, "Not ready yet: the line around a selected part. Ready: 14 of 16 parts.");
+        let text = still(&waits(State::Failed("The driver gave up.".into()), line));
+        assert_eq!(text, "Missing: the line around a selected part. The driver gave up.");
     }
 }

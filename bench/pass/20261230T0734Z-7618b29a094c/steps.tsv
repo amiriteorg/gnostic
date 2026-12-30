@@ -1,0 +1,32 @@
+E01	audit	0	0	./target/release/gnostic-cli audit fixtures/browser --expect-stops 52
+E02	format	0	1	cargo fmt --all --check
+E02	lint	0	0	cargo clippy --workspace --all-targets --locked -j 6 -- -D warnings
+E02	lint-web	0	2	cargo clippy -p gnostic --lib --target wasm32-unknown-unknown --locked -j 6 -- -D warnings
+E04	r01	0	1	./target/release/gnostic-cli verify r01 --refine 1 --report bench/pass/20261230T0734Z-7618b29a094c/gates --require-ledgers
+E05	outline	0	5	./target/release/gnostic-cli verify outline --refine 1 --report bench/pass/20261230T0734Z-7618b29a094c/gates
+E08	run	0	9	./target/release/gnostic-cli run board-read-01 --out target/pass-runs/base
+E08	branch	0	8	./target/release/gnostic-cli branch target/pass-runs/base --set heat.h_W_m2K=25 --out target/pass-runs/cooled
+E08	compare	0	0	./target/release/gnostic-cli compare target/pass-runs/base target/pass-runs/cooled --align physical-time
+E07	r04	0	48	bench/E07/r04/run.sh
+E04	precice	0	9	bench/E04/r01/precice/run.sh
+E04	r01-table	0	0	sh -c cd bench/E04/r01 && python3 table.py
+E07	line	0	11	./target/release/gnostic-cli verify line --refine 2 --report bench/pass/20261230T0734Z-7618b29a094c/gates
+E07	dram	0	7	./target/release/gnostic-cli verify dram --refine 2 --report bench/pass/20261230T0734Z-7618b29a094c/gates
+E03	copper	0	1	.tools/venv/bin/python tools/same.py bench/E03/copper/found.json -- .tools/venv/bin/python bench/E03/copper/check.py fixtures/board-read-01/board.kicad_pcb
+E03	section	0	2	.tools/venv/bin/python tools/same.py bench/E03/line/found.txt -- .tools/venv/bin/python bench/E03/line/section.py
+E03	signals-board	0	13	.tools/venv/bin/python tools/same.py bench/E03/signals/found.json -- .tools/venv/bin/python bench/E03/signals/check.py fixtures/board-read-01/board.kicad_pcb
+E03	signals-board-slot	0	11	.tools/venv/bin/python tools/same.py bench/E03/signals/found.json -- .tools/venv/bin/python bench/E03/signals/check.py fixtures/board-read-01/board-slot.kicad_pcb
+E03	bit	0	5	.tools/venv/bin/python tools/same.py bench/E03/bit/found.txt -- .tools/venv/bin/python bench/E03/bit/send.py fixtures/board-read-01/board.kicad_pcb
+E08	pad	0	8	.tools/venv/bin/python bench/E08/pad/check.py target/pass-runs/pad
+E05	optics	0	146	./target/release/gnostic-cli verify optics --refine 1 --report bench/pass/20261230T0734Z-7618b29a094c/gates
+E03	supply	0	152	.tools/venv/bin/python tools/same.py bench/E03/supply/found.txt -- .tools/venv/bin/python bench/E03/supply/run.py fixtures/board-read-01/board.kicad_pcb
+E05	die	0	14	.tools/venv/bin/python bench/E05/look/die.py check
+E09	journey	0	152	./target/release/gnostic journey target/pass-runs/base --out target/pass-runs/journey
+E06	registration	0	10	bench/E06/r03/run.sh bench/pass/20261230T0734Z-7618b29a094c/r03
+E08	field	0	249	.tools/venv/bin/python bench/E08/heat/field.py target/pass-runs/base bench/pass/20261230T0734Z-7618b29a094c/field.json
+E02	tests	0	272	cargo test --workspace --locked --offline --no-fail-fast -j 6
+E03	board	0	204	./target/release/gnostic-cli verify board --refine 2 --report bench/pass/20261230T0734Z-7618b29a094c/gates
+E08	board-read-01	0	69	./target/release/gnostic-cli verify board-read-01 --refine 2 --report bench/pass/20261230T0734Z-7618b29a094c/gates --require-ledgers
+E05	motion	1	389	./target/release/gnostic motion target/pass-runs/base --out target/pass-runs/motion --size 1920x1080
+E06	trips	0	397	./target/release/gnostic trips target/pass-runs/base --out bench/pass/20261230T0734Z-7618b29a094c/gates
+E05	look	0	621	./target/release/gnostic-cli verify look --refine 1 --report bench/pass/20261230T0734Z-7618b29a094c/gates

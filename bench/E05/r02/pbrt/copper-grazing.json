@@ -1,0 +1,16 @@
+{
+ "renderer": "pbrt-v4, path integrator, 17 segments",
+ "samples_per_half": 8192,
+ "size": [
+  160,
+  120
+ ],
+ "seconds": {
+  "8192 samples, seed 1": 49.264,
+  "8192 samples, seed 2": 47.228,
+  "4 samples, seed 54": 0.037,
+  "16 samples, seed 66": 0.109,
+  "64 samples, seed 114": 0.397,
+  "256 samples, seed 306": 1.544
+ }
+}

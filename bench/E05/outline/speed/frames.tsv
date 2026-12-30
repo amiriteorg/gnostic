@@ -1,0 +1,33 @@
+stop	window	picture	there_ms	here_ms	bare_ms	ratio	median_ratio	bare_ratio
+Board	1920x1080	motion, 1440x816	14.73	15.13	13.67	1.03	0.99	0.93
+Board	1920x1080	motion, 960x544	8.00	8.11	7.39	1.01	1.13	0.92
+Board	2880x1800	motion, 1080x680	9.14	9.22	8.32	1.01	1.04	0.91
+Board	2880x1800	rest, 200 rows	5.74	5.67	5.49	0.99	1.04	0.96
+Chip and capacitors	1920x1080	motion, 1440x816	22.68	20.71	20.21	0.91	0.94	0.89
+Chip and capacitors	1920x1080	motion, 960x544	12.59	11.32	10.67	0.90	0.99	0.85
+Chip and capacitors	2880x1800	motion, 1080x680	13.73	12.43	11.46	0.91	0.91	0.83
+Chip and capacitors	2880x1800	rest, 120 rows	11.70	10.40	9.68	0.89	0.89	0.83
+Supply pad	1920x1080	motion, 1440x816	16.68	16.60	15.65	0.99	1.00	0.94
+Supply pad	1920x1080	motion, 960x544	8.92	8.70	8.25	0.98	0.99	0.92
+Supply pad	2880x1800	motion, 1080x680	12.53	11.86	11.25	0.95	0.93	0.90
+Supply pad	2880x1800	rest, 120 rows	9.48	8.94	8.73	0.94	0.95	0.92
+Via	1920x1080	motion, 1440x816	14.23	12.90	12.42	0.91	0.96	0.87
+Via	1920x1080	motion, 960x544	8.08	7.28	6.77	0.90	0.93	0.84
+Via	2880x1800	motion, 1080x680	11.70	10.31	9.51	0.88	0.89	0.81
+Via	2880x1800	rest, 200 rows	19.29	15.38	15.20	0.80	0.81	0.79
+Return plane from below	1920x1080	motion, 1440x816	11.44	11.49	10.83	1.00	1.04	0.95
+Return plane from below	1920x1080	motion, 960x544	5.82	5.79	5.37	0.99	0.99	0.92
+Return plane from below	2880x1800	motion, 1080x680	8.71	7.65	7.13	0.88	0.93	0.82
+Return plane from below	2880x1800	rest, 120 rows	6.38	5.76	5.78	0.90	0.94	0.91
+Package contact	1920x1080	motion, 1440x816	15.79	15.39	14.53	0.98	0.99	0.92
+Package contact	1920x1080	motion, 960x544	8.93	9.10	8.43	1.02	1.02	0.94
+Package contact	2880x1800	motion, 1080x680	12.03	11.21	10.52	0.93	0.95	0.87
+Package contact	2880x1800	rest, 360 rows	32.27	26.69	26.43	0.83	0.83	0.82
+Memory array	1920x1080	motion, 1440x816	9.17	8.98	8.53	0.98	1.03	0.93
+Memory array	1920x1080	motion, 960x544	3.92	3.72	3.47	0.95	0.95	0.88
+Memory array	2880x1800	motion, 1080x680	5.53	4.84	4.60	0.87	0.88	0.83
+Memory array	2880x1800	rest, 120 rows	3.05	2.90	2.77	0.95	0.95	0.91
+Memory cell	1920x1080	motion, 1440x816	9.59	8.72	8.48	0.91	0.91	0.88
+Memory cell	1920x1080	motion, 960x544	4.91	4.46	4.26	0.91	0.91	0.87
+Memory cell	2880x1800	motion, 1080x680	6.77	5.81	5.60	0.86	0.86	0.83
+Memory cell	2880x1800	rest, 600 rows	20.89	17.96	17.89	0.86	0.86	0.86

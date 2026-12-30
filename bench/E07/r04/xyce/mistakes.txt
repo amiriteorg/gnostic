@@ -1,0 +1,39 @@
+Two mistakes made on purpose, to see whether compare.py notices them.
+
+A cell of 30 fF instead of 25 fF in Xyce's netlist (CCELL=30f xyce/run.sh OUTDIR), its curves in place of the stored ones:
+FAIL  bit one, Xyce: shared level on the bit line at 6 ns                0.553454 V, expected 0.545455 within 0.0001
+FAIL  bit one, gnostic against Xyce: largest difference of BL            31.0287 mV, expected 0 within 1
+FAIL  bit one, gnostic against Xyce: largest difference of BLB           33.108 mV, expected 0 within 1
+FAIL  bit one, gnostic against Xyce: largest difference of cell          35.4179 mV, expected 0 within 1
+FAIL  bit one, gnostic against Xyce: restore time                        -357.963 ps, expected 0 within 5
+FAIL  bit one, Xyce: supply energy during restore                        154.33 fJ, expected 158.076 within 0.790379
+FAIL  bit one, ngspice against Xyce: largest difference of BL            31.025 mV, expected 0 within 1
+FAIL  bit one, ngspice against Xyce: largest difference of BLB           33.1039 mV, expected 0 within 1
+FAIL  bit one, ngspice against Xyce: largest difference of cell          35.4127 mV, expected 0 within 1
+FAIL  bit one, ngspice against Xyce: restore time                        -357.975 ps, expected 0 within 5
+FAIL  bit one, Xyce: supply energy during restore against ngspice        154.33 fJ, expected 158.076 within 0.790379
+FAIL  bit one, equations against Xyce: largest difference of BL          31.0295 mV, expected 0 within 1
+FAIL  bit one, equations against Xyce: largest difference of BLB         33.1091 mV, expected 0 within 1
+FAIL  bit one, equations against Xyce: largest difference of cell        35.4196 mV, expected 0 within 1
+FAIL  bit one, equations against Xyce: restore time                      -357.948 ps, expected 0 within 5
+FAIL  bit one, Xyce: supply energy during restore against equations      154.33 fJ, expected 158.076 within 0.790381
+FAIL  bit zero, Xyce: shared level on the bit line at 6 ns               0.44646 V, expected 0.454545 within 0.0001
+FAIL  bit zero, gnostic against Xyce: largest difference of BL           30.8681 mV, expected 0 within 1
+FAIL  bit zero, gnostic against Xyce: largest difference of BLB          30.1653 mV, expected 0 within 1
+FAIL  bit zero, gnostic against Xyce: largest difference of cell         30.57 mV, expected 0 within 1
+FAIL  bit zero, gnostic against Xyce: restore time                       -16.3686 ps, expected 0 within 5
+FAIL  bit zero, Xyce: supply energy during restore                       154.83 fJ, expected 158.71 within 0.793549
+FAIL  bit zero, ngspice against Xyce: largest difference of BL           30.8642 mV, expected 0 within 1
+FAIL  bit zero, ngspice against Xyce: largest difference of BLB          30.1615 mV, expected 0 within 1
+FAIL  bit zero, ngspice against Xyce: largest difference of cell         30.5681 mV, expected 0 within 1
+FAIL  bit zero, ngspice against Xyce: restore time                       -16.5997 ps, expected 0 within 5
+FAIL  bit zero, Xyce: supply energy during restore against ngspice       154.83 fJ, expected 158.71 within 0.793549
+FAIL  bit zero, equations against Xyce: largest difference of BL         30.8688 mV, expected 0 within 1
+FAIL  bit zero, equations against Xyce: largest difference of BLB        30.1661 mV, expected 0 within 1
+FAIL  bit zero, equations against Xyce: largest difference of cell       30.5699 mV, expected 0 within 1
+FAIL  bit zero, equations against Xyce: restore time                     -16.5729 ps, expected 0 within 5
+FAIL  bit zero, Xyce: supply energy during restore against equations     154.83 fJ, expected 158.71 within 0.79355
+82 of 114 gates passed
+
+One bit of a stored curve altered:
+xyce/bit-one.csv is not the file that was stored

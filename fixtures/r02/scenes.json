@@ -31,6 +31,21 @@
     ]
    }
   },
+  "flat-copper": {
+   "conductor": {
+    "rough": 0.001,
+    "eta": [
+     0.2004,
+     0.924,
+     1.1022
+    ],
+    "k": [
+     3.9129,
+     2.4476,
+     2.1421
+    ]
+   }
+  },
   "glass": {
    "glass": 1.5
   },
@@ -140,6 +155,10 @@
   {
    "name": "copper-normal",
    "note": "A rough copper plate and a red block, seen from straight above",
+   "seen_by": [
+    "mitsuba",
+    "pbrt"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -240,6 +259,10 @@
   {
    "name": "copper-grazing",
    "note": "The same plate, seen 80 degrees from its normal",
+   "seen_by": [
+    "mitsuba",
+    "pbrt"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -340,6 +363,10 @@
   {
    "name": "glass-normal",
    "note": "A glass slab over six painted patches, seen from straight above",
+   "seen_by": [
+    "mitsuba",
+    "pbrt"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -510,6 +537,10 @@
   {
    "name": "glass-grazing",
    "note": "The same slab, seen 70 degrees from its normal",
+   "seen_by": [
+    "mitsuba",
+    "pbrt"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -680,6 +711,10 @@
   {
    "name": "measured-ball",
    "note": "A ball of a measured paint on a grey floor",
+   "seen_by": [
+    "mitsuba",
+    "pbrt"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -766,6 +801,9 @@
   {
    "name": "film-normal",
    "note": "Six paints under 60 micrometres of clear tinted film with a rough skin, and a lamp that is darker towards its edges, seen from straight above",
+   "seen_by": [
+    "mitsuba"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -937,6 +975,9 @@
   {
    "name": "film-grazing",
    "note": "The same film, seen 60 degrees from its normal, with the edge of a lamp mirrored in it",
+   "seen_by": [
+    "mitsuba"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -1108,6 +1149,9 @@
   {
    "name": "bumps",
    "note": "Copper and varnish with bumps, seen 45 degrees from their normal",
+   "seen_by": [
+    "mitsuba"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -1209,6 +1253,10 @@
   {
    "name": "lens",
    "note": "Painted blocks at six heights through a lens of 6 mm that is sharp at one of them",
+   "seen_by": [
+    "mitsuba",
+    "pbrt"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -1370,6 +1418,9 @@
   {
    "name": "wafer",
    "note": "Two polished pieces of silicon under 1.8 and 1.773 micrometres of clear oxide, seen 20 to 70 degrees from their normal, with two black blocks, a lamp and the sky mirrored in them",
+   "seen_by": [
+    "mitsuba"
+   ],
    "camera": {
     "eye": [
      0.0,
@@ -1473,6 +1524,212 @@
       1.53
      ],
      "fall": 0.55
+    }
+   ],
+   "sky": [
+    0.25,
+    0.28,
+    0.32
+   ],
+   "white": 1.0
+  },
+  {
+   "name": "flat-normal",
+   "note": "A polished copper plate and a red block, seen from straight above",
+   "seen_by": [
+    "pbrt"
+   ],
+   "camera": {
+    "eye": [
+     0.0,
+     0.0,
+     0.047
+    ],
+    "at": [
+     0,
+     0,
+     -0.003
+    ],
+    "sky": [
+     0,
+     1,
+     0
+    ],
+    "wide": 0.5
+   },
+   "solids": [
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.505
+     ],
+     "half": [
+      0.04,
+      0.04,
+      0.5
+     ],
+     "matter": "grey"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.004
+     ],
+     "half": [
+      0.01,
+      0.01,
+      0.001
+     ],
+     "matter": "flat-copper"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.004,
+      0.004,
+      -0.0005
+     ],
+     "half": [
+      0.0015,
+      0.0015,
+      0.0025
+     ],
+     "matter": "red"
+    }
+   ],
+   "size": [
+    160,
+    120
+   ],
+   "lamps": [
+    {
+     "at": [
+      -0.012,
+      0.008,
+      0.03
+     ],
+     "u": [
+      0.008,
+      0,
+      0.0032
+     ],
+     "v": [
+      0,
+      -0.006,
+      0
+     ],
+     "radiance": [
+      12,
+      11.4,
+      10.2
+     ]
+    }
+   ],
+   "sky": [
+    0.25,
+    0.28,
+    0.32
+   ],
+   "white": 1.0
+  },
+  {
+   "name": "flat-grazing",
+   "note": "The same polished plate, seen 80 degrees from its normal",
+   "seen_by": [
+    "pbrt"
+   ],
+   "camera": {
+    "eye": [
+     0.0,
+     -0.0492403876506104,
+     0.005682408883346522
+    ],
+    "at": [
+     0,
+     0,
+     -0.003
+    ],
+    "sky": [
+     0,
+     0,
+     1
+    ],
+    "wide": 0.5
+   },
+   "solids": [
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.505
+     ],
+     "half": [
+      0.04,
+      0.04,
+      0.5
+     ],
+     "matter": "grey"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.004
+     ],
+     "half": [
+      0.01,
+      0.01,
+      0.001
+     ],
+     "matter": "flat-copper"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.004,
+      0.004,
+      -0.0005
+     ],
+     "half": [
+      0.0015,
+      0.0015,
+      0.0025
+     ],
+     "matter": "red"
+    }
+   ],
+   "size": [
+    160,
+    120
+   ],
+   "lamps": [
+    {
+     "at": [
+      -0.012,
+      0.008,
+      0.03
+     ],
+     "u": [
+      0.008,
+      0,
+      0.0032
+     ],
+     "v": [
+      0,
+      -0.006,
+      0
+     ],
+     "radiance": [
+      12,
+      11.4,
+      10.2
+     ]
     }
    ],
    "sky": [

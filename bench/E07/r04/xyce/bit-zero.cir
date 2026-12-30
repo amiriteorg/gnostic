@@ -1,0 +1,5 @@
+R04: read and restore of a stored zero
+.param STORED=0.0
+.include column.inc
+.print tran format=csv file=bit-zero.csv precision=10 V(bl) V(blb) V(cell) V(san) V(sap) V(die) I(VDD) V(spent)
+.end

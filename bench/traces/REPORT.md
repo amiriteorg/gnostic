@@ -73,6 +73,9 @@ The card of the bit in a small window: ![](card.png)
 
 ## Speed
 
+These are the times when the traces were added. The program has become faster since, and `speed --against` now takes a
+folder of recordings: [new times](../E05/outline/REPORT.md).
+
 Timed frame by frame without a window, old and new board in turn, so that whatever else the card does slows both alike
 (`gnostic-cli speed --against`). Median of 60 pairs per size, one 40 s run. The card was 91 to 98 % busy with another
 program, so the milliseconds are too high; the ratios count. In brackets the middle half of the pairs

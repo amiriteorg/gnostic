@@ -1,5 +1,6 @@
-"""Compare the three R04 arms. Exits 1 if any gate fails. Usage: compare.py RAWDIR"""
-import json, sys
+"""Compare the four R04 arms. Exits 1 if any gate fails. Usage: compare.py RAWDIR
+Xyce's curves are stored files, in the folder xyce beside RAWDIR. xyce/run.sh makes them again."""
+import hashlib, json, sys
 import numpy as np
 
 raw = sys.argv[1]
@@ -27,6 +28,21 @@ def equations(n):
     return a[:, 0], a[:, 1:]
 
 
+sums = dict(reversed(l.split()) for l in open(f"{raw}/../xyce/SHA256SUMS"))
+
+
+def xyce(n):
+    name, columns = (f"{n}.csv", slice(1, None)) if n.startswith("bit") else ("lines.csv", LINES[n])
+    data = open(f"{raw}/../xyce/{name}", "rb").read()
+    if hashlib.sha256(data).hexdigest() != sums[name]:
+        sys.exit(f"xyce/{name} is not the file that was stored")
+    a = np.loadtxt(data.decode().splitlines(), delimiter=",", skiprows=1)
+    return a[:, 0], a[:, columns]
+
+
+LINES = {"line-matched": slice(1, 3), "line-open": slice(3, 5), "line-short": slice(5, 7)}
+
+
 def noted(n, key):
     return float(next(l for l in open(f"{raw}/gnostic/{n}.csv") if l.startswith(f"# {key} ")).split()[-1])
 
@@ -39,7 +55,7 @@ def cross(t, v, level, up, after=0.0):
 
 
 delay = 0.1 * np.sqrt(3) / 299792458
-arms = dict(gnostic=rust, ngspice=spice, equations=equations)
+arms = dict(gnostic=rust, ngspice=spice, equations=equations, Xyce=xyce)
 for name, gamma in [("matched", 0), ("open", 1), ("short", -1)]:
     for arm, load in arms.items():
         t, v = load(f"line-{name}")
@@ -65,20 +81,25 @@ for bit, up in [("one", True), ("zero", False)]:
         # From just before the amplifiers start to the closing of the row.
         if arm == "gnostic":
             e = noted(f"bit-{bit}", "supply_during_restore_J")
-        elif arm == "ngspice":
+        elif arm in ("ngspice", "Xyce"):
             m = (t >= 6e-9) & (t <= 32e-9)
             e = np.trapezoid(-v[m, 6], t[m])
+            if arm == "Xyce":
+                # Its netlist also adds the energy up by itself, as the voltage of a capacitor: 1 V for 1 pJ.
+                own = np.diff(np.interp([6e-9, 32e-9], t, v[:, 7]))[0] * 1e3
+                gate(f"bit {bit}, Xyce: energy added up inside the netlist", "fJ", own, 0.005 * e * 1e15, e * 1e15)
         else:
             e = np.diff(np.interp([6e-9, 32e-9], t, v[:, 6]))[0]
         energy[arm, bit] = e
         seen[arm, "restored"] = cross(t, v[:, 2], 0.95 if up else 0.05, up, 6.5e-9)
-    for other in ["ngspice", "equations"]:
+    for one, other in [("gnostic", "ngspice"), ("gnostic", "equations"), ("gnostic", "Xyce"), ("ngspice", "Xyce"), ("equations", "Xyce")]:
         for k, n in enumerate(names):
-            gate(f"bit {bit}, gnostic against {other}: largest difference of {n}", "mV",
-                 np.abs(seen["gnostic"][k] - seen[other][k]).max() * 1e3, 1)
-        gate(f"bit {bit}, gnostic against {other}: restore time", "ps", (seen["gnostic", "restored"] - seen[other, "restored"]) * 1e12, 5)
-        a, b = energy["gnostic", bit], energy[other, bit]
-        gate(f"bit {bit}, {other}: supply energy during restore", "fJ", b * 1e15, 0.005 * a * 1e15, a * 1e15)
+            gate(f"bit {bit}, {one} against {other}: largest difference of {n}", "mV",
+                 np.abs(seen[one][k] - seen[other][k]).max() * 1e3, 1)
+        gate(f"bit {bit}, {one} against {other}: restore time", "ps", (seen[one, "restored"] - seen[other, "restored"]) * 1e12, 5)
+        a, b = energy[one, bit], energy[other, bit]
+        against = "" if one == "gnostic" else f" against {one}"
+        gate(f"bit {bit}, {other}: supply energy during restore{against}", "fJ", b * 1e15, 0.005 * a * 1e15, a * 1e15)
 a, b = [np.genfromtxt(f"{raw}/{w}/lost-below.csv", delimiter=",", comments="#", skip_header=k)[-2:, 1] for w, k in [("gnostic", 2), ("equations", 1)]]
 for m, x, y in zip((0, 10), a, b):
     gate(f"mismatch {m} mV: cell voltage where a one is lost, against equations", "mV", (x - y) * 1e3, 1)

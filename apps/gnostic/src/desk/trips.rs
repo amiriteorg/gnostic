@@ -52,9 +52,21 @@ fn values(d: &Desk) -> Vec<u64> {
 }
 fn megabytes() -> f64 {
     let id = std::process::id().to_string();
-    let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &id]).output();
-    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    text.trim().parse::<f64>().map_or(f64::NAN, |k| k / 1024.0)
+    let ask = |program: &str, args: &[&str]| {
+        let out = std::process::Command::new(program).args(args).output();
+        out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+    };
+    let kib = if cfg!(windows) {
+        resident(&ask("tasklist", &["/FI", &format!("PID eq {id}"), "/FO", "CSV", "/NH"]))
+    } else {
+        ask("ps", &["-o", "rss=", "-p", &id]).trim().parse::<f64>().ok()
+    };
+    kib.map_or(f64::NAN, |k| k / 1024.0)
+}
+/// KiB in the last column of what Windows says about a process. Its thousands sign depends on the system's language.
+fn resident(line: &str) -> Option<f64> {
+    let last = line.trim().strip_prefix('"')?.rsplit("\",\"").next()?;
+    last.chars().filter(char::is_ascii_digit).collect::<String>().parse().ok()
 }
 /// Physical pixels between two places of the picture.
 fn pixels(h: &dyn Hands, a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -617,4 +629,20 @@ fn levels(h: &mut dyn Hands, gates: &mut Vec<Gate>) -> Done {
         &s.observation,
     ));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_memory_is_read_in_every_language() {
+        for sign in [".", ",", " ", "\u{a0}", "\u{fffd}", ""] {
+            let line = format!("\"gnostic.exe\",\"10796\",\"Console\",\"1\",\"1{sign}228{sign}276 K\"\r\n");
+            assert_eq!(resident(&line), Some(1_228_276.0), "{line}");
+        }
+        assert_eq!(resident("INFO: No tasks are running which match the specified criteria.\r\n"), None);
+        assert_eq!(resident(""), None);
+        let here = megabytes();
+        assert!(here > 0.5 && here < 1e5, "{here}");
+    }
 }

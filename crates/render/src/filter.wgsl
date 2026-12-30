@@ -19,13 +19,15 @@ struct Params {
 @group(0) @binding(2) var<storage, read> seen: array<vec4f>;
 @group(0) @binding(3) var<storage, read> source: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> goal: array<vec4f>;
-// What the last picture saw; for `renew` what `news` found.
+// What the last picture saw; for `agree` what `news` found, and for `renew` what `agree` made of it.
 @group(0) @binding(5) var<storage, read> was: array<vec4f>;
 
 // Samples at rest until nothing is left of the picture in motion.
 const PRIOR = 96.0;
 fn bright(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 struct Face { id: u32, normal: vec3f, blur: f32 }
+// The surface that cells smaller than pixels make together.
+const CELLS = 0x3fffffffu;
 // Radius in pixels over which the lens spreads what a pixel shows, from its depth along the ray.
 fn blur(k: u32, t: f32) -> f32 {
     if params.sharp.w == 0.0 { return 0.0; }
@@ -44,7 +46,7 @@ fn named(s: vec4f, r: f32) -> Face {
     var id = bits & 0x7fffffffu;
     // Far above the cells, a pixel sees one of thousands. They count as one surface there.
     if params.together == 1u && (bitcast<u32>(s.w) != 0xffffffffu || (params.between > 0u && (bits & 0x3fffffffu) == params.between)) {
-        return Face(0x3fffffffu, vec3f(0.0, 0.0, 1.0), r); }
+        return Face(CELLS, vec3f(0.0, 0.0, 1.0), r); }
     return Face(id, vec3f(n, up * sqrt(max(1.0 - dot(n, n), 0.0))), r);
 }
 // How much what pixel `k` shows belongs to the same surface, from 0 to 1.
@@ -73,7 +75,7 @@ fn curve(f: f32) -> vec4f {
 }
 fn line(f: f32) -> vec4f { return vec4f(0.0, 1.0 - f, f, 0.0); }
 
-// One over the angle from which on old light counts half.
+// One over the angle from which on old light counts half, where there is little noise. See `calm`.
 const TURNED = 160.0;
 // Take over what the last picture knew about the places that this one shows.
 @compute @workgroup_size(8, 8)
@@ -144,10 +146,8 @@ fn carry(@builtin(global_invocation_id) id: vec3u) {
             c = select(straight.xyz / got, clamp(smooth_, low, high), all_there);
             spread /= got;
             n = min(n / got, params.most);
-            // A corner that is mostly hidden is not worth as much, and neither is what was seen from another side: it
-            // mirrored something else.
-            let turned = length(cross(normalize(q), along)) * TURNED;
-            n *= smoothstep(0.0, 0.5, got) / (1.0 + turned * turned);
+            // A corner that is mostly hidden is not worth as much.
+            n *= smoothstep(0.0, 0.5, got);
         } else { n = 0.0; spread = 0.0; }
     }
     goal[k] = vec4f(c, packed(spread, n));
@@ -196,6 +196,73 @@ fn news(@builtin(global_invocation_id) id: vec3u) {
     let spread = unpacked(source[k].w).x;
     goal[k] = vec4f(d, max(square / w - l * l, spread * spread / m) / count);
 }
+// Blocks from one of the windows below to the next.
+const APART = 6;
+// A reflection that wanders over a wide area changes it a little in every frame, too little for one window of `news` to
+// tell from chance. Twenty-five of them together can tell. What they agree on is taken over first, then what the own
+// window says beyond that, each less the more it could be chance. Here too the weights fall off evenly to all sides, or
+// a pattern would grow from frame to frame. `goal` gets the change that counts, and the spread of a single sample over
+// the light there, below zero where nobody can tell.
+@compute @workgroup_size(8, 8)
+fn agree(@builtin(global_invocation_id) id: vec3u) {
+    let first = id.xy * params.side + params.new_one;
+    if any(first >= params.size) { return; }
+    let k = first.y * params.size.x + first.x;
+    let own = face(k);
+    var wide = vec3f(0.0);
+    var chance = 0.0;
+    var usual = 0.0;
+    var level = 0.0;
+    var spread = 0.0;
+    var w = 0.0;
+    for (var y = -2; y <= 2; y++) {
+        for (var x = -2; x <= 2; x++) {
+            let q = vec2i(first) + i32(params.side) * APART * vec2i(x, y);
+            if any(q < vec2i(0)) || any(q >= vec2i(params.size)) { continue; }
+            let j = u32(q.y) * params.size.x + u32(q.x);
+            let there = was[j];
+            if there.w < 0.0 { continue; }
+            let a = alike(own, j) * f32((3 - abs(x)) * (3 - abs(y)));
+            wide += a * there.xyz;
+            chance += a * a * there.w;
+            usual += a * there.w;
+            let old = source[j];
+            let one = unpacked(old.w).x;
+            level += a * bright(old.xyz);
+            spread += a * one * one;
+            w += a;
+        }
+    }
+    let here = was[k];
+    // The own window alone has a weight of 9.
+    if w <= 18.0 { wide = vec3f(0.0); } else { wide = beyond(wide / w, chance / (w * w)); }
+    var known = w > 18.0;
+    if here.w >= 0.0 {
+        // A window that got no bright sample looks calmer than it is. Trusted as such it would only ever make the
+        // picture darker, so it counts as at least half as noisy as those around it.
+        wide += beyond(here.xyz - wide, max(here.w, 0.5 * usual / w));
+        known = true;
+    }
+    goal[k] = vec4f(wide, select(-1.0, sqrt(spread * w) / max(level, 1e-9), known));
+}
+// What is left of a difference when chance alone would make one with this variance.
+fn beyond(d: vec3f, chance: f32) -> vec3f {
+    let l = bright(d);
+    return d * max(1.0 - 4.0 * chance / max(l * l, 1e-12), 0.0);
+}
+// What was seen from another side mirrored something else, so it is not worth as much: by how much it turned since.
+fn turned(id: vec2u, far: f32) -> f32 {
+    // The backdrop has only a direction.
+    if far <= 0.0 { return 0.0; }
+    let p = (vec2f(id) + 0.5) / vec2f(params.size) * 2.0 - 1.0;
+    let along = normalize(params.into.xyz + params.right.xyz * p.x - params.up.xyz * p.y);
+    return length(cross(normalize(along * far - params.old_eye.xyz), along)) * TURNED;
+}
+// Where every sample is far off the mean, old light that is a little wrong is still better than few samples, and is kept
+// longer. The noise has to be that of the whole surroundings: by its own noise a dark pixel would keep its light longer
+// than a bright one, and the picture would get darker. There is an end to it, or one rare bright sample would stay too long.
+// Among cells smaller than pixels the samples differ because the cells do, and that pattern moves with the eye.
+fn calm(noisy: f32, own: u32) -> f32 { return select(max(1.0 / sqrt(1.0 + noisy * noisy), 0.4), 1.0, own == CELLS); }
 const NEXT = array<vec2i, 9>(vec2i(0), vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1), vec2i(1, 1), vec2i(1, -1), vec2i(-1, 1), vec2i(-1, -1));
 @compute @workgroup_size(8, 8)
 fn renew(@builtin(global_invocation_id) id: vec3u) {
@@ -223,10 +290,9 @@ fn renew(@builtin(global_invocation_id) id: vec3u) {
             let a = alike(own, j);
             if a > most { most = a; best = there; }
         }
-        if best.w >= 0.0 {
-            let l = bright(best.xyz);
-            c = max(c + best.xyz * max(1.0 - 4.0 * best.w / max(l * l, 1e-12), 0.0), vec3f(0.0));
-        }
+        if best.w >= 0.0 { c = max(c + best.xyz, vec3f(0.0)); }
+        let t = turned(id.xy, seen[k].x) * calm(max(best.w, 0.0), own.id);
+        n /= 1.0 + t * t;
     }
     if all(id.xy % params.side == params.new_one) {
         let own_light = sum[k].xyz / m;

@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+/// The card. Copies stand for the same one.
+#[derive(Clone)]
 pub struct Gpu {
     pub adapter: wgpu::Adapter,
     pub device: wgpu::Device,

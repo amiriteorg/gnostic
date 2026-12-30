@@ -13,6 +13,10 @@ workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# To see what a slow driver looks like. Never in the program that is handed out.
+slow-start = ["gnostic-render/slow-start"]
+
 [dependencies]
 gnostic-world = { workspace = true }
 gnostic-navigation = { workspace = true }

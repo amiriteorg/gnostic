@@ -1,0 +1,17 @@
+R04: the same ramp into three lines of 100 mm, one ending in its own resistance, one open, one shorted
+.param LENGTH=0.1 SLOWNESS={sqrt(3)/299792458} RLINE=50
+VRAMP ramp 0 PWL(0 0 10p 1)
+RA ramp nearA {RLINE}
+RB ramp nearB {RLINE}
+RC ramp nearC {RLINE}
+TA nearA 0 farA 0 Z0={RLINE} TD={LENGTH*SLOWNESS}
+TB nearB 0 farB 0 Z0={RLINE} TD={LENGTH*SLOWNESS}
+TC nearC 0 farC 0 Z0={RLINE} TD={LENGTH*SLOWNESS}
+REND farA 0 {RLINE}
+RLEAK farB 0 1e12
+VSHORT farC 0 0
+.options timeint method=trap reltol=1e-6 abstol=1e-9
+.tran 1p 1800p 0 1p
+.options output initial_interval=1p
+.print tran format=csv file=lines.csv precision=10 V(nearA) V(farA) V(nearB) V(farB) V(nearC) V(farC)
+.end

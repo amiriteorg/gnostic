@@ -5,35 +5,38 @@ there hold the same numbers?
 
 **Answer.** Yes, on a 16-core x86 machine under Linux, against the Apple M5 Pro on which everything else was recorded.
 
-| | Source `1d46f752` | Source `2257a652` |
-|---|---|---|
-| audit | 20 of 20 | 20 of 20 |
-| r01 | 39 of 39 | 39 of 39 |
-| line | 21 of 21 | 21 of 21 |
-| dram | 48 of 48 | 48 of 48 |
-| board | 50 of 50 | 69 of 69 |
-| board-read-01 | 37 of 37 | 45 of 45 |
-| optics, with Vulkan in software | 42 of 42 | not run |
-| unit tests | 129 of 129 | 135 of 135 |
+| | Source `1d46f752` | Source `2257a652` | Source `a8b8de47` |
+|---|---|---|---|
+| audit | 20 of 20 | 20 of 20 | 20 of 20 |
+| r01 | 39 of 39 | 39 of 39 | 39 of 39 |
+| line | 21 of 21 | 21 of 21 | 21 of 21 |
+| dram | 48 of 48 | 48 of 48 | 48 of 48 |
+| board | 50 of 50 | 69 of 69 | 69 of 69 |
+| board-read-01 | 37 of 37 | 45 of 45 | 45 of 45 |
+| optics, with Vulkan in software | 42 of 42 | not run | not run |
+| unit tests | 129 of 129 | 135 of 135 | 170 of 170 |
 
 **The run, number by number** ([same-run.py](../../tools/same-run.py)). It follows the log of both runs and compares what stands
 at the same place. Digests are left out: one last digit that differs changes them.
 
-| | `1d46f752` | `2257a652` |
-|---|---|---|
-| Numbers | 1 011 100 | 1 010 305 |
-| Equal to the last bit | 522 147 | 491 100 |
-| Anything else that differs | 0 | 0 |
-| Furthest apart: a measure of error | 5.0e-7 | 6.1e-7 |
-| Furthest apart among physical quantities: energy stored in the board | 4.8e-10 | 4.2e-10 |
+| | `1d46f752` | `2257a652` | `a8b8de47` |
+|---|---|---|---|
+| Numbers | 1 011 100 | 1 010 305 | 1 010 305 |
+| Equal to the last bit | 522 147 | 491 100 | 491 100 |
+| Anything else that differs | 0 | 0 | 0 |
+| Furthest apart: a measure of error | 5.0e-7 | 6.1e-7 | 6.1e-7 |
+| Furthest apart among physical quantities: energy stored in the board | 4.8e-10 | 4.2e-10 | 4.2e-10 |
 
 Shares are of the largest value of the same kind.
 
 **Why not equal to the last bit.** Probably because the two systems round sine, exponential and the like differently. It was
 not looked into. A run's digest therefore proves sameness on one machine only.
 
-**Not run there:** the pictures, their speed, and the outside programs (KLayout, ngspice, preCICE). The machine has no graphics
-card that could be used.
+**Not run there:** the pictures, their speed, and some of the outside programs (KLayout, ngspice, preCICE). The machine has no
+graphics card that could be used. pbrt-v4 and Xyce were built and run there ([R02](../E05/r02/REPORT.md),
+[R04](../E07/r04/REPORT.md)).
+
+**A third machine**, a Windows laptop with an NVIDIA card, ran the pictures and their speed ([E05](../E05/REPORT.md#frame-times)).
 
 ## Repeat
 

@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "case": "look",
-  "command": "verify look --refine 1 --report bench/pass/20261230T0256Z-2257a6521586/gates",
+  "command": "verify look --refine 1 --report bench/pass/20261230T1437Z-a8b8de475798/gates",
   "refine": 1,
-  "source": "2257a65215869363f4aeca93194ed25326e0ca9681f07039411d8744989d1278",
+  "source": "a8b8de47579889aea803fc37f564bb0c97a3e5df7cc5317285bd917969127bc0",
   "machine": "macos aarch64 Apple M5 Pro 27.2.1",
-  "seconds": 1303.043292792,
+  "seconds": 644.071082667,
   "passed": 95,
   "gates": [
     {
@@ -78,7 +78,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.011767351116305582,
+      "actual": 0.011767353702396574,
       "rule": "AtMost",
       "basis": "docket 5; 262144 and 131072 samples, own noise 5.9e-3 and 8.4e-3, no denoising"
     },
@@ -87,7 +87,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0000507694542073,
+      "actual": 1.0000507691964342,
       "rule": {
         "Within": 0.005
       },
@@ -116,7 +116,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.009835860011054956,
+      "actual": 0.009835871123326893,
       "rule": "AtMost",
       "basis": "docket 5; 49728 and 24864 samples, own noise 5.7e-3 and 8.1e-3, no denoising"
     },
@@ -125,7 +125,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0003639550729637,
+      "actual": 1.0003639068144594,
       "rule": {
         "Within": 0.005
       },
@@ -154,7 +154,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.010171212942107807,
+      "actual": 0.010171215512454533,
       "rule": "AtMost",
       "basis": "docket 5; 49280 and 24640 samples, own noise 5.6e-3 and 8.0e-3, no denoising"
     },
@@ -163,7 +163,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9997897526008839,
+      "actual": 0.9997897516992448,
       "rule": {
         "Within": 0.005
       },
@@ -192,7 +192,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.009138387265526706,
+      "actual": 0.009138387229078797,
       "rule": "AtMost",
       "basis": "docket 5; 36608 and 18304 samples, own noise 5.6e-3 and 7.9e-3, no denoising"
     },
@@ -201,7 +201,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0005078931386497,
+      "actual": 1.0005078952574777,
       "rule": {
         "Within": 0.005
       },
@@ -230,7 +230,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.009567600319864618,
+      "actual": 0.009567599304647198,
       "rule": "AtMost",
       "basis": "docket 5; 33984 and 16992 samples, own noise 5.6e-3 and 7.9e-3, no denoising"
     },
@@ -239,7 +239,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0001963880529925,
+      "actual": 1.0001963886728475,
       "rule": {
         "Within": 0.005
       },
@@ -268,7 +268,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.009689037233036522,
+      "actual": 0.009689036621659916,
       "rule": "AtMost",
       "basis": "docket 5; 17088 and 8544 samples, own noise 5.6e-3 and 7.9e-3, no denoising"
     },
@@ -277,7 +277,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9993709511494865,
+      "actual": 0.999370951901003,
       "rule": {
         "Within": 0.005
       },
@@ -306,7 +306,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.010371458829750733,
+      "actual": 0.010371459771265997,
       "rule": "AtMost",
       "basis": "docket 5; 47424 and 23712 samples, own noise 5.7e-3 and 8.1e-3, no denoising"
     },
@@ -315,7 +315,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.99976384393088,
+      "actual": 0.9997638438056631,
       "rule": {
         "Within": 0.005
       },
@@ -344,7 +344,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.010573740294102943,
+      "actual": 0.010573740364440944,
       "rule": "AtMost",
       "basis": "docket 5; 44000 and 22000 samples, own noise 5.7e-3 and 8.0e-3, no denoising"
     },
@@ -353,7 +353,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9984175496051676,
+      "actual": 0.9984175491216637,
       "rule": {
         "Within": 0.005
       },
@@ -382,7 +382,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.010180707389789163,
+      "actual": 0.010180705543826569,
       "rule": "AtMost",
       "basis": "docket 5; 30080 and 15040 samples, own noise 5.7e-3 and 8.0e-3, no denoising"
     },
@@ -391,7 +391,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0000519865631814,
+      "actual": 1.000051982406146,
       "rule": {
         "Within": 0.005
       },
@@ -420,7 +420,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.011023384003804398,
+      "actual": 0.011023384270688844,
       "rule": "AtMost",
       "basis": "docket 5; 21120 and 10560 samples, own noise 6.2e-3 and 8.8e-3, no denoising"
     },
@@ -429,7 +429,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9997268897027816,
+      "actual": 0.9997268899057431,
       "rule": {
         "Within": 0.005
       },
@@ -440,18 +440,18 @@
       "name": "pixels with a part farther than 45 um from its place in the plain solids",
       "unit": "",
       "expected": 0.001,
-      "actual": 6.944444444444445e-6,
+      "actual": 0.00001388888888888889,
       "rule": "AtMost",
-      "basis": "1 of 144000 pixels, {(\"track\", \"pad\"): 1}; 60 show another part or place; ink, solder and capacitors are left out"
+      "basis": "2 of 144000 pixels, {(\"track\", \"pad\"): 2}; 61 show another part or place; ink, solder and capacitors are left out"
     },
     {
       "case": "E05 Board, as it looks",
       "name": "pixels where screen and reference name different things",
       "unit": "",
       "expected": 0.001,
-      "actual": 0.0,
+      "actual": 6.944444444444445e-6,
       "rule": "AtMost",
-      "basis": "0 of 144000 pixels, all on edges"
+      "basis": "1 of 144000 pixels, all on edges"
     },
     {
       "case": "E05 Board, as it looks",
@@ -467,7 +467,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.011078740302416255,
+      "actual": 0.01107678346398325,
       "rule": "AtMost",
       "basis": "docket 5; 4960 and 2480 samples, own noise 5.9e-3 and 8.4e-3, no denoising"
     },
@@ -476,7 +476,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.999846514235874,
+      "actual": 0.9998470259000116,
       "rule": {
         "Within": 0.005
       },
@@ -514,7 +514,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.00877054756226374,
+      "actual": 0.008767872604807074,
       "rule": "AtMost",
       "basis": "docket 5; 173824 and 86912 samples, own noise 6.3e-3 and 8.9e-3, no denoising"
     },
@@ -523,7 +523,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0007482384682287,
+      "actual": 1.000749345112238,
       "rule": {
         "Within": 0.005
       },
@@ -534,18 +534,18 @@
       "name": "pixels with a part farther than 45 um from its place in the plain solids",
       "unit": "",
       "expected": 0.001,
-      "actual": 0.00007638888888888889,
+      "actual": 0.00010416666666666667,
       "rule": "AtMost",
-      "basis": "11 of 144000 pixels, {(\"track\", \"pad\"): 11}; 11425 show another part or place; ink, solder and capacitors are left out"
+      "basis": "15 of 144000 pixels, {(\"track\", \"pad\"): 15}; 11431 show another part or place; ink, solder and capacitors are left out"
     },
     {
       "case": "E05 Edge connector, as it looks",
       "name": "pixels where screen and reference name different things",
       "unit": "",
       "expected": 0.001,
-      "actual": 0.0,
+      "actual": 0.000041666666666666665,
       "rule": "AtMost",
-      "basis": "0 of 144000 pixels, all on edges"
+      "basis": "6 of 144000 pixels, all on edges"
     },
     {
       "case": "E05 Edge connector, as it looks",
@@ -561,7 +561,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.010041557660841102,
+      "actual": 0.010037856687721732,
       "rule": "AtMost",
       "basis": "docket 5; 30944 and 15472 samples, own noise 5.7e-3 and 8.0e-3, no denoising"
     },
@@ -570,7 +570,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9998616222926521,
+      "actual": 0.9998607219607926,
       "rule": {
         "Within": 0.005
       },
@@ -608,7 +608,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.01003226770574719,
+      "actual": 0.01003280617094555,
       "rule": "AtMost",
       "basis": "docket 5; 47264 and 23632 samples, own noise 5.7e-3 and 8.1e-3, no denoising"
     },
@@ -617,7 +617,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0002225617705327,
+      "actual": 1.0002245130209895,
       "rule": {
         "Within": 0.005
       },
@@ -655,7 +655,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.010330467352864315,
+      "actual": 0.010330546599314948,
       "rule": "AtMost",
       "basis": "docket 5; 31200 and 15600 samples, own noise 5.9e-3 and 8.4e-3, no denoising"
     },
@@ -664,7 +664,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9997147050724711,
+      "actual": 0.999714677826573,
       "rule": {
         "Within": 0.005
       },
@@ -702,7 +702,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.009577197534423945,
+      "actual": 0.009577197200702055,
       "rule": "AtMost",
       "basis": "docket 5; 16992 and 8496 samples, own noise 5.7e-3 and 8.0e-3, no denoising"
     },
@@ -711,7 +711,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9996766218496284,
+      "actual": 0.9996766224206629,
       "rule": {
         "Within": 0.005
       },
@@ -749,7 +749,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.009556334845724653,
+      "actual": 0.009556335337563492,
       "rule": "AtMost",
       "basis": "docket 5; 42240 and 21120 samples, own noise 5.8e-3 and 8.2e-3, no denoising"
     },
@@ -758,7 +758,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9989593583966097,
+      "actual": 0.9989592927344648,
       "rule": {
         "Within": 0.005
       },
@@ -778,9 +778,9 @@
       "name": "pixels where screen and reference name different things",
       "unit": "",
       "expected": 0.001,
-      "actual": 0.00010416666666666667,
+      "actual": 0.00011111111111111112,
       "rule": "AtMost",
-      "basis": "15 of 144000 pixels, all on edges"
+      "basis": "16 of 144000 pixels, all on edges"
     },
     {
       "case": "E05 Memory array, as it looks",
@@ -796,7 +796,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.00965683966730457,
+      "actual": 0.009656840285058994,
       "rule": "AtMost",
       "basis": "docket 5; 2944 and 1472 samples, own noise 5.6e-3 and 8.0e-3, no denoising"
     },
@@ -805,7 +805,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 1.0002869532908423,
+      "actual": 1.0002869530946357,
       "rule": {
         "Within": 0.005
       },
@@ -872,9 +872,9 @@
       "name": "pixels where screen and reference name different things",
       "unit": "",
       "expected": 0.001,
-      "actual": 0.00002777777777777778,
+      "actual": 0.00003472222222222222,
       "rule": "AtMost",
-      "basis": "4 of 144000 pixels, all on edges"
+      "basis": "5 of 144000 pixels, all on edges"
     },
     {
       "case": "E05 Memory cell, as it looks",
@@ -890,7 +890,7 @@
       "name": "screen against the double-precision path reference, RMS radiance",
       "unit": "",
       "expected": 0.02,
-      "actual": 0.012016665243742695,
+      "actual": 0.012016845332126984,
       "rule": "AtMost",
       "basis": "docket 5; 52736 and 26368 samples, own noise 6.2e-3 and 8.7e-3, no denoising"
     },
@@ -899,7 +899,7 @@
       "name": "mean radiance, screen over reference",
       "unit": "",
       "expected": 1.0,
-      "actual": 0.9992174418748156,
+      "actual": 0.9992177839035175,
       "rule": {
         "Within": 0.005
       },

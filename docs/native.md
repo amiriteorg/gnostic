@@ -22,6 +22,19 @@ cargo run --release -p gnostic -- open runs/base runs/cooled --offline
 
 Newton's rings, the calibration case, opens with `gnostic open rings`.
 
+The window opens before the run is read, and says so while it waits. The first start takes longer than later ones, because
+the driver of the graphics card translates the programs that work out the light; some drivers need more than a minute for
+it. The window says how many of them are ready. All this time it can be moved, resized and closed. The picture comes as soon as its own parts are ready, and the line below it says what is still
+missing. Drivers usually keep the result. To watch a first start with times:
+
+```
+RUST_LOG=info cargo run --release -p gnostic --example first-start -- runs/base
+```
+
+With `--read-for 1.5` reading the run takes one and a half seconds longer. A machine that knows the programs already is fast. With `--features slow-start` every part takes `GNOSTIC_SLOW` times one to
+five seconds longer, and the shader named in `GNOSTIC_BREAK`, for example `filter`, gets a mistake. Neither is in the program
+without that feature.
+
 ## Move about
 
 | | |
@@ -58,11 +71,13 @@ What is drawn for the eye is a separate set of solids. No solver reads it.
 | Command | What it does |
 |---|---|
 | `tools/pass.sh` | every gate, recorded with the digest of the source; no frame times |
-| `gnostic-cli verify <case> --refine 2 --report DIR` | one case: line, dram, r01, board, board-read-01, optics, look |
+| `gnostic-cli verify <case> --refine 2 --report DIR` | one case: line, dram, r01, board, board-read-01, optics, look, outline |
 | `gnostic trips runs/base --out DIR` | a hundred trips from a pad to one cell and back |
 | `gnostic journey runs/base --out DIR [--window]` | the whole journey with presses, drags and the wheel |
-| `gnostic motion runs/base --out DIR` | what the window shows while the view turns, against the picture at rest; `--stop K` for one stop |
+| `gnostic motion runs/base --size 1920x1080 --out DIR` | what the window shows while the view turns, against the picture at rest; `--stop K` for one stop. The limits hold for this window and for 1440 x 900, which is the size without `--size` |
 | `gnostic measure runs/base` | frame times in a real window |
+| `gnostic beside runs/base OTHER ITS_RUN` | whole frames against another build of the program, one from each in turn, without a window |
+| `gnostic-cli speed --save DIR`, then `--against`, `--same`, `--count` with it | the samples alone against a kept version: time, whether the picture is the same, and what a ray looks at |
 | `bench/E06/r03/run.sh` | the package's STEP file against the layout and the program's own scene |
 | `python3 tools/same-run.py RUN OTHER` | two runs number by number, for example from two machines |
 

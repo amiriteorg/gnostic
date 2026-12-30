@@ -96,6 +96,38 @@
   "passed": true
  },
  {
+  "name": "line matched, Xyce: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, Xyce: near level after the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, Xyce: far level",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line matched, Xyce: half-way arrival",
+  "unit": "ps",
+  "expected": 577.7499604639411,
+  "actual": 577.749960464,
+  "limit": 1,
+  "passed": true
+ },
+ {
   "name": "line open, gnostic: near level before the echo",
   "unit": "V",
   "expected": 0.5,
@@ -192,6 +224,38 @@
   "passed": true
  },
  {
+  "name": "line open, Xyce: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, Xyce: near level after the echo",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 0.99999999995,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, Xyce: far level",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 0.99999999995,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line open, Xyce: half-way arrival",
+  "unit": "ps",
+  "expected": 577.7499604639411,
+  "actual": 577.7499604642,
+  "limit": 1,
+  "passed": true
+ },
+ {
   "name": "line short, gnostic: near level before the echo",
   "unit": "V",
   "expected": 0.5,
@@ -264,6 +328,30 @@
   "passed": true
  },
  {
+  "name": "line short, Xyce: near level before the echo",
+  "unit": "V",
+  "expected": 0.5,
+  "actual": 0.5,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, Xyce: near level after the echo",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 4.509662786933153e-17,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
+  "name": "line short, Xyce: far level",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 0.0,
+  "limit": 1e-06,
+  "passed": true
+ },
+ {
   "name": "bit one, gnostic: shared level on the bit line at 6 ns",
   "unit": "V",
   "expected": 0.5454545454545454,
@@ -309,6 +397,30 @@
   "expected": 1.0,
   "actual": 0.9999943478705,
   "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit one, Xyce: shared level on the bit line at 6 ns",
+  "unit": "V",
+  "expected": 0.5454545454545454,
+  "actual": 0.54542426957,
+  "limit": 0.0001,
+  "passed": true
+ },
+ {
+  "name": "bit one, Xyce: cell at the end",
+  "unit": "V",
+  "expected": 1.0,
+  "actual": 0.99999434789,
+  "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit one, Xyce: energy added up inside the netlist",
+  "unit": "fJ",
+  "expected": 158.0761341763545,
+  "actual": 158.07613323088998,
+  "limit": 0.7903806708817724,
   "passed": true
  },
  {
@@ -392,6 +504,126 @@
   "passed": true
  },
  {
+  "name": "bit one, gnostic against Xyce: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.0530093311028601,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against Xyce: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.049729869982934743,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against Xyce: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.019074244100081295,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, gnostic against Xyce: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": -0.012667430594609732,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit one, Xyce: supply energy during restore",
+  "unit": "fJ",
+  "expected": 158.07589081700002,
+  "actual": 158.0761341763545,
+  "limit": 0.7903794540850001,
+  "passed": true
+ },
+ {
+  "name": "bit one, ngspice against Xyce: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.04197282855289419,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, ngspice against Xyce: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.032248615145474835,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, ngspice against Xyce: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.025589846200047006,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, ngspice against Xyce: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": -0.02434628506601203,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit one, Xyce: supply energy during restore against ngspice",
+  "unit": "fJ",
+  "expected": 158.07586746108066,
+  "actual": 158.0761341763545,
+  "limit": 0.7903793373054032,
+  "passed": true
+ },
+ {
+  "name": "bit one, equations against Xyce: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.0016129068000081404,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, equations against Xyce: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.0020737272130007603,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, equations against Xyce: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.010700888700032607,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit one, equations against Xyce: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": 0.002021702566315529,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit one, Xyce: supply energy during restore against equations",
+  "unit": "fJ",
+  "expected": 158.07616958242616,
+  "actual": 158.0761341763545,
+  "limit": 0.7903808479121308,
+  "passed": true
+ },
+ {
   "name": "bit zero, gnostic: shared level on the bit line at 6 ns",
   "unit": "V",
   "expected": 0.45454545454545453,
@@ -437,6 +669,30 @@
   "expected": 0.0,
   "actual": 2.593555709367e-06,
   "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, Xyce: shared level on the bit line at 6 ns",
+  "unit": "V",
+  "expected": 0.45454545454545453,
+  "actual": 0.45455378319,
+  "limit": 0.0001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, Xyce: cell at the end",
+  "unit": "V",
+  "expected": 0.0,
+  "actual": 2.5935557093e-06,
+  "limit": 0.001,
+  "passed": true
+ },
+ {
+  "name": "bit zero, Xyce: energy added up inside the netlist",
+  "unit": "fJ",
+  "expected": 158.70998258557447,
+  "actual": 158.71000035340603,
+  "limit": 0.7935499129278722,
   "passed": true
  },
  {
@@ -517,6 +773,126 @@
   "expected": 158.709780583,
   "actual": 158.71004822456644,
   "limit": 0.7935489029149999,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against Xyce: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.049729869432933727,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against Xyce: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.0530093269028864,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against Xyce: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.013836723190004119,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, gnostic against Xyce: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": 0.20366995109798255,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit zero, Xyce: supply energy during restore",
+  "unit": "fJ",
+  "expected": 158.709780583,
+  "actual": 158.70998258557447,
+  "limit": 0.7935489029149999,
+  "passed": true
+ },
+ {
+  "name": "bit zero, ngspice against Xyce: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.03224862383030547,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, ngspice against Xyce: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.04197274069306367,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, ngspice against Xyce: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.005419545700019457,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, ngspice against Xyce: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": -0.027418298893282147,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit zero, Xyce: supply energy during restore against ngspice",
+  "unit": "fJ",
+  "expected": 158.70978992067057,
+  "actual": 158.70998258557447,
+  "limit": 0.7935489496033529,
+  "passed": true
+ },
+ {
+  "name": "bit zero, equations against Xyce: largest difference of BL",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.002073726829250437,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, equations against Xyce: largest difference of BLB",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.0016128669999559975,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, equations against Xyce: largest difference of cell",
+  "unit": "mV",
+  "expected": 0.0,
+  "actual": 0.005777291993000304,
+  "limit": 1,
+  "passed": true
+ },
+ {
+  "name": "bit zero, equations against Xyce: restore time",
+  "unit": "ps",
+  "expected": 0.0,
+  "actual": -0.0006495525178296866,
+  "limit": 5,
+  "passed": true
+ },
+ {
+  "name": "bit zero, Xyce: supply energy during restore against equations",
+  "unit": "fJ",
+  "expected": 158.71004822456644,
+  "actual": 158.70998258557447,
+  "limit": 0.7935502411228321,
   "passed": true
  },
  {

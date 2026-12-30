@@ -1,7 +1,7 @@
 [
   {
     "step": "The board",
-    "seconds": 1.23780725,
+    "seconds": 1.2766635,
     "picture": "1-board.png",
     "readings": [],
     "instant": "0.00 ns into the read at 0 s",
@@ -9,7 +9,7 @@
   },
   {
     "step": "The key lamp moved",
-    "seconds": 2.840640209,
+    "seconds": 2.488788542,
     "picture": "2-light.png",
     "readings": [],
     "instant": "0.00 ns into the read at 0 s",
@@ -17,7 +17,7 @@
   },
   {
     "step": "The supply pad picked",
-    "seconds": 4.870549292,
+    "seconds": 4.486246667,
     "picture": null,
     "readings": [
       [
@@ -41,7 +41,7 @@
   },
   {
     "step": "Inside the plated hole",
-    "seconds": 21.207222,
+    "seconds": 14.228556084,
     "picture": "3-barrel.png",
     "readings": [
       [
@@ -65,7 +65,7 @@
   },
   {
     "step": "The via that feeds the chip",
-    "seconds": 29.771241417,
+    "seconds": 19.228477167,
     "picture": "4-via.png",
     "readings": [
       [
@@ -89,7 +89,7 @@
   },
   {
     "step": "The package contact",
-    "seconds": 36.093882334,
+    "seconds": 21.4029025,
     "picture": "5-contact.png",
     "readings": [
       [
@@ -113,7 +113,7 @@
   },
   {
     "step": "Under the return plane",
-    "seconds": 41.267699334,
+    "seconds": 24.806600834,
     "picture": "6-plane.png",
     "readings": [
       [
@@ -127,7 +127,7 @@
   },
   {
     "step": "The memory array",
-    "seconds": 43.549529667,
+    "seconds": 26.496474417,
     "picture": "7-array.png",
     "readings": [
       [
@@ -141,17 +141,17 @@
   },
   {
     "step": "A memory access, paused",
-    "seconds": 52.540556042,
+    "seconds": 35.430909584,
     "picture": "8-access.png",
     "readings": [
       [
         "Cell",
-        "602.2 mV",
+        "596.4 mV",
         "Recorded run. One of 4096 columns with a one, solved as one."
       ],
       [
         "Its bit line",
-        "669.7 mV",
+        "660.3 mV",
         ""
       ],
       [
@@ -160,12 +160,12 @@
         ""
       ]
     ],
-    "instant": "8.86 ns into the read at 0 s",
+    "instant": "8.79 ns into the read at 0 s",
     "observation": "Voltage, painted on"
   },
   {
     "step": "The supply waveform beside the charge",
-    "seconds": 53.518824292,
+    "seconds": 36.386257667,
     "picture": "9-waveform.png",
     "readings": [
       [
@@ -189,7 +189,7 @@
   },
   {
     "step": "Heat after 15 minutes",
-    "seconds": 68.486191292,
+    "seconds": 51.198551959,
     "picture": "10-heat.png",
     "readings": [
       [
@@ -208,7 +208,7 @@
   },
   {
     "step": "Two coolings compared",
-    "seconds": 73.722069834,
+    "seconds": 56.311427917,
     "picture": "11-comparison.png",
     "readings": [
       [
@@ -227,7 +227,7 @@
   },
   {
     "step": "The kept place, first run",
-    "seconds": 78.500233209,
+    "seconds": 60.175656209,
     "picture": "12-kept-base.png",
     "readings": [
       [
@@ -251,7 +251,7 @@
   },
   {
     "step": "The kept place, second run",
-    "seconds": 80.172259667,
+    "seconds": 61.869875292,
     "picture": "13-kept-cooled.png",
     "readings": [
       [
@@ -275,7 +275,7 @@
   },
   {
     "step": "Exported",
-    "seconds": 85.004078667,
+    "seconds": 64.04808625,
     "picture": null,
     "readings": [
       [
@@ -299,7 +299,7 @@
   },
   {
     "step": "Cut open by hand",
-    "seconds": 93.713822709,
+    "seconds": 70.379568042,
     "picture": "15-section.png",
     "readings": [
       [
@@ -323,7 +323,7 @@
   },
   {
     "step": "Read in a small window",
-    "seconds": 95.942355459,
+    "seconds": 72.332605167,
     "picture": "16-small-read.png",
     "readings": [
       [
@@ -347,7 +347,7 @@
   },
   {
     "step": "Heat in a small window",
-    "seconds": 96.960727667,
+    "seconds": 73.333790959,
     "picture": "16-small-heat.png",
     "readings": [
       [
@@ -371,7 +371,7 @@
   },
   {
     "step": "Cooling in a small window",
-    "seconds": 97.996046209,
+    "seconds": 74.330757834,
     "picture": "16-small-cooling.png",
     "readings": [
       [
@@ -395,7 +395,7 @@
   },
   {
     "step": "Light in a small window",
-    "seconds": 100.399353292,
+    "seconds": 75.550632542,
     "picture": "16-small-light.png",
     "readings": [
       [
@@ -419,7 +419,7 @@
   },
   {
     "step": "Section in a small window",
-    "seconds": 101.418269459,
+    "seconds": 76.569708209,
     "picture": "16-small-section.png",
     "readings": [
       [
@@ -443,7 +443,7 @@
   },
   {
     "step": "Export in a small window",
-    "seconds": 102.419281917,
+    "seconds": 77.585863125,
     "picture": "16-small-export.png",
     "readings": [
       [
@@ -467,7 +467,7 @@
   },
   {
     "step": "About in a small window",
-    "seconds": 103.417888584,
+    "seconds": 78.600404292,
     "picture": "16-small-about.png",
     "readings": [
       [
@@ -491,7 +491,7 @@
   },
   {
     "step": "The bit at the edge connector",
-    "seconds": 124.013259084,
+    "seconds": 100.307019417,
     "picture": "17-bit.png",
     "readings": [
       [
@@ -550,7 +550,7 @@
   },
   {
     "step": "The bit's card in a small window",
-    "seconds": 124.843080084,
+    "seconds": 101.218909667,
     "picture": "18-small-bit.png",
     "readings": [
       [

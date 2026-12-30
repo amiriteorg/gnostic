@@ -57,10 +57,13 @@ RUNS=target/pass-runs; rm -rf $RUNS
   step E08 compare $CLI compare $RUNS/base $RUNS/cooled --align physical-time
   step E08 field $PY bench/E08/heat/field.py $RUNS/base "$OUT/field.json" &
   step E05 motion ./target/release/gnostic motion $RUNS/base --out $RUNS/motion --size 1920x1080 &
+  step E05 motion-1440x900 ./target/release/gnostic motion $RUNS/base --out $RUNS/motion-1440x900 --size 1440x900 &
   step E06 trips ./target/release/gnostic trips $RUNS/base --out "$OUT/gates" &
   step E09 journey ./target/release/gnostic journey $RUNS/base --out $RUNS/journey &
   wait
   cp $RUNS/motion/motion.json $RUNS/motion/motion-rows.json "$OUT/gates/"
+  cp $RUNS/motion-1440x900/motion.json "$OUT/gates/motion-1440x900.json"
+  cp $RUNS/motion-1440x900/motion-rows.json "$OUT/gates/motion-1440x900-rows.json"
   cp $RUNS/journey/journey.json $RUNS/journey/journey-rows.json "$OUT/gates/"
 ) &
 (
@@ -69,6 +72,7 @@ RUNS=target/pass-runs; rm -rf $RUNS
   step E06 registration bench/E06/r03/run.sh "$OUT/r03"
 ) &
 ( gates E05 look 1 ) &
+( gates E05 outline 1 ) &
 ( step E03 supply $PY tools/same.py bench/E03/supply/found.txt -- $PY bench/E03/supply/run.py fixtures/board-read-01/board.kicad_pcb ) &
 wait
 rm -rf $RUNS

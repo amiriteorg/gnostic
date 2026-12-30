@@ -1,0 +1,43 @@
+plain film by the solver, 450 nm, cosine 1.0, polarisation 0 0.28674 0.28674 1e-05 True
+plain film by the solver, 450 nm, cosine 1.0, polarisation 1 0.28674 0.28674 1e-05 True
+plain film by the solver, 620 nm, cosine 0.6, polarisation 0 0.51729 0.51729 1e-05 True
+plain film by the solver, 620 nm, cosine 0.6, polarisation 1 0.16654 0.16654 1e-05 True
+plain film by the solver, 520 nm, cosine 0.2, polarisation 0 0.03438 0.03438 1e-05 True
+plain film by the solver, 520 nm, cosine 0.2, polarisation 1 0.48298 0.48297 1e-05 True
+quarter wave of index 1.4 on 3.5, by hand 0.07955 0.07955 1e-09 True
+Brewster's angle on index 1.5 0.00000 0.00000 1e-09 True
+bare silicon at 632.8 nm 0.34770 0.34900 0.002 True
+array, 9 x 5 against 17 x 9 orders, 450 nm, turn 0.00 0.02408 0.02315 0.006 True
+array, 9 x 5 against 17 x 9 orders, 450 nm, turn 1.57 0.02486 0.02436 0.006 True
+array, 9 x 5 against 17 x 9 orders, 550 nm, turn 0.00 0.01367 0.01299 0.006 True
+array, 9 x 5 against 17 x 9 orders, 550 nm, turn 1.57 0.00594 0.00582 0.006 True
+array, 9 x 5 against 17 x 9 orders, 650 nm, turn 0.00 0.02038 0.02188 0.006 True
+array, 9 x 5 against 17 x 9 orders, 650 nm, turn 1.57 0.01658 0.02158 0.006 True
+75 nm of oxide is 'brown' in the chart; nm away -5 0  reported
+100 nm of oxide is 'dark violet to red-violet' in the chart; nm away -9 0  reported
+125 nm of oxide is 'royal blue' in the chart; nm away 0 0  reported
+150 nm of oxide is 'light blue to metallic blue' in the chart; nm away 0 0  reported
+175 nm of oxide is 'metallic, very light yellow-green' in the chart; nm away 3 0  reported
+200 nm of oxide is 'light gold / yellow' in the chart; nm away 4 0  reported
+225 nm of oxide is 'gold, slight yellow-orange' in the chart; nm away 0 0  reported
+250 nm of oxide is 'orange to melon' in the chart; nm away -6 0  reported
+275 nm of oxide is 'red-violet' in the chart; nm away -4 0  reported
+300 nm of oxide is 'blue to violet-blue' in the chart; nm away 0 0  reported
+310 nm of oxide is 'blue' in the chart; nm away 0 0  reported
+325 nm of oxide is 'blue to blue-green' in the chart; nm away 0 0  reported
+345 nm of oxide is 'light green' in the chart; nm away 0 0  reported
+350 nm of oxide is 'green to yellow-green' in the chart; nm away 0 0  reported
+365 nm of oxide is 'yellow-green' in the chart; nm away 0 0  reported
+375 nm of oxide is 'green-yellow' in the chart; nm away 0 0  reported
+390 nm of oxide is 'yellow' in the chart; nm away 0 0  reported
+412 nm of oxide is 'light orange' in the chart; nm away -3 0  reported
+426 nm of oxide is 'carnation pink' in the chart; nm away 0 0  reported
+443 nm of oxide is 'violet-red' in the chart; nm away 0 0  reported
+465 nm of oxide is 'red-violet' in the chart; nm away -4 0  reported
+476 nm of oxide is 'violet' in the chart; nm away 0 0  reported
+480 nm of oxide is 'blue-violet' in the chart; nm away 0 0  reported
+493 nm of oxide is 'blue' in the chart; nm away 0 0  reported
+502 nm of oxide is 'blue-green' in the chart; nm away 0 0  reported
+520 nm of oxide is 'green' in the chart; nm away 0 0  reported
+540 nm of oxide is 'yellow-green' in the chart; nm away 16 0  reported
+560 nm of oxide is 'green-yellow' in the chart; nm away never 0  reported

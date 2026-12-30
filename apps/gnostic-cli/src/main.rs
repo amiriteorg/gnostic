@@ -4,6 +4,7 @@ mod curves;
 mod landmarks;
 mod look;
 mod micro;
+mod outline;
 mod picture;
 mod speed;
 mod verify;
@@ -17,7 +18,7 @@ const HELP: &str = "\
 gnostic-cli audit fixtures/browser --expect-stops 52   check the received baseline and the licences
 gnostic-cli audit fixtures/browser --write             record the baseline again from the archive
 gnostic-cli verify <case> [--refine 2] [--report DIR]  run a case's gates; cases: line, dram, r01, board, board-read-01,
-                                                       optics, look, all
+                                                       optics, look, outline, all
 gnostic-cli run board-read-01 --out DIR                 900 s of repeated reads, five of them in full
              [--refine 2] [--until SECONDS] [--no-feedback]
 gnostic-cli branch <run> --set NAME=VALUE --out DIR    the same workload with something changed; --set may repeat
@@ -31,7 +32,12 @@ gnostic-cli picture <view> --out FILE.png                draw one view, or a sce
                                                        FILE.f32 keeps linear radiance; --plain leaves out what
                                                        is for the eye only
 gnostic-cli speed [--only NAME] [--plain | --moving]   milliseconds per sample, or per frame in motion, for every view
-                 [--against DIR]                       this drawing and the one in DIR/fixtures, a frame of each in turn
+                 [--save DIR]                          keep every view as the card gets it
+                 [--against DIR]                       this version and the kept one, a frame of each in turn;
+                                                       samples only, see gnostic beside for whole frames
+                 [--same --against DIR]                whether both draw the same picture
+                 [--count [--against DIR]]             what a ray looks at: boxes, solids, openings, steps; of this
+                                                       version or the kept one
 gnostic-cli derive --write                             solve the board and package fields again after a drawing changed
 gnostic-cli landmarks --out FILE.json                    where every part of the assembly lies, in the board's frame
 gnostic-cli surfaces                                     where the look of every surface comes from, as a table
@@ -253,14 +259,20 @@ fn run(mut a: Args) -> Result<bool, String> {
         "speed" => {
             let (only, plain) = (a.value("--only")?.unwrap_or_default(), a.flag("--plain"));
             let moving = a.flag("--moving");
-            let other = a.value("--against")?.map(PathBuf::from);
+            let [save, other] = ["--save", "--against"].map(|n| a.value(n));
+            let (save, other) = (save?.map(PathBuf::from), other?.map(PathBuf::from));
+            let (count, same) = (a.flag("--count"), a.flag("--same"));
             a.done()?;
-            if let Some(other) = other {
-                speed::against(&root(), &other, [1920, 1018], &only)?;
-            } else if moving {
-                speed::moving(&root(), [1920, 1018], &only)?;
-            } else {
-                speed::measure(&root(), [1920, 1080], &only, plain)?;
+            // The window's size as measured in bench/E05/window.
+            let size = [1920, 1018];
+            match (save, other) {
+                (None, other) if count => speed::count(&root(), other.as_deref(), size)?,
+                (None, Some(other)) if same => speed::same(&root(), &other, size)?,
+                (Some(to), None) => speed::save(&root(), &to, size)?,
+                (None, Some(other)) => speed::against(&root(), &other, size, &only)?,
+                (None, None) if moving => speed::moving(&root(), size, &only)?,
+                (None, None) if !same => speed::measure(&root(), [1920, 1080], &only, plain)?,
+                _ => return Err("--same needs --against DIR, and --save goes alone".into()),
             }
             Ok(true)
         }

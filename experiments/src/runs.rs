@@ -68,10 +68,15 @@ pub fn source(root: &Path) -> Result<Digest, String> {
     let mut all = vec![];
     for f in files {
         let bytes = std::fs::read(&f).map_err(|e| format!("{}: {e}", f.display()))?;
-        let name = f.strip_prefix(root).unwrap_or(&f).display().to_string();
+        let name = name(f.strip_prefix(root).unwrap_or(&f));
         all.extend_from_slice(format!("{name} {}\n", Digest::of_bytes(&bytes)).as_bytes());
     }
     Ok(Digest::of_bytes(&all))
+}
+
+/// A file's name inside the tree, the same on every system: Windows puts another sign between folders.
+fn name(inside: &Path) -> String {
+    inside.display().to_string().replace('\\', "/")
 }
 
 /// Model and system, and nothing that names a person or a host.
@@ -309,5 +314,20 @@ impl std::fmt::Display for Comparison {
         write!(f, "{:<36}", "largest gap at the pad, mV")?;
         self.rows.iter().try_for_each(|r| write!(f, "{:>22.4}", r.pad_apart_mv))?;
         writeln!(f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_file_has_the_same_name_on_every_system() {
+        assert_eq!(name(Path::new(r"crates\render\src\gpu.rs")), "crates/render/src/gpu.rs");
+        assert_eq!(name(Path::new("crates/render/src/gpu.rs")), "crates/render/src/gpu.rs");
+        // As the parts are put together on this system.
+        assert_eq!(
+            name(&["crates", "render", "src", "gpu.rs"].iter().collect::<PathBuf>()),
+            "crates/render/src/gpu.rs"
+        );
     }
 }

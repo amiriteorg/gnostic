@@ -1,0 +1,27 @@
+Nothing changed: 0 of 18 gates fail
+Copper of roughness 0.18 and not 0.15: 5 of 9 gates fail
+  R02 copper-normal, pbrt-v4: GPU tracer against pbrt-v4, RMS radiance: 0.07884, at most 0.02
+  R02 copper-normal, pbrt-v4: CPU tracer against pbrt-v4, RMS radiance: 0.07923, at most 0.02
+  R02 copper-normal, pbrt-v4: saturated highlights, GPU over pbrt-v4: 0.87, 1 within 0.02
+  R02 copper-grazing, pbrt-v4: GPU tracer against pbrt-v4, RMS radiance: 0.05747, at most 0.02
+  R02 copper-grazing, pbrt-v4: CPU tracer against pbrt-v4, RMS radiance: 0.05765, at most 0.02
+Polished copper of roughness 0.01 and not 0.001: 3 of 9 gates fail
+  R02 flat-normal, pbrt-v4: GPU tracer against pbrt-v4, RMS radiance: 1.576, at most 0.02
+  R02 flat-normal, pbrt-v4: CPU tracer against pbrt-v4, RMS radiance: 1.58, at most 0.02
+  R02 flat-normal, pbrt-v4: saturated highlights, GPU over pbrt-v4: 0.9397, 1 within 0.02
+Glass of index 1.52 and not 1.5: 4 of 8 gates fail
+  R02 glass-normal, pbrt-v4: GPU tracer against pbrt-v4, RMS radiance: 0.022, at most 0.02
+  R02 glass-normal, pbrt-v4: CPU tracer against pbrt-v4, RMS radiance: 0.0243, at most 0.02
+  R02 glass-grazing, pbrt-v4: GPU tracer against pbrt-v4, RMS radiance: 0.02488, at most 0.02
+  R02 glass-grazing, pbrt-v4: CPU tracer against pbrt-v4, RMS radiance: 0.02519, at most 0.02
+Lens sharp at 45 mm and not at 47 mm: 2 of 4 gates fail
+  R02 lens, pbrt-v4: GPU tracer against pbrt-v4, RMS radiance: 0.07414, at most 0.02
+  R02 lens, pbrt-v4: CPU tracer against pbrt-v4, RMS radiance: 0.07484, at most 0.02
+Red and blue of the lamp swapped: 2 of 5 gates fail
+  R02 measured-ball, pbrt-v4: GPU tracer against pbrt-v4, RMS radiance: 0.0792, at most 0.02
+  R02 measured-ball, pbrt-v4: CPU tracer against pbrt-v4, RMS radiance: 0.07962, at most 0.02
+Reference pictures with too few samples: 3 of 5 gates fail
+  R02 copper-normal, pbrt-v4: noise of the reference itself: 0.06788, at most 0.005
+  R02 copper-normal, pbrt-v4: GPU tracer against pbrt-v4, RMS radiance: 0.06869, at most 0.02
+  R02 copper-normal, pbrt-v4: CPU tracer against pbrt-v4, RMS radiance: 0.06911, at most 0.02
+One bit of a stored picture altered: stops, bench/E05/r02/pbrt/copper-normal-a.f32 is not the file that was stored

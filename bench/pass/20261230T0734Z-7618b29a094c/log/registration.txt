@@ -1,0 +1,18 @@
+pass the die's placement in the bare text of the STEP file equals the library's | 0.0 | limit 1e-09 matrix, mm
+pass package parts found in both files | 184 of 184 | limit all 
+pass every part has one object number of its own | 184 | limit 184 names in the STEP file against numbers in the program
+pass centres of mass of the package's parts | 4.163339871646788e-08 | limit 1.0 nm
+pass corners of the package's parts | 1.4304896245381992e-08 | limit 1.0 nm
+pass volumes of the package's parts | 2.829292355954749e-12 | limit 1e-06 relative
+pass GDSII and OASIS hold the same layout | compared by KLayout | limit no difference cells, shapes and arrays; GDSII has no room for the layers' names
+pass alignment marks: layout, placed by the STEP file, against the STEP file | 3.469446951953614e-09 | limit 1.0 nm, 4 marks
+pass alignment marks: program against the layout | 0.0 | limit 1.0 nm
+pass lands in the layout against the bumps in the package | 0.0 | limit 1.0 nm, 36 bumps
+pass outline of the die: layout against the package | 0.0 | limit 1.0 nm
+pass height of the silicon surface: STEP against the program | 0.0 | limit 1.0 nm
+pass rows and columns | [1024, 8192] | limit [1024, 8192] 
+pass pitch of the cells | 0.0 | limit 1e-06 nm
+pass parts of the landmark cells: layout, placed by the STEP file, against the program | 7.758676801208396e-09 | limit 1.0 nm, 66 parts of 6 cells
+pass control: without the half turn the same test fails | 1398291.4829891564 | limit 1.0 nm, must be above
+pass control: one column off the same test fails | 140.00000000263802 | limit 1.0 nm, must be above
+17 of 17 gates passed.

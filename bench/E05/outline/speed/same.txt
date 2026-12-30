@@ -1,0 +1,10 @@
+pixels of eight frames: other part, place more than 1e-6 off, other light; light over light there
+Board                     of 6144000:     8     0     28   1.000000
+Chip and capacitors       of 6144000:     0     0   1214   0.999999
+Edge connector            of 6144000:   272     0    166   1.000002
+Supply pad                of 6144000:     0     0    634   1.000001
+Via                       of 6144000:     0     0      1   1.000000
+Return plane from below   of 6144000:     0     0      0   1.000000
+Package contact           of 6144000:     0     0      5   1.000000
+Memory array              of 6144000:     0     0      0   1.000000
+Memory cell               of 6144000:    40    40    141   0.999999

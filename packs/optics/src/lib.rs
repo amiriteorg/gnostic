@@ -69,6 +69,35 @@ struct Eye {
     wide: f64,
     lens: Option<Glasses>,
 }
+/// A program that shares no code with ours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Outside {
+    Mitsuba,
+    Pbrt,
+}
+impl Outside {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mitsuba => "Mitsuba",
+            Self::Pbrt => "pbrt-v4",
+        }
+    }
+    /// Where its pictures are, under bench/E05/r02.
+    pub fn folder(self) -> &'static str {
+        match self {
+            Self::Mitsuba => "mitsuba",
+            Self::Pbrt => "pbrt",
+        }
+    }
+    /// How it lets the tiny facets of a rough face hide each other. Ours follows, so that both draw the same matter.
+    pub fn shadowing(self) -> Shadowing {
+        match self {
+            Self::Mitsuba => Shadowing::Separate,
+            Self::Pbrt => Shadowing::Joint,
+        }
+    }
+}
 /// A thin lens across the line of sight.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -92,6 +121,8 @@ struct Lamp {
 pub struct Study {
     pub name: String,
     pub note: String,
+    /// Whose pictures of it are stored.
+    pub seen_by: Vec<Outside>,
     camera: Eye,
     solids: Vec<Part>,
     pub size: [usize; 2],
@@ -137,7 +168,14 @@ impl Studies {
     pub fn open(f: &Fixtures) -> Result<Self, String> {
         serde_json::from_str(&f.text("r02/scenes.json")?).map_err(|e| format!("r02/scenes.json: {e}"))
     }
-    pub fn scene(&self, f: &Fixtures, s: &Study) -> Result<(Scene, Camera), String> {
+    /// The study that a view such as `lens` or `lens/pbrt-v4` asks for, and whose picture ours is drawn for.
+    pub fn find(&self, view: &str) -> Option<(&Study, Outside)> {
+        let (name, by) = view.split_once('/').map_or((view, None), |(n, b)| (n, Some(b)));
+        let s = self.studies.iter().find(|s| s.name == name)?;
+        let who = s.seen_by.iter().find(|o| by.is_none_or(|b| o.name().eq_ignore_ascii_case(b)))?;
+        Some((s, *who))
+    }
+    pub fn scene(&self, f: &Fixtures, s: &Study, by: Outside) -> Result<(Scene, Camera), String> {
         let mut names: Vec<&str> = vec![];
         let mut solids = vec![];
         for (id, p) in s.solids.iter().enumerate() {
@@ -194,7 +232,7 @@ impl Studies {
             .collect();
         let sky = Sky { up: s.sky, level: s.sky, down: s.sky };
         let mut scene = Scene::new(solids, vec![], matters, lights, sky);
-        scene.shadowing = Shadowing::Separate;
+        scene.shadowing = by.shadowing();
         if grains.iter().any(|g| *g != Grain::default()) {
             scene.grains = grains;
         }

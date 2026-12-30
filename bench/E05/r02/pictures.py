@@ -1,5 +1,5 @@
-"""R02: every scene as Mitsuba and as gnostic see it, and what is left between them. From the workspace root:
-python bench/E05/r02/pictures.py OUT.png . Draws our side with the GPU tracer, 4096 samples a pixel."""
+"""R02: every scene as Mitsuba or pbrt-v4 and as gnostic see it, and what is left between them. From the workspace root:
+python bench/E05/r02/pictures.py OUT.png [pbrt-v4] . Draws our side with the GPU tracer, 4096 samples a pixel."""
 import json, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
@@ -9,9 +9,15 @@ import matplotlib.pyplot as plt
 
 HERE = Path(__file__).resolve().parent
 scenes = json.loads(Path("fixtures/r02/scenes.json").read_text())["studies"]
-NAMES = ["Copper plate,\nfrom above", "Copper plate,\n80° from normal", "Glass slab,\nfrom above", "Glass slab,\n70° from normal", "Ball, measured\nmetallic paint",
-         "Tinted film,\nfrom above", "Tinted film,\n60° from normal", "Bumpy copper\nand varnish", "Blocks through\na lens", "Clear oxide\non silicon"]
-ORDER = ["copper-normal", "copper-grazing", "glass-normal", "glass-grazing", "measured-ball", "film-normal", "film-grazing", "bumps", "lens", "wafer"]
+NAMES = {"copper-normal": "Copper plate,\nfrom above", "copper-grazing": "Copper plate,\n80° from normal",
+         "flat-normal": "Polished copper,\nfrom above", "flat-grazing": "Polished copper,\n80° from normal",
+         "glass-normal": "Glass slab,\nfrom above", "glass-grazing": "Glass slab,\n70° from normal",
+         "measured-ball": "Ball, measured\nmetallic paint", "film-normal": "Tinted film,\nfrom above",
+         "film-grazing": "Tinted film,\n60° from normal", "bumps": "Bumpy copper\nand varnish",
+         "lens": "Blocks through\na lens", "wafer": "Clear oxide\non silicon"}
+BY = sys.argv[2] if len(sys.argv) > 2 else "Mitsuba"
+FOLDER = BY.removesuffix("-v4").lower()
+ORDER = [n for n in NAMES if any(s["name"] == n and FOLDER in s["seen_by"] for s in scenes)]
 
 
 def shown(c):
@@ -26,8 +32,8 @@ with tempfile.TemporaryDirectory() as tmp:
         s = next(s for s in scenes if s["name"] == name)
         w, h = s["size"]
         read = lambda p: np.fromfile(p, "<f4").reshape(h, w, 3).astype(float)
-        theirs = 0.5 * (read(HERE / f"mitsuba/{name}-a.f32") + read(HERE / f"mitsuba/{name}-b.f32"))
-        subprocess.run(["./target/release/gnostic-cli", "picture", name, "--size", f"{w}x{h}", "--samples", "4096",
+        theirs = 0.5 * (read(HERE / f"{FOLDER}/{name}-a.f32") + read(HERE / f"{FOLDER}/{name}-b.f32"))
+        subprocess.run(["./target/release/gnostic-cli", "picture", f"{name}/{BY}", "--size", f"{w}x{h}", "--samples", "4096",
                         "--out", f"{tmp}/x.f32"], check=True, stdout=subprocess.DEVNULL)
         ours = read(f"{tmp}/x.f32")
         off = np.abs(ours - theirs).mean(axis=2) / theirs.mean()
@@ -39,8 +45,8 @@ with tempfile.TemporaryDirectory() as tmp:
             ax.set(xticks=[], yticks=[])
             for side in ax.spines.values():
                 side.set_color("#d0d0d0")
-        axes[0, k].set_title(NAMES[k], fontsize=10, loc="left", color="#191919")
-for ax, t in zip(axes[:, 0], ("Mitsuba 3.10.0", "gnostic, GPU", "Difference")):
+        axes[0, k].set_title(NAMES[name], fontsize=10, loc="left", color="#191919")
+for ax, t in zip(axes[:, 0], ("Mitsuba 3.10.0" if BY == "Mitsuba" else BY, "gnostic, GPU", "Difference")):
     ax.set_ylabel(t, fontsize=10, color="#191919")
 fig.tight_layout(rect=(0, 0, 0.93, 1))
 box = axes[2, -1].get_position()

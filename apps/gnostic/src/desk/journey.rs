@@ -581,6 +581,11 @@ fn export(h: &mut dyn Hands, l: &mut Log) -> Done {
     std::fs::copy(path.with_extension("json"), l.out.join("14-export.json")).map_err(|e| e.to_string())?;
     l.step(h, "Exported", None)
 }
+/// Pixels of a window that is as large as this for someone who looks at it, whatever the scale of the screen.
+fn points(h: &dyn Hands, size: [u32; 2]) -> [u32; 2] {
+    let ratio = h.size().1;
+    size.map(|n| (n as f32 * ratio).round() as u32)
+}
 /// A section by hand, then every panel in a window of three sizes.
 fn panels(h: &mut dyn Hands, l: &mut Log) -> Done {
     h.press("As it looks")?;
@@ -606,7 +611,7 @@ fn panels(h: &mut dyn Hands, l: &mut Log) -> Done {
     );
     let home = h.size().0;
     let (mut outside, mut seen) = (vec![], vec![]);
-    for (k, size) in [[1000, 640], [1600, 860], home].into_iter().enumerate() {
+    for (k, size) in [points(h, [1000, 640]), points(h, [1600, 860]), home].into_iter().enumerate() {
         h.resize(size)?;
         h.settle(4)?;
         let (now, ratio) = h.size();
@@ -737,7 +742,7 @@ fn bit(h: &mut dyn Hands, l: &mut Log) -> Done {
     // What matters on this card has to be seen without scrolling, in a small window too.
     let home = h.size().0;
     let (mut hidden, mut seen) = (vec![], vec![]);
-    for size in [[1000, 640], [1600, 1000], home] {
+    for (k, size) in [points(h, [1000, 640]), points(h, [1600, 1000]), home].into_iter().enumerate() {
         h.resize(size)?;
         h.settle(4)?;
         let (card, scale) = (h.place("Card")?, h.place("Scale bar")?);
@@ -746,7 +751,7 @@ fn bit(h: &mut dyn Hands, l: &mut Log) -> Done {
             hidden.push(format!("{}x{}", size[0], size[1]));
         }
         seen.push(format!("{}x{}: {:.0} to spare", size[0], size[1], card.bottom() - button.bottom()));
-        if size[0] == 1000 {
+        if k == 0 {
             l.step(h, "The bit's card in a small window", Some("18-small-bit"))?;
         }
     }

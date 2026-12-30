@@ -10,6 +10,10 @@ authors.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Every program for the card takes longer, or one fails; see `hinder` in src/workshop.rs. Only for trying that out.
+slow-start = []
+
 [dependencies]
 gnostic-reference = { workspace = true }
 wgpu = { workspace = true }
@@ -19,3 +23,7 @@ log = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 flate2 = "1"
+
+[dev-dependencies]
+# A card that only checks what it is given, so that this can be tested without one.
+wgpu = { workspace = true, features = ["noop"] }

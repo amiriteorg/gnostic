@@ -67,7 +67,7 @@
       "source": "bench/E05/look/die.py, from the refractive indices in bench/E05/look/nk (CC0-1.0)"
     },
     "r02/scenes.json": {
-      "sha256": "51f6f8b71a8052929c1f51726450bc6269bbcb8a9b88be7c01b1d0ffd422925d",
+      "sha256": "b301812bcd0dda16a947737efa7fcd191ba48cf073b996a6df3cfbcf25d8bb1a",
       "licence": "MIT",
       "source": "written by hand for R02"
     }

@@ -7,7 +7,8 @@ use super::{
 };
 use crate::style;
 use egui::{Event, Pos2, RawInput, Rect, vec2};
-use gnostic_render::Gpu;
+use gnostic_render::{Frames, Gpu};
+pub use gnostic_render::{pixels, texture};
 use serde_json::json;
 use std::{
     path::{Path, PathBuf},
@@ -37,63 +38,13 @@ pub fn frame(
 ) -> Shown {
     let moving = desk.tick(dt);
     let samples = painter.samples();
+    controls.waits = painter.waits(desk);
     let out = ctx.run_ui(raw, |ui| controls.show(ui, desk, samples));
     let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
     let more = painter.paint(desk, target, size, out.pixels_per_point, &jobs, &out.textures_delta);
     let wait = out.viewport_output.get(&egui::ViewportId::ROOT).map_or(Duration::MAX, |v| v.repaint_delay);
     Shown { platform: out.platform_output, busy: moving || more || wait.is_zero(), wait }
 }
-pub fn texture(gpu: &Gpu, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::Texture {
-    gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("frame"),
-        size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    })
-}
-/// Three bytes for every pixel. Waits.
-pub fn pixels(gpu: &Gpu, t: &wgpu::Texture) -> Result<Vec<u8>, String> {
-    let (w, h) = (t.width(), t.height());
-    let line = (4 * w).next_multiple_of(256);
-    let copy = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("copy"),
-        size: line as u64 * h as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    let mut e = gpu.device.create_command_encoder(&Default::default());
-    e.copy_texture_to_buffer(
-        t.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &copy,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(line),
-                rows_per_image: None,
-            },
-        },
-        t.size(),
-    );
-    gpu.queue.submit([e.finish()]);
-    let (tx, rx) = std::sync::mpsc::channel();
-    copy.slice(..).map_async(wgpu::MapMode::Read, move |r| _ = tx.send(r));
-    gpu.device.poll(gnostic_render::wait()).map_err(|e| e.to_string())?;
-    rx.recv().map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-    let view = copy.slice(..).get_mapped_range().map_err(|e| e.to_string())?;
-    let swap = matches!(t.format(), wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
-    let mut out = Vec::with_capacity(3 * (w * h) as usize);
-    for row in view.chunks(line as usize) {
-        for p in row[..4 * w as usize].chunks(4) {
-            out.extend(if swap { [p[2], p[1], p[0]] } else { [p[0], p[1], p[2]] });
-        }
-    }
-    Ok(out)
-}
-
 /// Where exports of the shown run go: beside the run.
 pub fn exports(desk: &Desk) -> PathBuf {
     desk.run().dir.parent().map_or("exports".into(), |p| p.join("exports"))
@@ -108,6 +59,9 @@ pub fn export(
     format: wgpu::TextureFormat,
     folder: &Path,
 ) -> Result<String, String> {
+    if !painter.ready(desk) {
+        return Err("there is no picture yet".into());
+    }
     let target = texture(&painter.gpu, size, format);
     let view = target.create_view(&Default::default());
     let playing = std::mem::replace(&mut desk.clock.playing, false);
@@ -122,6 +76,8 @@ pub fn export(
         }
     }
     (controls.bare, painter.steady, desk.clock.playing) = (false, false, playing);
+    // These frames took as long as they liked and say nothing about the next ones.
+    painter.view.laps();
     let rgb = pixels(&painter.gpu, &target)?;
     let s = status(desk);
     let report = painter.gpu.report();
@@ -187,12 +143,39 @@ impl Film {
         let ctx = egui::Context::default();
         style::apply(&ctx);
         let target = texture(&gpu, size, FORMAT);
-        let painter = Painter::new(gpu, FORMAT, &desk);
+        let painter = Painter::new(gpu, FORMAT, &desk, || ());
+        painter.finish()?;
         let mut out =
             Self { ctx, desk, controls: Controls::default(), painter, size, ratio, time: 0.0, target };
         // The window's shape is known after the first frame.
         out.frame(0.0, vec![])?;
         Ok(out)
+    }
+    /// How long `frames` frames took while the eye turns by `step` radians a frame. As in a window, the next one is
+    /// handed over while the card still has up to two others.
+    pub fn stream(&mut self, frames: usize, step: f64) -> Done<Frames> {
+        let view = self.target.create_view(&Default::default());
+        self.painter.view.frames();
+        for _ in 0..frames {
+            self.desk.orbit.turn += step;
+            self.time += 1.0 / 60.0;
+            let raw = input(self.size, self.ratio, self.time, vec![]);
+            let (desk, controls, painter) = (&mut self.desk, &mut self.controls, &mut self.painter);
+            frame(&self.ctx, raw, desk, controls, painter, &view, self.size, 1.0 / 60.0);
+            while painter.view.waiting() > 2 {
+                painter.gpu.device.poll(wgpu::PollType::Poll).map_err(|e| e.to_string())?;
+                std::thread::sleep(Duration::from_micros(100));
+            }
+        }
+        // The next frame fetches the marks of the last ones.
+        self.painter.gpu.device.poll(gnostic_render::wait()).map_err(|e| e.to_string())?;
+        self.desk.orbit.turn += step;
+        self.step(vec![])?;
+        let mut all = self.painter.view.frames();
+        all.done.truncate(frames);
+        let last = all.laps.len().min(frames);
+        all.laps.truncate(last);
+        Ok(all)
     }
 }
 impl Hands for Film {

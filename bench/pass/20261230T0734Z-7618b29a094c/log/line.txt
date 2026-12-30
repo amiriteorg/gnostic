@@ -1,0 +1,22 @@
+pass  P00 line       matched: first arrival at the far end                      577.750000 ps, expected 577.749960 within 5.777500
+pass  P00 line       matched: arrival against the docket's 578 ps               577.750000 ps, expected 578.000000 within 1.000000
+pass  P00 line       matched: far end level                                     0.500000 V, expected 0.500000 within 1.0000e-6
+pass  P00 line       matched: reflection                                        0.000000 , expected 0.000000 within 1.0000e-9
+pass  P00 line       open end: reflection                                       1.000000 , expected 1.000000 within 1.0000e-9
+pass  P00 line       shorted end: reflection                                    -1.000000 , expected -1.000000 within 1.0000e-9
+pass  P00 line       100 ohm end: reflection                                    0.333333 , expected 0.333333 within 1.0000e-9
+pass  P00 line       open end: energy out of balance                            3.6474e-4 pJ, limit 0.011538
+pass  P00 cable      impedance from the radii                                   50.000000 ohm, expected 50.000000 within 1.0000e-9
+pass  P00 cable      delay of 100 mm from the radii                             577.749960 ps, expected 577.749960 within 1.0000e-6
+pass  P00 cable      power through the cross-section                            0.005000 W, expected 0.005000 within 5.0000e-9
+pass  P00 cable      copper skin depth at 1 GHz                                 2.089807 um, expected 2.090000 within 0.005000
+pass  P00 cable      skin depth from the diffusion equation                     2.089650 um, expected 2.089807 within 0.020900
+pass  P00 cable      leak only: error falls when the cells are halved           5.022287 , at least 3.000000
+pass  P00 cable      with skin effect: error falls when the cells are halved    2.822059 , expected 2.828427 within 0.300000
+pass  P00 cable      lossy line at 0.5 GHz: attenuation                         0.082228 Np/m, expected 0.082126 within 8.2126e-4
+pass  P00 cable      lossy line at 0.5 GHz: delay                               5.792100 ns/m, expected 5.792092 within 0.057921
+pass  P00 cable      lossy line at 1 GHz: attenuation                           0.101258 Np/m, expected 0.101111 within 0.001011
+pass  P00 cable      lossy line at 1 GHz: delay                                 5.787832 ns/m, expected 5.787823 within 0.057878
+pass  P00 cable      lossy line at 2 GHz: attenuation                           0.128191 Np/m, expected 0.127980 within 0.001280
+pass  P00 cable      lossy line at 2 GHz: delay                                 5.784811 ns/m, expected 5.784802 within 0.057848
+21 of 21 gates passed. Source 7618b29a

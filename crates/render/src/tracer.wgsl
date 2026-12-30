@@ -14,7 +14,8 @@ struct Solid {
     // On straight solids `rag` is how far a cut face lies behind the cut.
     seam: f32, rag: f32, lip: f32, sight: u32,
 }
-struct Node { low: vec3f, next: u32, high: vec3f, count: u32 }
+// Two boxes, and what is in each: another node, or with the highest bit a solid.
+struct Node { low: vec3f, a: u32, high: vec3f, b: u32, low_b: vec3f, p0: u32, high_b: vec3f, p1: u32 }
 // `veil`: what a film over a diffuse body takes away, and three numbers for light thrown back inside it. `grain`: two
 // sizes of bumps with their slopes; size and strength of patches, spacing and share of specks; the specks' colour and
 // the pattern inside.
@@ -54,7 +55,8 @@ struct Frame {
     cloth: array<vec4f, 24>,
     // Filament diameters, one in each.
     thread: array<vec4f, 12>,
-    // First nodes of the trees for `ANY`, `EYE` and `BOUNCED` light.
+    // First nodes of the trees for `ANY`, `EYE` and `BOUNCED` light, each with everything that this light meets. Last how
+    // many strips of eight rows lie between one and the next in a picture at rest.
     roots: vec4u,
     // While the eye moves only one pixel in a block is lit: the block's side, and which pixel. Then whether light that
     // is still on its way when its bounces are used up counts as if it met the open room.
@@ -78,6 +80,8 @@ override GLASS: bool = true;
 override MEASURED: bool = true;
 override FILMED: bool = true;
 override SHEETS: bool = true;
+// Whether the repeated groups show what is in their cells.
+override CELLS: bool = true;
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<storage, read> solids: array<Solid>;
 @group(0) @binding(2) var<storage, read> holes: array<vec4f>;
@@ -91,9 +95,18 @@ override SHEETS: bool = true;
 
 // Heights of the film, two in each word.
 @group(0) @binding(8) var<storage, read> heights: array<u32>;
+// Only for `single`: where each ray meets a part that stands alone.
+@group(0) @binding(9) var<storage, read_write> alone: array<vec2u>;
 
 const PI = 3.14159265358979;
 const FAR = 1e30;
+
+// Lines that begin with a slash, a slash and a hash count what a ray looks at. They are only part of the program that
+// `Tape::count` runs. Rays by kind: of the eye, below a film, on after a bounce, towards a lamp. For each kind: rays,
+// boxes of the tree, solids, openings, steps along walked shapes.
+//# override COUNTED: u32 = 0u;
+//# var<private> tally: array<array<u32, 5>, 4>;
+//# var<private> ray: u32;
 
 var<private> dice: u32;
 fn roll() -> f32 {
@@ -106,6 +119,51 @@ fn hash(v: u32) -> u32 {
     x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u;
     return (x >> 22u) ^ x;
 }
+
+// Shuffles numbers so that every bit depends only on itself and those below it. The constants are those of Laine and
+// Karras, Stratified sampling for stochastic transparency, 2011.
+fn stir(v: u32, salt: u32) -> u32 {
+    var x = v + salt;
+    x ^= x * 0x6c50b47cu;
+    x ^= x * 0xb82f1e52u;
+    x ^= x * 0xc7afe638u;
+    x ^= x * 0x8d22f6e6u;
+    return x;
+}
+// Which pixel this is along a line that fills every square before it goes on to the next. Its bits, first ones last.
+var<private> place: u32;
+fn along_squares(p: vec2u) -> u32 {
+    var x = p & vec2u(0xffffu);
+    x = (x | (x << vec2u(8u))) & vec2u(0x00ff00ffu);
+    x = (x | (x << vec2u(4u))) & vec2u(0x0f0f0f0fu);
+    x = (x | (x << vec2u(2u))) & vec2u(0x33333333u);
+    x = (x | (x << vec2u(1u))) & vec2u(0x55555555u);
+    return reverseBits(x.x | (x.y << 1u));
+}
+// Two dice, for the decision `which`. A picture in motion rests on few samples. Dice that every pixel throws for itself
+// leave gaps and heaps among neighbours, and to the filter a heap looks like light that has changed: it stays as a
+// blotch. So up to the first place that a ray meets its dice are dealt out: every square of 4, 16 or 64 pixels gets
+// them spread evenly, and every frame deals anew. These are Sobol's points, shuffled as Owen does it; the order is that
+// of Ahmed and Wonka, Screen-space blue-noise diffusion of Monte Carlo sampling error, 2020.
+fn dealt(which: u32) -> vec2f {
+    if frame.lattice.w != 1u { return vec2f(roll(), roll()); }
+    let salt = hash(frame.seed ^ hash(which));
+    let a = stir(place, salt);
+    var b = a ^ (a << 16u);
+    b ^= (b & 0x00ff00ffu) << 8u;
+    b ^= (b & 0x0f0f0f0fu) << 4u;
+    b ^= (b & 0x33333333u) << 2u;
+    b ^= (b & 0x55555555u) << 1u;
+    let x = reverseBits(stir(reverseBits(a), hash(salt)));
+    let y = reverseBits(stir(reverseBits(b), hash(salt + 1u)));
+    return vec2f(vec2u(x, y) >> vec2u(8u)) / 16777216.0;
+}
+// What the dice are for: the place in the pixel, two for the lens, the way on, and one for each lamp.
+const PIXEL = 0u;
+const LENS = 1u;
+const BLUR = 2u;
+const ONWARD = 3u;
+const LAMPS = 4u;
 
 fn knot(i: vec3i, salt: u32) -> f32 {
     let k = vec3u(i);
@@ -507,14 +565,19 @@ fn slope(s: Solid, at: vec3f) -> vec3f {
     }
     // Wide enough that rounding does not show, narrow enough for the smallest edge.
     let e = 1.5e-6;
-    let g = vec3f(
-        gap(s, at + vec3f(e, 0.0, 0.0)) - gap(s, at - vec3f(e, 0.0, 0.0)),
-        gap(s, at + vec3f(0.0, e, 0.0)) - gap(s, at - vec3f(0.0, e, 0.0)),
-        gap(s, at + vec3f(0.0, 0.0, e)) - gap(s, at - vec3f(0.0, 0.0, e)));
+    // In a loop, so that `gap` is there only once: drivers put a copy of it wherever it is called.
+    var g = vec3f(0.0);
+    for (var k = 0u; k < 6u; k++) {
+        let axis = vec3u(k >> 1u) == vec3u(0u, 1u, 2u);
+        let off = select(vec3f(0.0), vec3f(e), axis);
+        let d = gap(s, at + select(off, -off, (k & 1u) == 1u));
+        g = select(g, select(vec3f(d), g - d, (k & 1u) == 1u), axis);
+    }
     let l = length(g);
     return select(vec3f(0.0, 0.0, 1.0), g / l, l > 0.0);
 }
 fn through_hole(h: vec4f, origin: vec3f, along: vec3f) -> vec2f {
+    //# tally[ray][3]++;
     let q = origin.xy - h.xy;
     if h.w < 0.0 { return disc(q, along.xy, h.z); }
     return both(slab(q.x, along.x, h.z), slab(q.y, along.y, h.w));
@@ -528,6 +591,7 @@ fn beyond(s: Solid, at: vec3f) -> vec3f {
 }
 // From opening to opening, walking in between.
 fn stroll(i: u32, origin: vec3f, along: vec3f, left: Left, least: f32, far: f32, hit: ptr<function, Hit>) -> bool {
+    //# tally[ray][2]++;
     let s = solids[i];
     let o = outer(s, origin, along);
     var t = o.x;
@@ -563,43 +627,46 @@ fn stroll(i: u32, origin: vec3f, along: vec3f, left: Left, least: f32, far: f32,
             }
             if !moved { break; }
         }
-        var at = origin + along * t;
-        var q = pace(s, at, along);
-        let g = q.x;
-        if g < close {
-            if buried { return false; }
-            let up = slope(s, at);
-            if cut { *hit = Hit(t, i, face, 1u, face, NONE); }
-            else if wall { *hit = Hit(t, i, face, 0u, bend(face, up, -g, s.lip), NONE); }
-            else if s.kind == 9u && g < -close { let n = beyond(s, at); *hit = Hit(t, i, n, 0u, n, NONE); }
-            else { *hit = Hit(t, i, up, 0u, up, NONE); }
-            return true;
-        }
+        var at: vec3f;
+        var q: vec2f;
         var stop = end;
-        for (var k = s.holes.x; k < s.holes.x + count; k++) {
-            let w = through_hole(holes[k], origin, along);
-            if w.x > t + tiny && w.y > w.x { stop = min(stop, w.x); }
-        }
+        var begun = false;
         var met = false;
-        while steps < 400u {
-            steps++;
-            t += max(q.y, close);
-            if t >= stop { break; }
-            if t > far { return false; }
+        loop {
             at = origin + along * t;
             q = pace(s, at, along);
             if q.x < close { met = true; break; }
+            if !begun {
+                begun = true;
+                for (var k = s.holes.x; k < s.holes.x + count; k++) {
+                    let w = through_hole(holes[k], origin, along);
+                    if w.x > t + tiny && w.y > w.x { stop = min(stop, w.x); }
+                }
+            }
+            if steps >= 400u { break; }
+            steps++;
+            //# tally[ray][4]++;
+            t += max(q.y, close);
+            if t >= stop { break; }
+            if t > far { return false; }
         }
-        if met || (steps >= 400u && t < stop) {
+        if met || t < stop {
             // Out of steps: a surface only if it is nearer than the air beside an edge ever says.
             if !met && q.x > 0.5 * AIR { return false; }
+            if !begun && buried { return false; }
             let up = slope(s, at);
+            var n = up;
             var shade = up;
-            for (var k = s.holes.x; k < s.holes.x + count; k++) {
-                let e = hole_beside(holes[k], at.xy);
-                if e.w < s.lip { shade = bend(up, e.xyz, e.w, s.lip); }
+            if !begun && cut { n = face; shade = face; }
+            else if !begun && wall { n = face; shade = bend(face, up, -q.x, s.lip); }
+            else if !begun && s.kind == 9u && q.x < -close { n = beyond(s, at); shade = n; }
+            else if begun {
+                for (var k = s.holes.x; k < s.holes.x + count; k++) {
+                    let e = hole_beside(holes[k], at.xy);
+                    if e.w < s.lip { shade = bend(up, e.xyz, e.w, s.lip); }
+                }
             }
-            *hit = Hit(t, i, up, 0u, shade, NONE);
+            *hit = Hit(t, i, n, select(0u, 1u, !begun && cut), shade, NONE);
             return true;
         }
         if stop >= end { return false; }
@@ -613,6 +680,7 @@ fn stroll(i: u32, origin: vec3f, along: vec3f, left: Left, least: f32, far: f32,
 var<private> shut: bool;
 // `shift` moves a part to its place in a lattice.
 fn meet(i: u32, shift: vec2f, origin: vec3f, along: vec3f, free: Left, least: f32, far: f32, hit: ptr<function, Hit>) -> bool {
+    //# tally[ray][2]++;
     let s = solids[i];
     var left = free;
     if SCAN && s.rag > 0.0 { left = uncut(origin, along, s.rag); }
@@ -642,6 +710,7 @@ fn meet(i: u32, shift: vec2f, origin: vec3f, along: vec3f, free: Left, least: f3
         for (var round = 0u; round <= s.holes.y; round++) {
             var moved = false;
             for (var k = s.holes.x; k < s.holes.x + s.holes.y; k++) {
+                //# tally[ray][3]++;
                 let h = holes[k];
                 let q = origin.xy - h.xy;
                 let circle = h.w < 0.0;
@@ -689,19 +758,16 @@ fn first(fresh: Hit, old: Hit, slack: f32) -> bool {
     if solids[fresh.solid].matter > solids[old.solid].matter { return fresh.t <= old.t + slack; }
     return fresh.t < old.t - slack || (fresh.t < old.t && solids[fresh.solid].matter == solids[old.solid].matter);
 }
+// Which cell of a repeated group a place belongs to.
+fn cell_at(i: u32, p: vec2f) -> u32 {
+    let k = solids[i].holes.x;
+    let place = holes[k];
+    let own = vec2u(clamp(floor((p - place.xy) / place.zw) + holes[k + 2u].xy, vec2f(0.0), holes[k + 1u].xy - 1.0));
+    return (own.x << 16u) | own.y;
+}
 // Walk from cell to cell of a repeated group until one of them stops the ray.
 fn lattice(i: u32, origin: vec3f, along: vec3f, left: Left, least: f32, far: f32, hit: ptr<function, Hit>) -> bool {
     let s = solids[i];
-    if holes[s.holes.x + 1u].w == 0.0 {
-        // Nothing in the cells to be seen: the box is solid, and only tells which cell a place belongs to.
-        if !meet(i, vec2f(0.0), origin, along, left, least, far, hit) { return false; }
-        let place = holes[s.holes.x];
-        let base = holes[s.holes.x + 2u].xy;
-        let p = origin.xy + along.xy * (*hit).t;
-        let own = vec2u(clamp(floor((p - place.xy) / place.zw) + base, vec2f(0.0), holes[s.holes.x + 1u].xy - 1.0));
-        (*hit).cell = (own.x << 16u) | own.y;
-        return true;
-    }
     let o = outer(s, origin, along);
     let enter = max(o.x, max(least, left.start));
     let leave = min(o.y, min(far, left.stop));
@@ -755,9 +821,11 @@ fn lattice(i: u32, origin: vec3f, along: vec3f, left: Left, least: f32, far: f32
     return false;
 }
 
-fn crosses(n: Node, origin: vec3f, inverse: vec3f, least: f32, far: f32) -> f32 {
-    let a = (n.low - origin) * inverse;
-    let b = (n.high - origin) * inverse;
+// Where the ray enters a box, `FAR` if it does not.
+fn crosses(low: vec3f, high: vec3f, origin: vec3f, inverse: vec3f, least: f32, far: f32) -> f32 {
+    //# tally[ray][1]++;
+    let a = (low - origin) * inverse;
+    let b = (high - origin) * inverse;
     let l = min(a, b);
     let h = max(a, b);
     let near = max(max(l.x, l.y), max(l.z, least));
@@ -769,11 +837,17 @@ fn crosses(n: Node, origin: vec3f, inverse: vec3f, least: f32, far: f32) -> f32 
 // Solids that have to be walked, put aside by `trace`. A search that also held the walk would be slow for every ray.
 var<private> aside: array<u32, 12>;
 var<private> put: u32;
+// Boxes that a ray can put aside. Every ray pays for the room whether it needs it or not. No tree is deeper; see tree.rs.
+const DEEPEST = 16u;
 // `hidden`: 1 for light that has bounced, 2 for the eye, 3 below a film, where everything is plain.
 fn trace(origin: vec3f, along: vec3f, least: f32, most: f32, any_hit: bool, without: u32, light: u32, hit: ptr<function, Hit>) -> bool {
+    //# ray = select(select(2u, 3u, any_hit), select(1u, 0u, light == EYE), light != BOUNCED);
+    //# tally[ray][0]++;
     let safe = select(along, vec3f(1e-20), abs(along) < vec3f(1e-20));
     let inverse = 1.0 / safe;
-    var stack: array<u32, 32>;
+    // Boxes to look into later, and where the ray enters each.
+    var stack: array<u32, DEEPEST>;
+    var enters: array<f32, DEEPEST>;
     var top = 0u;
     let left = uncut(origin, along, 0.0);
     // Nothing ends before `near`, nothing begins after `far`.
@@ -782,41 +856,40 @@ fn trace(origin: vec3f, along: vec3f, least: f32, most: f32, any_hit: bool, with
     if near > far { return false; }
     var found = false;
     put = 0u;
-    // One tree holds what every light meets, another what only this light does.
-    var k = frame.roots.x;
-    if k != NONE && crosses(nodes[k], origin, inverse, near, far) >= FAR { k = NONE; }
-    let own = frame.roots[light];
-    if light != ANY && own != NONE && crosses(nodes[own], origin, inverse, near, far) < FAR {
-        if k == NONE { k = own; } else { stack[0] = own; top = 1u; }
-    }
+    var k = frame.roots[light];
     if k == NONE { return false; }
     loop {
-        let n = nodes[k];
-        if n.count == 0u {
-            var a = k + 1u;
-            var b = n.next;
-            var da = crosses(nodes[a], origin, inverse, near, far);
-            var db = crosses(nodes[b], origin, inverse, near, far);
-            if db < da { let x = a; a = b; b = x; let y = da; da = db; db = y; }
-            if da < FAR {
-                if db < FAR && top < 32u { stack[top] = b; top++; }
-                k = a;
-                continue;
+        if (k >> 31u) == 0u {
+            let n = nodes[k];
+            let da = crosses(n.low, n.high, origin, inverse, near, far);
+            let db = crosses(n.low_b, n.high_b, origin, inverse, near, far);
+            // The nearer one first.
+            let turn = db < da;
+            k = select(n.a, n.b, turn);
+            if max(da, db) < FAR {
+                stack[top] = select(n.b, n.a, turn);
+                enters[top] = max(da, db);
+                top++;
             }
+            if min(da, db) < FAR { continue; }
         } else {
-            for (var i = n.next; i < n.next + n.count; i++) {
-                if solids[i].matter == without { continue; }
+            let i = k & 0x7fffffffu;
+            let kind = solids[i].kind;
+            if kind > 5u {
+                if put < 12u { aside[put] = i; put++; }
+            } else if solids[i].matter != without {
                 var h: Hit;
                 let slack = select(0.0, blur(i, origin, far), found);
                 var met = false;
-                let kind = solids[i].kind;
-                if kind > 5u {
-                    if put < 12u { aside[put] = i; put++; }
+                var walk = false;
+                if CELLS { walk = kind == 4u && holes[solids[i].holes.x + 1u].w > 0.0; }
+                if CELLS { if walk { met = lattice(i, origin, along, left, least, far + slack, &h); } }
+                if !walk {
+                    met = meet(i, vec2f(0.0), origin, along, left, least, far + slack, &h);
+                    // Nothing in the cells to be seen: the box is solid, and only tells which cell a place belongs to.
+                    if met && kind == 4u { h.cell = cell_at(i, origin.xy + along.xy * h.t); }
                 }
-                else if kind == 4u { met = lattice(i, origin, along, left, least, far + slack, &h); }
-                else { met = meet(i, vec2f(0.0), origin, along, left, least, far + slack, &h); }
-                if met
-                    && (!found || first(h, *hit, slack)) {
+                if met && (!found || first(h, *hit, slack)) {
                     *hit = h;
                     far = h.t;
                     found = true;
@@ -824,26 +897,21 @@ fn trace(origin: vec3f, along: vec3f, least: f32, most: f32, any_hit: bool, with
                 }
             }
         }
-        if top == 0u { break; }
-        top--;
-        k = stack[top];
-        // It may lie behind what has been found since.
-        if crosses(nodes[k], origin, inverse, near, far) >= FAR {
-            var alive = false;
-            while top > 0u {
-                top--;
-                k = stack[top];
-                if crosses(nodes[k], origin, inverse, near, far) < FAR { alive = true; break; }
-            }
-            if !alive { break; }
+        // The next one that does not lie behind what has been found since.
+        var alive = false;
+        while top > 0u && !alive {
+            top--;
+            k = stack[top];
+            alive = enters[top] <= far + 1e-6 * abs(far);
         }
+        if !alive { break; }
     }
     return found;
 }
 
-// What the eye sees along a ray, walked shapes included.
-fn look(origin: vec3f, along: vec3f, hit: ptr<function, Hit>) -> bool {
-    var found = trace(origin, along, 0.0, FAR, false, NONE, EYE, hit);
+// What the eye sees along a ray where `trace` has already looked: walked shapes too.
+fn walk(origin: vec3f, along: vec3f, before: bool, hit: ptr<function, Hit>) -> bool {
+    var found = before;
     var far = select(FAR, (*hit).t, found);
     let left = uncut(origin, along, 0.0);
     for (var k = 0u; k < put; k++) {
@@ -857,6 +925,9 @@ fn look(origin: vec3f, along: vec3f, hit: ptr<function, Hit>) -> bool {
         }
     }
     return found;
+}
+fn look(origin: vec3f, along: vec3f, hit: ptr<function, Hit>) -> bool {
+    return walk(origin, along, trace(origin, along, 0.0, FAR, false, NONE, EYE, hit), hit);
 }
 
 fn metal(c: f32, eta: vec3f, k: vec3f) -> vec3f {
@@ -982,8 +1053,7 @@ fn density(m: Matter, i: vec3f, o: vec3f) -> f32 {
     if p > 0.0 { out += p * skin_density(o, h, m.rough); }
     return out;
 }
-fn choose(m: Matter, o: vec3f) -> vec3f {
-    let u = vec3f(roll(), roll(), roll());
+fn choose(m: Matter, o: vec3f, u: vec3f) -> vec3f {
     let phi = 2.0 * PI * u.y;
     let r = sqrt(u.x);
     var rough = m.rough;
@@ -1224,56 +1294,6 @@ fn body(m: Matter) -> vec3f {
         default: { return DEEP; }
     }
 }
-fn face(h: Hit, at: vec3f, along: vec3f, spread: f32) -> Face {
-    var solid = h.solid;
-    let cut = (h.flags & 1u) != 0u;
-    let own = solids[solid].matter;
-    var k = own;
-    // A cut that runs along a solid's lower face takes away what lay on it and leaves the face.
-    let bared = cut && h.normal.z < -0.9 && abs(at.z - solids[solid].a.z) < 5e-8;
-    if (!cut || bared) && solids[solid].skin != NONE { k = solids[solid].skin; }
-    if matters[k].kind == 2u { return Face(matters[k], h.normal); }
-    if (h.cell != NONE && matters[k].kind != 7u) || (frame.grained == 0u && matters[k].kind != 5u) {
-        return Face(matters[k], facing(h.shade, h.normal, along));
-    }
-    let near = kept_of(6e-6, spread);
-    if cut && matters[k].pattern != 0u && near > 0.0 {
-        // Two materials never meet in a perfect line. Look a little beside this place, along the cut.
-        let p = at + frame.origin;
-        let a = near * (1.5e-6 * noise(p / 31e-6, 41u).w + 0.7e-6 * noise(p / 5.2e-6, 42u).w);
-        let b = near * (1.5e-6 * noise(p / 31e-6, 43u).w + 0.7e-6 * noise(p / 5.2e-6, 44u).w);
-        var off = vec3f(a, a, b);
-        off -= h.normal * dot(off, h.normal);
-        var o: Hit;
-        if trace(at + off + h.normal * 1e-6, -h.normal, 0.0, 2e-6, false, NONE, ANY, &o) && (o.flags & 1u) != 0u && o.cell == NONE {
-            solid = o.solid;
-            k = solids[solid].matter;
-        }
-    }
-    var f = finish(k, solid, at, h.shade, cut, spread);
-    f.normal = facing(f.normal, h.normal, along);
-    if FILMED && f.m.kind == 5u {
-        // Into the film, and straight on to whatever lies under it.
-        let c = -dot(along, f.normal);
-        let t = clear(c, f.m.index).y;
-        let into = normalize(along / f.m.index + f.normal * (c / f.m.index - t));
-        let sink = -dot(into, h.normal);
-        var under: Hit;
-        var colour = DEEP;
-        var d = SHALLOW;
-        if trace(at, into, 0.0, f.m.deep / max(sink, 0.2), false, own, ANY, &under) {
-            let s = solids[under.solid].matter;
-            let u = finish(s, under.solid, at + into * under.t, under.shade, (under.flags & 1u) != 0u, spread);
-            colour = body(u.m);
-            d = under.t * sink;
-        }
-        f.m.kind = 3u;
-        f.m.veil = f.m.a * d;
-        f.m.a = colour;
-    }
-    return f;
-}
-
 struct Lamp { t: f32, cosine: f32, share: f32 }
 fn lamp_at(l: Light, origin: vec3f, along: vec3f) -> Lamp {
     let n = cross(l.u, l.v);
@@ -1288,6 +1308,16 @@ fn lamp_at(l: Light, origin: vec3f, along: vec3f) -> Lamp {
 // A soft box is darker towards its edges.
 fn bright_at(l: Light, x: vec2f) -> f32 { return (1.0 - l.fall * x.x * x.x) * (1.0 - l.fall * x.y * x.y); }
 
+// What rays are sent for at every place that light comes to, in this order: for the other matter beside a cut, for what
+// lies under a film, and to every lamp.
+const BESIDE = 0u;
+const BELOW = 1u;
+const LAMP = 2u;
+// One place in the program sends all of them, and one more the rays along the path. Drivers put a copy of the whole search
+// wherever a ray is sent. With a place for each kind some needed more than a minute to translate the program.
+// While the eye moves, light that found less than this share of what the first place sends on is still in the dark.
+const DARK = 0.1;
+fn strongest(c: vec3f) -> f32 { return max(c.x, max(c.y, c.z)); }
 fn light(start: vec3f, first: vec3f) -> vec3f {
     var origin = start;
     var along = first;
@@ -1299,108 +1329,210 @@ fn light(start: vec3f, first: vec3f) -> vec3f {
     for (var bounce = 0u; bounce < frame.bounces; bounce++) {
         var h: Hit;
         h.t = FAR;
-        var met = false;
-        if bounce == 0u { met = look(origin, along, &h); }
-        else { met = trace(origin, along, least, FAR, false, NONE, BOUNCED, &h); }
-        var table = false;
+        var met = trace(origin, along, least, FAR, false, NONE, select(BOUNCED, EYE, bounce == 0u), &h);
+        if bounce == 0u { met = walk(origin, along, met, &h); }
         if frame.floor.y > 0.0 && along.z < 0.0 && origin.z > frame.floor.x {
             let t = (frame.floor.x - origin.z) / along.z;
             if t < h.t && (bounce > 0u || frame.floor.y >= 1.0 || roll() < frame.floor.y) {
-                table = true;
                 met = true;
                 h = Hit(t, NONE, vec3f(0.0, 0.0, 1.0), 0u, vec3f(0.0, 0.0, 1.0), NONE);
             }
         }
         var lamp = Lamp(FAR, 0.0, 0.0);
         var which = 0u;
-        for (var k = 0u; k < frame.lights; k++) {
-            let l = lamp_at(frame.lamp[k], origin, along);
-            if l.t < lamp.t { lamp = l; which = k; }
+        for (var n = 0u; n < frame.lights; n++) {
+            let l = lamp_at(frame.lamp[n], origin, along);
+            if l.t < lamp.t { lamp = l; which = n; }
         }
         if lamp.t < h.t {
             let l = frame.lamp[which];
             let direct = lamp.t * lamp.t / (lamp.cosine * 4.0 * length(cross(l.u, l.v)));
             var w = 1.0;
             if last >= 0.0 { w = last * last / (last * last + direct * direct); }
-            return out + left * l.radiance * (lamp.share * w);
+            out += left * l.radiance * (lamp.share * w);
+            break;
         }
         if !met {
             // The eye sees the backdrop, everything else the room.
             if bounce == 0u && frame.curtain.w > 0.0 {
-                return mix(frame.curtain.xyz, frame.high.xyz, min(2.4 * abs(along.z), 1.0));
-            }
-            return out + left * sky(along);
+                out = mix(frame.curtain.xyz, frame.high.xyz, min(2.4 * abs(along.z), 1.0));
+            } else { out += left * sky(along); }
+            break;
         }
         let at = origin + along * h.t;
         // The eye sees details down to its pixels, light that has bounced sees none.
         let spread = select(1.0, h.t * frame.pixel, bounce == 0u);
+        let solid = h.solid;
+        var k = frame.floor_matter;
+        var plain = false;
+        if solid != NONE {
+            let cut = (h.flags & 1u) != 0u;
+            k = solids[solid].matter;
+            // A cut that runs along a solid's lower face takes away what lay on it and leaves the face.
+            let bared = cut && h.normal.z < -0.9 && abs(at.z - solids[solid].a.z) < 5e-8;
+            if (!cut || bared) && solids[solid].skin != NONE { k = solids[solid].skin; }
+            let what = matters[k].kind;
+            plain = what == 2u || (h.cell != NONE && what != 7u) || (frame.grained == 0u && what != 5u);
+        }
+        var film = false;
         var f: Face;
-        if table {
-            f = finish(frame.floor_matter, NONE, at, h.normal, false, spread);
-            f.normal = facing(f.normal, h.normal, along);
-        } else { f = face(h, at, along, spread); }
-        let m = f.m;
-        let normal = f.normal;
-        least = 3e-6 * (h.t + length(at));
-        if GLASS && m.kind == 2u {
+        // The face's axes, the way back in them, and where the next rays start.
+        var t: vec3f;
+        var b: vec3f;
+        var o: vec3f;
+        var clear_of: vec3f;
+        // Beyond the first place one lamp stands for all while the eye moves, but not for light that is in the dark.
+        let single = frame.lattice.w == 1u && bounce > 0u && frame.lights > 1u && strongest(out) > DARK * whole;
+        var lone = 0u;
+        var glass = false;
+        // Not a `return` further down: from inside two loops that gave wrong colours for some pixels with Metal.
+        var over = false;
+        for (var goal = BESIDE; goal < LAMP + select(frame.lights, 1u, single); goal++) {
+            // Where this ray goes, if there is one, and what it adds if it gets to its lamp.
+            var sent = true;
+            var here = at;
+            var toward = along;
+            var far = 0.0;
+            var gain = vec3f(0.0);
+            var bright = 0.0;
+            if goal == BESIDE {
+                sent = false;
+                let close = kept_of(6e-6, spread);
+                if !plain && solid != NONE && (h.flags & 1u) != 0u && matters[k].pattern != 0u && close > 0.0 {
+                    // Two materials never meet in a perfect line. Look a little beside this place, along the cut.
+                    let p = at + frame.origin;
+                    let a = close * (1.5e-6 * noise(p / 31e-6, 41u).w + 0.7e-6 * noise(p / 5.2e-6, 42u).w);
+                    let b = close * (1.5e-6 * noise(p / 31e-6, 43u).w + 0.7e-6 * noise(p / 5.2e-6, 44u).w);
+                    var off = vec3f(a, a, b);
+                    off -= h.normal * dot(off, h.normal);
+                    sent = true;
+                    here = at + off + h.normal * 1e-6;
+                    toward = -h.normal;
+                    far = 2e-6;
+                }
+            } else if goal == BELOW {
+                if !film { continue; }
+                // Into the film, and straight on to whatever lies under it.
+                let c = -dot(along, f.normal);
+                let t = clear(c, f.m.index).y;
+                toward = normalize(along / f.m.index + f.normal * (c / f.m.index - t));
+                far = f.m.deep / max(-dot(toward, h.normal), 0.2);
+            } else {
+                let n = lone + goal - LAMP;
+                let l = frame.lamp[n];
+                var u: vec2f;
+                if bounce == 0u { u = dealt(LAMPS + n); } else { u = vec2f(roll(), roll()); }
+                let x = 2.0 * u - 1.0;
+                let span = l.at + l.u * x.x + l.v * x.y - at;
+                let away = length(span);
+                let d = span / away;
+                let out_of = cross(l.u, l.v);
+                let c = -dot(d, out_of) / length(out_of);
+                let i = vec3f(dot(d, t), dot(d, b), dot(d, f.normal));
+                if c <= 0.0 || i.z <= 0.0 || dot(d, h.normal) <= 0.0 { continue; }
+                let direct = away * away / (c * 4.0 * length(out_of));
+                let chance = density(f.m, i, o);
+                let much = value(f.m, i, o) * direct / (direct * direct + chance * chance);
+                if strongest(much) <= 0.0 { continue; }
+                here = clear_of;
+                toward = d;
+                far = away * 0.99999;
+                gain = left * much * l.radiance;
+                bright = bright_at(l, x) * select(1.0, f32(frame.lights), single);
+            }
+            var g: Hit;
+            var met = false;
+            if sent {
+                let to_lamp = goal >= LAMP;
+                met = trace(here, toward, 0.0, far, to_lamp, select(NONE, k, goal == BELOW), select(ANY, BOUNCED, to_lamp), &g);
+            }
+            if goal >= LAMP {
+                if !met { out += gain * bright; }
+                continue;
+            }
+            // Now the face is known, or what lies below it: how it looks here.
+            var what = k;
+            var part = solid;
+            var place = at;
+            var shade = h.shade;
+            var cut = (h.flags & 1u) != 0u;
+            if goal == BELOW {
+                part = g.solid;
+                place = at + toward * g.t;
+                shade = g.shade;
+                cut = (g.flags & 1u) != 0u;
+                if met { what = solids[part].matter; }
+            } else if met && (g.flags & 1u) != 0u && g.cell == NONE {
+                part = g.solid;
+                what = solids[part].matter;
+            }
+            var seen_so = Face(matters[what], shade);
+            if !plain && (goal != BELOW || met) { seen_so = finish(what, part, place, shade, cut, spread); }
+            if goal == BESIDE {
+                f = seen_so;
+                if plain && f.m.kind == 2u { f.normal = h.normal; } else { f.normal = facing(f.normal, h.normal, along); }
+                if FILMED { film = !plain && f.m.kind == 5u && h.solid != NONE; }
+                // To look through it from inside.
+                if film { k = solids[h.solid].matter; }
+            } else {
+                f.m.kind = 3u;
+                f.m.veil = f.m.a * select(SHALLOW, g.t * -dot(toward, h.normal), met);
+                f.m.a = DEEP;
+                if met { f.m.a = body(seen_so.m); }
+            }
+            if film && goal == BESIDE { continue; }
+            // While the eye moves, a ray that could have gone almost anywhere stands for all those ways. The mirror image
+            // of a small lamp in a shiny part beside it would then be hit by one ray in thousands, and be a speck. So from
+            // there no reflection is more than eight times as sharp as the choice that led to it. Its light stays, on a
+            // wider place, though some gets lost: with four times a drilled hole was visibly too dark.
+            if frame.lattice.w == 1u && last > 0.0 { f.m.rough = max(f.m.rough, min(sqrt(1.0 / (64.0 * PI * last)), 0.5)); }
+            least = 3e-6 * (h.t + length(at));
+            if GLASS { if f.m.kind == 2u { glass = true; break; } }
+            // Rounding can put the place a hair inside the material, and a ray that starts there gets lost. Lift it out.
+            // So lifted it cannot meet its own face again, and whatever lies close by in a corner must be met.
+            clear_of = at + h.normal * (0.5 * least);
+            least = 0.0;
+            let side = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(f.normal.x) > 0.9);
+            t = normalize(cross(side, f.normal));
+            b = cross(f.normal, t);
+            o = -vec3f(dot(along, t), dot(along, b), dot(along, f.normal));
+            if o.z <= 1e-6 { over = true; break; }
+            let any_one = min(u32(roll() * f32(frame.lights)), frame.lights - 1u);
+            if single { lone = any_one; }
+        }
+        if over { break; }
+        if GLASS { if glass {
             let within = (h.flags & 2u) != 0u;
-            if within { left *= exp(-m.a * h.t); }
+            if within { left *= exp(-f.m.a * h.t); }
             let n = select(h.normal, -h.normal, within);
-            let index = select(m.index, 1.0 / m.index, within);
+            let index = select(f.m.index, 1.0 / f.m.index, within);
             let c = -dot(along, n);
-            let f = clear(c, index);
-            if roll() < f.x { along = normalize(along + 2.0 * c * n); }
+            let s = clear(c, index);
+            if roll() < s.x { along = normalize(along + 2.0 * c * n); }
             else {
                 left *= index * index;
-                along = normalize(along / index + n * (c / index - f.y));
+                along = normalize(along / index + n * (c / index - s.y));
             }
             origin = at;
             last = -1.0;
             continue;
-        }
-        // Rounding can put the place a hair inside the material, and a ray that starts there gets lost. Lift it out.
-        let clear_of = at + h.normal * (0.5 * least);
-        // So lifted it cannot meet its own face again, and whatever lies close by in a corner must be met.
-        least = 0.0;
-        let side = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(normal.x) > 0.9);
-        let t = normalize(cross(side, normal));
-        let b = cross(normal, t);
-        let o = -vec3f(dot(along, t), dot(along, b), dot(along, normal));
-        if o.z <= 1e-6 { break; }
-        // Beyond the first place one lamp stands for all while the eye moves.
-        let single = frame.lattice.w == 1u && bounce > 0u && frame.lights > 1u;
-        let lone = min(u32(roll() * f32(frame.lights)), frame.lights - 1u);
-        for (var k = select(0u, lone, single); k < select(frame.lights, lone + 1u, single); k++) {
-            let l = frame.lamp[k];
-            let x = 2.0 * vec2f(roll(), roll()) - 1.0;
-            let to = l.at + l.u * x.x + l.v * x.y - at;
-            let far = length(to);
-            let d = to / far;
-            let n = cross(l.u, l.v);
-            let c = -dot(d, n) / length(n);
-            let i = vec3f(dot(d, t), dot(d, b), dot(d, normal));
-            if c <= 0.0 || i.z <= 0.0 || dot(d, h.normal) <= 0.0 { continue; }
-            let direct = far * far / (c * 4.0 * length(n));
-            let chance = density(m, i, o);
-            let f = value(m, i, o) * direct / (direct * direct + chance * chance);
-            var shade: Hit;
-            if max(f.x, max(f.y, f.z)) > 0.0 && !trace(clear_of, d, least, far * 0.99999, true, NONE, BOUNCED, &shade) {
-                out += left * f * l.radiance * (bright_at(l, x) * select(1.0, f32(frame.lights), single));
-            }
-        }
-        let i = choose(m, o);
-        let p = density(m, i, o);
-        let next = normalize(t * i.x + b * i.y + normal * i.z);
+        } }
+        var u: vec2f;
+        if bounce == 0u { u = dealt(ONWARD); } else { u = vec2f(roll(), roll()); }
+        let i = choose(f.m, o, vec3f(u, roll()));
+        let p = density(f.m, i, o);
+        let next = normalize(t * i.x + b * i.y + f.normal * i.z);
         // A bump may send light into the solid. It is lost, as in other renderers.
         if i.z <= 0.0 || p <= 0.0 || dot(next, h.normal) <= 0.0 { break; }
-        left *= value(m, i, o) / p;
+        left *= value(f.m, i, o) / p;
         if frame.lattice.w == 1u && bounce + 1u == frame.bounces { return out + left * sky(next); }
-        let much = max(left.x, max(left.y, left.z));
+        let much = strongest(left);
         if bounce == 0u { whole = much; }
         else if frame.lattice.w == 1u {
-            // While the eye moves, light that has lost most of its strength since the first place seldom goes on, and
-            // then counts for more. The mean stays the same.
-            let stay = clamp(much / whole, 0.2, 1.0);
+            // While the eye moves, light that can add little to what it has found seldom goes on, and then counts for
+            // more. The mean stays the same. Inside a hole nothing is found for several bounces. There the search only
+            // gets rarer once half the strength is gone: given up early, what little arrives makes blotches.
+            let stay = clamp(much / max(strongest(out), 0.5 * whole), 0.2, 1.0);
             if roll() >= stay { break; }
             left /= stay;
         } else if bounce > 3u {
@@ -1429,16 +1561,6 @@ fn anywhere() -> vec3f {
     let p = 2.0 * PI * roll();
     return vec3f(sqrt(max(1.0 - z * z, 0.0)) * vec2f(cos(p), sin(p)), z);
 }
-// The share that gets out along `out` from a place inside a solid, with this decay length. Everything behind the first
-// face that is met from outside counts as filled.
-fn share_out(at: vec3f, out: vec3f, decay: f32) -> f32 {
-    var h: Hit;
-    shut = true;
-    let met = trace(at, -out, -frame.scan.x, 0.0, false, NONE, BOUNCED, &h);
-    shut = false;
-    if !met || (h.flags & 2u) != 0u { return 0.0; }
-    return exp(h.t / decay);
-}
 // Smooth random numbers from waves of `frame.level_at.w`, or a whole number of times finer, at a place counted from the origin.
 fn waves(at: vec3f, fine: f32, salt: u32) -> f32 {
     let q = fine * (at / frame.level_at.w + frame.part.xyz);
@@ -1461,6 +1583,12 @@ fn waves(at: vec3f, fine: f32, salt: u32) -> f32 {
 // be quieter at rest, but values below zero then get so frequent that the smoothed picture in motion comes out too bright.
 const EVEN = 0.5;
 const ABOVE = 0.3;
+// What rays are sent for, in this order, all from one place in the program as in `light`: what the beam meets, the same
+// again from close by, and two ways out for electrons from inside the solid.
+const BEAM = 0u;
+const AGAIN = 1u;
+const STRAIGHT = 2u;
+const SPREAD = 3u;
 fn signal(from_eye: vec3f, along: vec3f) -> f32 {
     var start = from_eye;
     let slant = dot(along, frame.level_at.xyz);
@@ -1471,78 +1599,122 @@ fn signal(from_eye: vec3f, along: vec3f) -> f32 {
         if w > 0.0 { start += w * vec3f(waves(q, 1.0, 94u), waves(q, 1.0, 95u), waves(q, 1.0, 96u)); }
     }
     var h: Hit;
-    if !look(start, along, &h) { return 0.0; }
-    let s = solids[h.solid];
-    var k = s.matter;
-    if (h.flags & 1u) == 0u && s.skin != NONE { k = s.skin; }
-    let escape = matters[k].a.x;
-    let straight = matters[k].a.y;
-    let reach = matters[k].a.z;
-    let weight = matters[k].b.xy;
-    let n = h.normal;
-    let c = -dot(along, n);
-    if c <= 1e-4 { return 0.0; }
-    let d = frame.tower.w * dot(n, frame.tower.xyz);
-    let near = tails(straight * c / escape);
-    let wide = tails(straight * c / reach);
-    let flat_face = 0.5 * vec2f((0.5 - near.y + d * (1.0 / 3.0 - near.z)) / c, wide.x + d * wide.y);
+    var at: vec3f;
+    var c: f32;
     var grain = 1.0;
-    if matters[k].b.z > 0.0 {
-        let spread = h.t * frame.pixel;
-        let size = frame.level_at.w;
-        let q = start + along * h.t;
-        let big = kept_of(size, spread);
-        let small = kept_of(0.5 * size, spread);
-        if big > 0.0 { grain += matters[k].b.z * big * waves(q, 1.0, 97u); }
-        if small > 0.0 { grain += matters[k].b.z * 0.6 * small * waves(q, 2.0, 98u); }
-    }
-    let whole = grain * dot(weight, flat_face);
-    // Walked shapes are smooth over far more than an escape depth.
-    if s.kind > 5u { return whole; }
-    var at = start + along * h.t;
-    if h.t * 3e-7 > 0.05 * escape {
-        // From this far away rounding is coarser than the depths that count. Look again from close by.
-        let hair = 1e-5 * h.t;
-        var g: Hit;
-        if trace(at, along, -hair, hair, false, NONE, EYE, &g) { at += along * g.t; }
-    }
+    var whole = 0.0;
+    var escape: f32;
+    var straight: f32;
+    var reach: f32;
+    var weight: vec2f;
     var change = vec2f(0.0);
-    // A place on the straight way chosen as if the face went on for ever, so that every electron counts the same. Where
-    // the beam only grazes the face it seldom gets that deep, and evenly chosen places are better.
-    let grazes = c < 1.5 * escape / straight;
-    let sure = select(4.0 * c, 0.0, grazes);
-    let bit = select(EVEN, 1.0 + EVEN, grazes) * escape / straight;
-    {
-        var out = anywhere();
-        if !grazes { out = normalize(n + out * 0.99999); }
-        let up = max(dot(out, n), 1e-4);
-        var path = -log(1.0 - roll());
-        var deep = path * escape * up / c;
-        if grazes {
-            deep = straight * roll();
-            path = select(FAR, deep * c / (escape * up), dot(out, n) > 0.0);
+    var done = false;
+    for (var goal = BEAM; goal <= SPREAD; goal++) {
+        var here = start;
+        var toward = along;
+        var near = 0.0;
+        var far = FAR;
+        // For the ways out: how much the detector favours the way, what a wide flat face would let through, how far such
+        // electrons get, what the share counts for, and whether it is one of those that were spread out inside.
+        var taken = 0.0;
+        var plain = 0.0;
+        var decay = 1.0;
+        var by = 1.0;
+        var wide = false;
+        if goal == AGAIN {
+            // From this far away rounding is coarser than the depths that count. Look again from close by.
+            if h.t * 3e-7 <= 0.05 * escape { continue; }
+            here = at;
+            far = 1e-5 * h.t;
+            near = -far;
+        } else if goal >= STRAIGHT {
+            // A place on the straight way chosen as if the face went on for ever, so that every electron counts the same.
+            // Where the beam only grazes the face it seldom gets that deep, and evenly chosen places are better.
+            let grazes = c < 1.5 * escape / straight;
+            let sure = select(4.0 * c, 0.0, grazes);
+            let bit = select(EVEN, 1.0 + EVEN, grazes) * escape / straight;
+            var which = 0.0;
+            if goal == SPREAD { which = roll(); }
+            var out = anywhere();
+            var deep = straight;
+            decay = escape;
+            if goal == STRAIGHT {
+                if !grazes { out = normalize(h.normal + out * 0.99999); }
+                let up = max(dot(out, h.normal), 1e-4);
+                var path = -log(1.0 - roll());
+                deep = path * escape * up / c;
+                if grazes {
+                    deep = straight * roll();
+                    path = select(FAR, deep * c / (escape * up), dot(out, h.normal) > 0.0);
+                }
+                if deep >= straight { continue; }
+                plain = exp(-min(path, 80.0));
+            } else {
+                var up = dot(out, h.normal);
+                if which < EVEN {
+                    deep = straight * roll();
+                } else {
+                    wide = true;
+                    decay = reach;
+                    let above = which < EVEN + ABOVE;
+                    if (up > 0.0) != above { out = -out; up = -up; }
+                    by = select(1.0 - EVEN - ABOVE, ABOVE, above);
+                }
+                plain = select(0.0, exp(-deep * c / (decay * max(up, 1e-6))), up > 0.0);
+            }
+            if !wide { by = sure * plain + bit; }
+            taken = 1.0 + frame.tower.w * dot(out, frame.tower.xyz);
+            here = at + along * deep;
+            toward = -out;
+            near = -frame.scan.x;
+            far = 0.0;
         }
-        if deep < straight {
-            let plain = exp(-min(path, 80.0));
-            let taken = 1.0 + frame.tower.w * dot(out, frame.tower.xyz);
-            change.x += taken * (share_out(at + along * deep, out, escape) - plain) / (sure * plain + bit);
+        var g: Hit;
+        shut = goal >= STRAIGHT;
+        var met = trace(here, toward, near, far, false, NONE, select(EYE, BOUNCED, shut), &g);
+        shut = false;
+        if goal == AGAIN {
+            if met { at += along * g.t; }
+        } else if goal >= STRAIGHT {
+            // The share that gets out. Everything behind the first face that is met from outside counts as filled.
+            var share = 0.0;
+            if met && (g.flags & 2u) == 0u { share = exp(g.t / decay); }
+            if wide { change.y += taken * (share - plain) * 0.5 / by; }
+            else { change.x += taken * (share - plain) / by; }
+        } else {
+            met = walk(here, toward, met, &g);
+            if !met { done = true; break; }
+            h = g;
+            let s = solids[h.solid];
+            var k = s.matter;
+            if (h.flags & 1u) == 0u && s.skin != NONE { k = s.skin; }
+            escape = matters[k].a.x;
+            straight = matters[k].a.y;
+            reach = matters[k].a.z;
+            weight = matters[k].b.xy;
+            let n = h.normal;
+            c = -dot(along, n);
+            if c <= 1e-4 { done = true; break; }
+            let d = frame.tower.w * dot(n, frame.tower.xyz);
+            let close = tails(straight * c / escape);
+            let broad = tails(straight * c / reach);
+            let flat_face = 0.5 * vec2f((0.5 - close.y + d * (1.0 / 3.0 - close.z)) / c, broad.x + d * broad.y);
+            if matters[k].b.z > 0.0 {
+                let spread = h.t * frame.pixel;
+                let size = frame.level_at.w;
+                let q = start + along * h.t;
+                let big = kept_of(size, spread);
+                let small = kept_of(0.5 * size, spread);
+                if big > 0.0 { grain += matters[k].b.z * big * waves(q, 1.0, 97u); }
+                if small > 0.0 { grain += matters[k].b.z * 0.6 * small * waves(q, 2.0, 98u); }
+            }
+            whole = grain * dot(weight, flat_face);
+            // Walked shapes are smooth over far more than an escape depth.
+            if s.kind > 5u { done = true; break; }
+            at = start + along * h.t;
         }
     }
-    let which = roll();
-    var out = anywhere();
-    var up = dot(out, n);
-    if which < EVEN {
-        let deep = straight * roll();
-        let plain = select(0.0, exp(-deep * c / (escape * max(up, 1e-6))), up > 0.0);
-        let taken = 1.0 + frame.tower.w * dot(out, frame.tower.xyz);
-        change.x += taken * (share_out(at + along * deep, out, escape) - plain) / (sure * plain + bit);
-    } else {
-        let above = which < EVEN + ABOVE;
-        if (up > 0.0) != above { out = -out; up = -up; }
-        let plain = select(0.0, exp(-straight * c / (reach * max(up, 1e-6))), up > 0.0);
-        let taken = 1.0 + frame.tower.w * dot(out, frame.tower.xyz);
-        change.y += taken * (share_out(at + along * straight, out, reach) - plain) * 0.5 / select(1.0 - EVEN - ABOVE, ABOVE, above);
-    }
+    if done { return whole; }
     return whole + grain * dot(weight, change);
 }
 
@@ -1554,7 +1726,7 @@ struct Beam { eye: vec3f, along: vec3f }
 // A ray through a place of the pupil, blurred by diffraction there.
 fn beam(at: vec2f) -> Beam {
     if frame.pupil <= 0.0 && frame.soft <= 0.0 { return Beam(frame.eye, through(at)); }
-    let u = vec4f(roll(), roll(), roll(), roll());
+    let u = vec4f(dealt(LENS), dealt(BLUR));
     let far = frame.soft * 0.5 * f32(frame.size.x) * sqrt(-2.0 * log(1.0 - u.z));
     let along = through(at + far * vec2f(cos(2.0 * PI * u.w), sin(2.0 * PI * u.w)));
     let sharp = dot(frame.sharp - frame.eye, frame.across) / dot(along, frame.across);
@@ -1574,34 +1746,83 @@ fn name(pixel: u32, at: vec2u) {
         seen[pixel] = vec4f(h.t, bitcast<f32>(id), bitcast<f32>(pack2x16snorm(h.normal.xy)), bitcast<f32>(h.cell));
     }
 }
+// The row that comes `y` rows after the first of this frame. A frame at rest may only have time for some of the rows. Spread
+// over the picture they cost as much as the next ones, wherever the dear parts lie.
+fn next_row(y: u32) -> u32 {
+    let next = y + frame.start;
+    if frame.lattice.x != 1u { return next; }
+    return 8u * (next / 8u * frame.roots.w % ((frame.size.y + 7u) / 8u)) + next % 8u;
+}
+// The names come before the first samples of a picture: all of them, or those of the rows that are drawn next.
 @compute @workgroup_size(8, 8)
 fn names(@builtin(global_invocation_id) here: vec3u) {
-    if all(here.xy < frame.size) { name(here.y * frame.size.x + here.x, here.xy); }
+    let id = vec2u(here.x, next_row(here.y));
+    if all(id < frame.size) { name(id.y * frame.size.x + id.x, id); }
 }
+// For the outline of what is selected. `solids` and `nodes` hold nothing but that part here. `frame.samples` is its name
+// if the names of this very picture are there already: where it is what one sees, no ray needs to look for it again.
+@compute @workgroup_size(8, 8)
+fn single(@builtin(global_invocation_id) here: vec3u) {
+    if any(here.xy >= frame.size) { return; }
+    var h: Hit;
+    var out = vec2u(0u);
+    let pixel = here.y * frame.size.x + here.x;
+    let s = seen[pixel];
+    let id = bitcast<u32>(s.y);
+    if frame.samples != 0u && s.x >= 0.0 && (id & 0x3fffffffu) == frame.samples {
+        out = vec2u(bitcast<u32>(select(-s.x, s.x, (id >> 31u) != 0u)), bitcast<u32>(s.z));
+    } else if look(frame.eye, through(vec2f(here.xy) + 0.5), &h) {
+        out = vec2u(bitcast<u32>(select(-h.t, h.t, h.normal.z >= 0.0)), pack2x16snorm(h.normal.xy));
+    }
+    alone[pixel] = out;
+}
+// The pixel that a thread draws, NONE outside the picture.
+fn drawn(here: vec2u) -> vec2u {
+    let id = vec2u(here.x, next_row(here.y)) * frame.lattice.x + frame.lattice.yz;
+    return select(vec2u(NONE), id, all(id < frame.size));
+}
+// The dice and the ray for the sample `n`.
+fn ray_for(id: vec2u, n: u32) -> Beam {
+    dice = hash((id.y * frame.size.x + id.x) ^ hash(n ^ hash(frame.seed)));
+    // The squares lie elsewhere in every frame.
+    place = along_squares(id / frame.lattice.x + (vec2u(frame.seed, frame.seed >> 4u) & vec2u(15u)));
+    return beam(vec2f(id) + dealt(PIXEL));
+}
+fn keep(id: vec2u, add: vec4f) {
+    let pixel = id.y * frame.size.x + id.x;
+    if frame.before == 0u { sum[pixel] = add; } else { sum[pixel] += add; }
+    //# sum[pixel] = vec4f(f32(tally[COUNTED][0]), f32(tally[COUNTED][1]), f32(tally[COUNTED][2]), f32(tally[COUNTED][3]));
+    //# seen[pixel] = vec4f(f32(tally[COUNTED][4]), 0.0, 0.0, 0.0);
+}
+// Samples of light.
 @compute @workgroup_size(8, 8)
 fn paint(@builtin(global_invocation_id) here: vec3u) {
-    let id = vec2u(here.x, here.y + frame.start) * frame.lattice.x + frame.lattice.yz;
-    if any(id >= frame.size) { return; }
-    let pixel = id.y * frame.size.x + id.x;
-    if frame.before == 0u && frame.lattice.x == 1u { name(pixel, id); }
+    let id = drawn(here.xy);
+    if id.x == NONE { return; }
     var add = vec4f(0.0);
     for (var k = 0u; k < frame.samples; k++) {
-        let n = frame.before + k;
-        dice = hash(pixel ^ hash(n ^ hash(frame.seed)));
-        let b = beam(vec2f(id) + vec2f(roll(), roll()));
-        if SCAN {
-            // Below zero now and then, so that the mean is right.
-            var e = signal(b.eye, b.along);
-            // One rare sample far above all others would drift through the moving picture as a blob. This takes about
-            // one part in a hundred of the light with it.
-            if frame.lattice.w == 1u { e = clamp(e, -12.0, 12.0); }
-            add += vec4f(vec3f(e), e * e);
-            continue;
-        }
+        let b = ray_for(id, frame.before + k);
         var c = light(b.eye, b.along);
         if !(c.x >= 0.0 && c.y >= 0.0 && c.z >= 0.0) { c = vec3f(0.0); }
         if frame.ceiling > 0.0 { c *= min(1.0, frame.ceiling / max(max(c.x, max(c.y, c.z)), 1e-9)); }
         add += vec4f(c, c.y * c.y);
     }
-    if frame.before == 0u { sum[pixel] = add; } else { sum[pixel] += add; }
+    keep(id, add);
+}
+// Samples of electrons.
+@compute @workgroup_size(8, 8)
+fn scan(@builtin(global_invocation_id) here: vec3u) {
+    let id = drawn(here.xy);
+    if id.x == NONE { return; }
+    var add = vec4f(0.0);
+    for (var k = 0u; k < frame.samples; k++) {
+        let b = ray_for(id, frame.before + k);
+        // Below zero now and then, so that the mean is right.
+        var e = signal(b.eye, b.along);
+        // One rare sample far above all others would drift through the moving picture as a blob. This takes about one part
+        // in a hundred of the light with it.
+        if frame.lattice.w == 1u { e = clamp(e, -12.0, 12.0); }
+        add += vec4f(vec3f(e), e * e);
+    }
+    keep(id, add);
 }

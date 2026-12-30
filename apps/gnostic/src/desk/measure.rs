@@ -43,9 +43,12 @@ pub struct Row {
     pub between: Spread,
     /// Share of the screen's refreshes that got no new picture.
     pub missed: f64,
-    /// Milliseconds from handing a frame to the graphics card until it was finished, other programs' work on the card
-    /// included, and milliseconds of this program before that.
+    /// Milliseconds from handing a frame to the graphics card until it was finished. Waiting for the screen and other
+    /// programs' work on the card are in it.
     pub card: Spread,
+    /// Milliseconds from the card's first work on a frame to its last, by the card's own clock. All 0 if it has none.
+    pub own: Spread,
+    /// Milliseconds of this program before that.
     pub work: Spread,
     /// Pixels traced for the picture: least, median and most while measured, and those of the window.
     pub drawn: [[u32; 2]; 3],
@@ -57,6 +60,13 @@ pub struct Row {
 
 /// Seconds at rest after which the samples are counted.
 const LOOKS: [f64; 3] = [1.0, 3.0, 10.0];
+/// Share of the refreshes that got no new picture, from the times between the pictures. Each of them alone says little:
+/// a late picture is often followed by an early one, and pictures 1.2 refreshes apart leave out every sixth refresh
+/// though no gap is long.
+fn missed(gaps: &[f64], refresh: f64) -> f64 {
+    let all: f64 = gaps.iter().sum();
+    if all > 0.0 { (1.0 - gaps.len() as f64 * refresh / all).max(0.0) } else { 0.0 }
+}
 /// Turn the view as a hand would, by dragging, for `seconds`.
 fn turn(h: &mut Live, seconds: f64) -> Done {
     let ([w, high], ratio) = h.size();
@@ -81,15 +91,16 @@ fn row(h: &mut Live, stop: &str, moving: bool, seconds: f64, refresh: f64) -> Ro
     let mut sizes: Vec<_> = beats.iter().map(|b| b.drawn).collect();
     sizes.sort_by_key(|d| d[0] * d[1]);
     let size = |k: usize| sizes.get(k).copied().unwrap_or_default();
-    let missed: f64 = beats.iter().map(|b| ((b.between / refresh).round() - 1.0).max(0.0)).sum();
+    let gaps: Vec<f64> = beats.iter().map(|b| b.between).collect();
     Row {
         stop: stop.into(),
         moving,
         seconds,
         frames: beats.len(),
         between: long(&|b| b.between),
-        missed: missed / (missed + beats.len() as f64).max(1.0),
-        card: Spread::of(card),
+        missed: missed(&gaps, refresh),
+        card: Spread::of(card.done),
+        own: Spread::of(card.laps.iter().map(|l| f64::from(l.work)).collect()),
         work: long(&|b| b.work),
         drawn: [size(0), size(sizes.len() / 2), size(sizes.len().saturating_sub(1))],
         window: h.size().0,
@@ -149,16 +160,25 @@ pub fn stops(h: &mut Live, only: Option<usize>, moving: f64, still: f64, refresh
     _ = watcher.join();
     Ok(out)
 }
+/// What to say when the window did not get the pixels it was asked for.
+pub fn smaller(asked: [u32; 2], got: [u32; 2]) -> Option<String> {
+    let [[w, h], [x, y]] = [asked, got];
+    (x < w || y < h).then(|| {
+        format!(
+            "The window is smaller than asked: {x}x{y} pixels instead of {w}x{h}. All rows are for {x}x{y}."
+        )
+    })
+}
 pub fn table(rows: &[Row]) -> String {
     let mut out = String::from(
-        "| Stop | Eye | Frame, median / 95 % / 99 % ms | Refreshes missed | Until the card is done, median / 95 % ms | Own work, 95 % ms | Pixels traced | Samples at the end | After 1, 3, 10 s |\n|---|---|---|---|---|---|---|---|---|\n",
+        "| Stop | Eye | Frame, median / 95 % / 99 % ms | Refreshes missed | Until the card is done, median / 95 % ms | Card's own clock, median / 95 % ms | Own work, 95 % ms | Pixels traced | Samples at the end | After 1, 3, 10 s |\n|---|---|---|---|---|---|---|---|---|---|\n",
     );
     for r in rows {
         let [a, m, b] = r.drawn.map(|d| format!("{}x{}", d[0], d[1]));
         let drawn = if a == b { a } else { format!("{m} ({a} to {b})") };
         _ = writeln!(
             out,
-            "| {} | {} | {:.1} / {:.1} / {:.1} | {:.1} % | {:.1} / {:.1} | {:.1} | {drawn} | {} | {} |",
+            "| {} | {} | {:.1} / {:.1} / {:.1} | {:.1} % | {:.1} / {:.1} | {:.1} / {:.1} | {:.1} | {drawn} | {} | {} |",
             r.stop,
             if r.moving { "moving" } else { "at rest" },
             r.between.p50,
@@ -167,6 +187,8 @@ pub fn table(rows: &[Row]) -> String {
             r.missed * 100.0,
             r.card.p50,
             r.card.p95,
+            r.own.p50,
+            r.own.p95,
             r.work.p95,
             r.samples,
             r.reached.iter().map(|x| x.1.to_string()).collect::<Vec<_>>().join(", ")
@@ -183,5 +205,25 @@ mod tests {
         let s = Spread::of((1..=100).rev().map(f64::from).collect());
         assert_eq!([s.p50, s.p95, s.p99], [50.0, 95.0, 99.0]);
         assert_eq!(Spread::of(vec![3.0]).p95, 3.0);
+    }
+    #[test]
+    fn missed_refreshes_come_from_all_gaps_together() {
+        let r = 1000.0 / 120.0;
+        // Every picture a little late: one refresh in six stays without.
+        assert!((missed(&[1.2 * r; 600], r) - 1.0 / 6.0).abs() < 1e-9);
+        // On time, but noticed late and then early.
+        let jitter: Vec<f64> = (0..600).map(|k| r * [1.0, 1.7, 0.3, 1.0, 0.6, 1.4][k % 6]).collect();
+        assert!(missed(&jitter, r).abs() < 1e-9);
+        // Every other refresh, and faster than the screen.
+        assert!((missed(&[2.0 * r; 600], r) - 0.5).abs() < 1e-9);
+        assert_eq!(missed(&[0.5 * r; 600], r), 0.0);
+        assert_eq!(missed(&[], r), 0.0);
+    }
+    #[test]
+    fn a_smaller_window_is_told() {
+        assert_eq!(smaller([1920, 1080], [1920, 1080]), None);
+        assert_eq!(smaller([1920, 1080], [2880, 1800]), None);
+        let said = smaller([1920, 1080], [1920, 1018]).unwrap();
+        assert!(said.contains("1920x1018") && said.contains("instead of 1920x1080"), "{said}");
     }
 }

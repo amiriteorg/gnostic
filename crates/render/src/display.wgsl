@@ -1,8 +1,8 @@
 // From light to the screen, with measured quantities laid over it as colour. Nothing here feeds back into the light.
 struct Show {
     eye: vec3f, exposure: f32,
-    into: vec3f, selected: u32,
-    right: vec3f, cell: u32,
+    into: vec3f, p0: u32,
+    right: vec3f, p1: u32,
     up: vec3f, flags: u32,          // 1 heat by distance from the chip, 2 cell states
     size: vec2f, out: vec2f,
     corner: vec2f, chip: vec2f,
@@ -88,14 +88,6 @@ fn index(p: vec2i) -> u32 {
     let q = clamp(p, vec2i(0), vec2i(show.size) - 1);
     return u32(q.y) * u32(show.size.x) + u32(q.x);
 }
-fn chosen(k: u32) -> bool {
-    let s = seen[k];
-    if s.x < 0.0 || show.selected == 0u { return false; }
-    // A part of the cell without a copy stands for the whole array.
-    if show.selected == 0xffffffffu { return bitcast<u32>(s.w) != 0xffffffffu; }
-    return (bitcast<u32>(s.y) & 0x3fffffffu) == show.selected && (show.cell == 0xffffffffu || bitcast<u32>(s.w) == show.cell);
-}
-
 // Voltage of a storage node or of a bit line as one level of detail knows it. In the open row the two kinds of cells
 // take the voltages of the run. A level that holds several cells in one value cannot tell them apart; half the cells of
 // a row hold a one, so there the row shows the mean.
@@ -123,7 +115,6 @@ fn volts(k: u32) -> f32 {
     // On its way to the next level: all the way there before the desk changes over.
     return mix(fine, known(cell, role == 2u, show.near + 1u), show.fade);
 }
-
 @fragment
 fn paint(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let p = (at.xy - show.corner) / show.out * show.size;
@@ -186,15 +177,5 @@ fn paint(@builtin(position) at: vec4f) -> @location(0) vec4f {
         let share = painted / f32((2 * reach + 1) * (2 * reach + 1));
         if painted > 0.0 { c = mix(c, over / painted * lit, 0.8 * share); }
     }
-    var out = tone(c);
-    if show.selected != 0u {
-        let me = chosen(k);
-        let step = max(1, i32(round(show.size.x / show.out.x)));
-        var edge = false;
-        for (var y = -1; y <= 1; y++) {
-            for (var x = -1; x <= 1; x++) { edge = edge || chosen(index(vec2i(floor(p)) + step * vec2i(x, y))) != me; }
-        }
-        if edge { out = vec3f(1.0, 0.698, 0.141); }
-    }
-    return vec4f(out, 1.0);
+    return vec4f(tone(c), 1.0);
 }

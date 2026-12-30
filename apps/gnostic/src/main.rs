@@ -9,7 +9,7 @@ fn main() {}
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
     use gnostic::desk::{
-        BUDGET, Desk,
+        BUDGET, Desk, Pick, beside,
         film::Film,
         hands::Hands,
         journey, measure, motion,
@@ -23,18 +23,23 @@ mod native {
         path::{Path, PathBuf},
         process::ExitCode,
     };
+    use winit::dpi::{LogicalSize, PhysicalSize};
 
     const HELP: &str = "\
 gnostic open <run> [<other run>] [--offline] [--cache MIB]   look at a finished run; make one with gnostic-cli run
 gnostic open rings [RECEIPT.json]                            Newton's rings, the calibration case
-gnostic shots <run> <folder> [--stop K] [--look NAME] [--zoom F]
+gnostic shots <run> <folder> [--stop K] [--look NAME] [--zoom F] [--part NAME]
                                                              draw every stop into a file, without a window;
-                                                             --zoom 2 stands at half the distance
+                                                             --zoom 2 stands at half the distance, --part selects
+                                                             another part, as \"legend F.SilkS\"
 gnostic motion <run> --out DIR [--stop K]                    E05: pictures in motion against pictures at rest
+gnostic beside <run> <other program> <its run> [--stop K]    whole frames against another build, one from each in
+                                                             turn; without a window
 gnostic trips <run> --out DIR                                E06: a hundred trips there and back, with gates
 gnostic journey <run> --out DIR [--window]                   E09: the whole journey, with gates and pictures
 gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
-                                                             frame times in a real window, about 2 minutes; 
+                                                             frame times in a real window, about 3 minutes;
+                                                             --size is in pixels of the screen, whatever its scale;
                                                              --free does not wait for the screen
 ";
 
@@ -78,6 +83,7 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
             Ok(f) if f > 0.0 && f.is_finite() => Ok(f),
             _ => Err("--zoom needs a number above zero".to_string()),
         })?;
+        let part = value("--part")?;
         let report = value("--report")?;
         let out = value("--out")?;
         let in_window = args.iter().any(|a| a == "--window");
@@ -98,6 +104,11 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
                 for k in (0..f.desk.stops().len()).filter(|k| only.is_none_or(|o| o == *k)) {
                     f.desk.go(k);
                     f.desk.pick_stop(k);
+                    if let Some(name) = &part {
+                        let entity =
+                            f.desk.stage.model.find(name).ok_or_else(|| format!("no part {name}"))?;
+                        f.desk.picked = f.desk.picked.map(|p| Pick { entity, copy: None, ..p });
+                    }
                     if zoom != 1.0 {
                         // The flight there ends first.
                         f.settle(1)?;
@@ -117,6 +128,11 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
                 Ok(())
             }
             ["measure", a] => measure(Desk::open(&root(), &[a.into()], cache)?, (size, free), only, report),
+            ["frames", a] => beside::serve(Desk::open(&root(), &[a.into()], cache)?),
+            ["beside", a, program, b] => {
+                let own = std::env::current_exe().map_err(|e| e.to_string())?;
+                beside::compare((&own, Path::new(a)), (Path::new(program), Path::new(b)), only)
+            }
             ["motion", a] => {
                 let out = PathBuf::from(out.ok_or("--out is missing")?);
                 std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -141,7 +157,7 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
                 let mut head: Box<dyn Hands>;
                 let mut window;
                 let h: &mut dyn Hands = if in_window {
-                    window = Live::new(desk, size, false)?;
+                    window = Live::new(desk, LogicalSize::new(size[0], size[1]).into(), false)?;
                     &mut window
                 } else {
                     head = Box::new(Film::new(desk, size, 1.0)?);
@@ -174,23 +190,35 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
         only: Option<usize>,
         report: Option<String>,
     ) -> Result<(), String> {
-        let mut h = Live::new(desk, size, free)?;
+        let mut h = Live::new(desk, PhysicalSize::new(size[0], size[1]).into(), free)?;
+        let got = h.size().0;
         let refresh = h.shell.refresh().ok_or("the screen does not say how often it refreshes")?;
         let rows = measure::stops(&mut h, only, 6.0, 10.1, refresh)?;
         let card = h.painter().gpu.report();
         let pace = if free { "not waiting for the screen" } else { "with the screen" };
         let head = format!("{} through {}, screen every {refresh:.2} ms, {pace}", card.name, card.api);
-        println!("{head}\n\n{}", measure::table(&rows));
+        let smaller = measure::smaller(size, got);
+        println!(
+            "{head}\n{}\n{}",
+            smaller.as_ref().map_or(String::new(), |s| format!("{s}\n")),
+            measure::table(&rows)
+        );
         let Some(path) = report else { return Ok(()) };
         let all = serde_json::json!({
             "schema": "gnostic.frames.v1", "source": gnostic_experiments::runs::source(&root())?,
-            "machine": gnostic_experiments::runs::machine(), "drawn_on": head, "rows": rows,
+            "machine": gnostic_experiments::runs::machine(), "drawn_on": head, "asked": size,
+            "smaller": smaller, "rows": rows,
         });
         let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())? + "\n";
         std::fs::write(&path, text).map_err(|e| format!("{path}: {e}"))
     }
     fn desk(dirs: &[PathBuf], cache: usize) -> Result<(), String> {
-        Shell::new(Desk::open(&root(), dirs, cache)?, [1440, 900]).run()
+        // Said before a window opens.
+        if let Some(d) = dirs.iter().find(|d| !d.is_dir()) {
+            return Err(format!("{}: there is no such folder", d.display()));
+        }
+        let dirs = dirs.to_vec();
+        Shell::run(move || Desk::open(&root(), &dirs, cache), LogicalSize::new(1440, 900).into())
     }
     pub fn main() -> ExitCode {
         env_logger::init();

@@ -1,0 +1,40 @@
+{
+ "planes_mm2": {
+  "F.Cu GND": 1396.8395,
+  "In1.Cu GND": 4630.9816,
+  "In2.Cu VDD": 2992.4902,
+  "B.Cu GND": 4630.9816
+ },
+ "labelled_pieces": [
+  "CA0",
+  "CA1",
+  "CA2",
+  "CA3",
+  "CA4",
+  "CA5",
+  "CKE",
+  "CK_c",
+  "CK_t",
+  "CS",
+  "DQ0",
+  "DQ1",
+  "DQ2",
+  "DQ3",
+  "DQ4",
+  "DQ5",
+  "DQ6",
+  "DQ7",
+  "DQS_c",
+  "DQS_t",
+  "GND",
+  "TDR",
+  "VDD",
+  "no net",
+  "no net",
+  "no net"
+ ],
+ "all_pieces": 26,
+ "holes": 85
+}
+ 
+same as bench/E03/copper/found.json: 23 numbers, largest difference 0.0e+00 of the value

@@ -1,5 +1,10 @@
 //! A picture that is always there: few samples and a filter while the eye moves, more and more samples at rest.
-use crate::{Canvas, Gpu, Shot, Tracer};
+use crate::{
+    Canvas, Gpu, Shot, Tracer,
+    outline::Outline,
+    tracer::Chosen,
+    workshop::{Soon, Text, Workshop},
+};
 use bytemuck::{Pod, Zeroable};
 use gnostic_reference::{Camera, Scene};
 use std::sync::{
@@ -16,9 +21,9 @@ struct Show {
     eye: [f32; 3],
     exposure: f32,
     into: [f32; 3],
-    selected: u32,
+    p0: u32,
     right: [f32; 3],
-    cell: u32,
+    p1: u32,
     up: [f32; 3],
     flags: u32,
     size: [f32; 2],
@@ -159,37 +164,151 @@ struct Past {
     camera: Camera,
     samples: u32,
 }
-/// Two marks on the graphics card's own clock, read back a few frames later.
+/// What the graphics card's own clock says about one frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lap {
+    /// When it was handed to the card, in milliseconds of this program's clock.
+    pub sent: f64,
+    /// When the card began with it, in milliseconds of the card's clock. The two clocks started at different times.
+    pub began: f64,
+    /// Milliseconds from there until the card had finished it.
+    pub work: f32,
+    /// It showed an eye that moved.
+    pub whole: bool,
+}
+/// Milliseconds of every frame, for someone who measures.
+#[derive(Clone, Debug, Default)]
+pub struct Frames {
+    /// From handing it to the card until it was finished.
+    pub done: Vec<f64>,
+    /// What the card's own clock said about it. Fewer than frames if marks were missing or did not fit together.
+    pub laps: Vec<Lap>,
+    /// Frames handed over before this do not count.
+    since: Option<std::time::Instant>,
+}
+impl Frames {
+    fn counts(&self, begun: std::time::Instant) -> bool {
+        self.since.is_none_or(|s| begun >= s)
+    }
+}
+/// Marks on the graphics card's own clock: before the samples, after them, and at the end of the frame if
+/// [`View::mark`] was used. Every frame has a place of its own, and its marks are fetched by a later frame, once the card
+/// says that it is finished. Fetched by the frame itself they are, on some systems, still those of the frame before.
 struct Clock {
+    began: std::time::Instant,
     set: wgpu::QuerySet,
     on_card: wgpu::Buffer,
-    /// Buffers to read from, and whether each is free.
-    back: Vec<(wgpu::Buffer, Arc<AtomicU32>)>,
+    places: Vec<Place>,
     period: f32,
 }
+/// Marks of one frame on their way from the card.
+struct Place {
+    back: wgpu::Buffer,
+    /// What became of them: [`FREE`], [`DRAWING`], [`DRAWN`], [`FETCHED`] or [`READING`].
+    state: Arc<AtomicU32>,
+    /// There is a mark at the end of the frame.
+    ended: std::sync::atomic::AtomicBool,
+    of: Timed,
+}
+/// The frame that marks belong to.
+#[derive(Clone, Copy, Default)]
+struct Timed {
+    begun: Option<std::time::Instant>,
+    /// When it was handed to the card, in milliseconds of this program's clock.
+    sent: f64,
+    /// Millions of samples.
+    work: f32,
+    whole: bool,
+    /// They were most of the frame's work. A few rows alone look dearer than they are.
+    fair: bool,
+    /// Millions of samples for the next pass, if this frame ended one at rest.
+    later: Option<f32>,
+}
+/// Takes in what was measured now: quick to notice that it got slower, slow to believe that it got faster. At rest the
+/// strips of a frame come from everywhere and some are dearer than others, so there only much slower counts as slower.
+/// Otherwise the strips would look dearer than they are on the whole, and time would stay unused.
+fn learn(known: &AtomicU32, now: f32, rests: bool) {
+    let old = f32::from_bits(known.load(Relaxed));
+    let slower = now > old * if rests { 1.5 } else { 1.0 };
+    known.store((old + (now - old) * if slower { 0.5 } else { 0.2 }).to_bits(), Relaxed);
+}
+/// What one frame draws.
+#[derive(Clone, Copy)]
+struct Part {
+    /// So many for each pixel of the next so many rows.
+    samples: u32,
+    rows: u32,
+    /// Whole passes after them, if they were the rest of one.
+    more: u32,
+    /// Rows of the pass after that. They come after the filter, which counts on as many samples in every row.
+    later: u32,
+}
+/// What a frame at rest draws of a picture with so many `rows`, if `left` of them are missing in the pass that was begun.
+/// One `pass` takes so many milliseconds, `ask` is wanted for samples, and `most` is what there is for them in a frame
+/// that goes on with a pass, and in one that ends it and filters.
+fn split(rows: u32, left: u32, pass: f32, ask: f32, most: [f32; 2]) -> Part {
+    let [plain, last] = most.map(|most| ((ask.min(most) / pass * rows as f32) as u32).max(8));
+    let later = |rest: u32| (rest % rows).min(rows.saturating_sub(8));
+    // Whole passes when they fit, a part of one otherwise. Where the end of a pass takes only some of the time, the rest
+    // goes into the next ones.
+    if last < left {
+        Part { samples: 1, rows: plain.min(left - 8), more: 0, later: 0 }
+    } else if left == rows {
+        Part { samples: (last / rows).min(8), rows, more: 0, later: later(last) }
+    } else {
+        let rest = last - left;
+        Part { samples: 1, rows: left, more: (rest / rows).min(7), later: later(rest) }
+    }
+}
+const FREE: u32 = 0;
+const DRAWING: u32 = 1;
+const DRAWN: u32 = 2;
+const FETCHED: u32 = 3;
+const READING: u32 = 4;
+/// Frames with the card, and those whose marks are on their way.
+const PLACES: usize = 8;
+/// Where the marks of each place are on the card, in bytes.
+const APART: u64 = wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT;
 impl Clock {
     fn new(gpu: &Gpu) -> Option<Self> {
         gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY).then(|| {
-            let make = |usage| {
+            let make = |size, usage| {
                 gpu.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("times"),
-                    size: 16,
+                    size,
                     usage,
                     mapped_at_creation: false,
                 })
             };
             use wgpu::BufferUsages as U;
+            let place = |_| Place {
+                back: make(24, U::COPY_DST | U::MAP_READ),
+                state: Arc::default(),
+                ended: false.into(),
+                of: Timed::default(),
+            };
             Self {
+                began: std::time::Instant::now(),
                 set: gpu.device.create_query_set(&wgpu::QuerySetDescriptor {
                     label: None,
                     ty: wgpu::QueryType::Timestamp,
-                    count: 2,
+                    count: 3 * PLACES as u32,
                 }),
-                on_card: make(U::QUERY_RESOLVE | U::COPY_SRC),
-                back: (0..4).map(|_| (make(U::COPY_DST | U::MAP_READ), Arc::default())).collect(),
+                on_card: make(APART * PLACES as u64, U::QUERY_RESOLVE | U::COPY_SRC),
+                places: (0..PLACES).map(place).collect(),
                 period: gpu.queue.get_timestamp_period(),
             }
         })
+    }
+    /// Fetch the marks of all frames that are finished.
+    fn fetch(&self, encoder: &mut wgpu::CommandEncoder) {
+        for (i, p) in self.places.iter().enumerate().filter(|(_, p)| p.state.load(Relaxed) == DRAWN) {
+            let (first, at) = (3 * i as u32, APART * i as u64);
+            let marks = if p.ended.load(Relaxed) { 3 } else { 2 };
+            encoder.resolve_query_set(&self.set, first..first + marks, &self.on_card, at);
+            encoder.copy_buffer_to_buffer(&self.on_card, at, &p.back, 0, 8 * u64::from(marks));
+            p.state.store(FETCHED, Relaxed);
+        }
     }
 }
 /// Colours of entities, the table of bricks and the pages of cell states.
@@ -236,6 +355,8 @@ pub struct Work {
     pub size: [u32; 2],
     /// Milliseconds of the graphics card for new samples.
     pub budget: f32,
+    /// The same for everything in one frame. Only counts at rest.
+    pub most: f32,
     /// A whole pass now, or whatever part of one fits.
     pub whole: bool,
     /// For exports: from [`SETTLED`] samples on show their mean as it is.
@@ -243,11 +364,15 @@ pub struct Work {
 }
 pub struct View {
     pub tracer: Tracer,
-    filter: [wgpu::ComputePipeline; 6],
+    filter: [Soon<wgpu::ComputePipeline>; 7],
     filter_group: wgpu::BindGroupLayout,
-    display: wgpu::RenderPipeline,
+    display: Soon<wgpu::RenderPipeline>,
     display_group: wgpu::BindGroupLayout,
     show: wgpu::Buffer,
+    format: wgpu::TextureFormat,
+    outline: Mutex<Outline>,
+    /// Samples and rows that a frame at rest always takes, for comparing frames of equal work.
+    pub held: Option<[u32; 2]>,
     /// One for an eye that moves and one for an eye at rest, and which of them is on the screen.
     pictures: [Option<Picture>; 2],
     shown: usize,
@@ -255,11 +380,20 @@ pub struct View {
     turn: u32,
     clock: Option<Clock>,
     timed: Option<usize>,
+    /// The marks around its samples tell what a sample costs; see [`Timed`].
+    fair: bool,
+    /// Millions of samples after the filter, if there was one at rest.
+    later: Option<f32>,
     /// Bits of the milliseconds a million samples took, as last measured: in motion and at rest.
     cost: [Arc<AtomicU32>; 2],
+    /// The same for all that a frame at rest does after its samples: if it goes on with a pass, and if it ends one.
+    tail: [Arc<AtomicU32>; 2],
+    /// Milliseconds for samples that frames at rest could not take because they had to filter. The next ones take them.
+    owed: f32,
     waiting: Arc<AtomicU32>,
-    /// Milliseconds from handing a frame to the card until it was finished, if someone asked for them.
-    log: Arc<Mutex<Option<Vec<f64>>>>,
+    /// Frames that were finished since someone last looked, for [`View::laps`] and [`View::frames`].
+    laps: Arc<Mutex<Vec<Lap>>>,
+    log: Arc<Mutex<Option<Frames>>>,
 }
 /// More than this and the picture counts as finished.
 pub const ENOUGH: u32 = 1024;
@@ -279,16 +413,17 @@ const BEGIN: usize = 2;
 const SMOOTHEN: usize = 3;
 const RENEW: usize = 4;
 const NEWS: usize = 5;
+const AGREE: usize = 6;
 
 impl View {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
+        Self::over(gpu, format, &Workshop::new(|| ()), &[])
+    }
+    /// One whose programs are made in this workshop, with those for `scenes`. The first scene can be drawn first.
+    pub fn over(gpu: &Gpu, format: wgpu::TextureFormat, shop: &Workshop, scenes: &[&Scene]) -> Self {
         let d = &gpu.device;
-        let shader = |label, text: &'static str| {
-            d.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(label),
-                source: wgpu::ShaderSource::Wgsl(text.into()),
-            })
-        };
+        let mut tracer = Tracer::over(gpu, shop.clone());
+        scenes.iter().take(1).for_each(|s| tracer.programs(gpu, s));
         let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility,
@@ -311,39 +446,47 @@ impl View {
                 immediate_size: 0,
             })
         };
-        let module = shader("filter", include_str!("filter.wgsl"));
-        let filter = ["carry", "gather", "begin", "smoothen", "renew", "news"].map(|name| {
-            d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(name),
-                layout: Some(&layout(&filter_group)),
-                module: &module,
-                entry_point: Some(name),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                cache: None,
+        let text = Text::new("filter", include_str!("filter.wgsl"));
+        let filter = ["carry", "gather", "begin", "smoothen", "renew", "news", "agree"].map(|name| {
+            let (text, layout) = (text.clone(), layout(&filter_group));
+            shop.program(gpu, format!("filter, {name}"), move |gpu| {
+                Ok(gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                    label: Some(name),
+                    layout: Some(&layout),
+                    module: text.module(gpu)?,
+                    entry_point: Some(name),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    cache: None,
+                }))
             })
         });
-        let module = shader("display", include_str!("display.wgsl"));
-        let display = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("display"),
-            layout: Some(&layout(&display_group)),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("corner"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("paint"),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
+        let (text, layout) = (Text::new("display", include_str!("display.wgsl")), layout(&display_group));
+        let display = shop.program(gpu, "display", move |gpu| {
+            let module = text.module(gpu)?;
+            Ok(gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("display"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module,
+                    entry_point: Some("corner"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module,
+                    entry_point: Some("paint"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(format.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            }))
         });
+        let outline = Outline::new(gpu, format, shop);
+        scenes.iter().skip(1).for_each(|s| tracer.programs(gpu, s));
         let show = d.create_buffer(&wgpu::BufferDescriptor {
             label: Some("show"),
             size: size_of::<Show>() as u64,
@@ -351,30 +494,72 @@ impl View {
             mapped_at_creation: false,
         });
         Self {
-            tracer: Tracer::new(gpu),
+            tracer,
             filter,
             filter_group,
             display,
             display_group,
             show,
+            format,
+            outline: Mutex::new(outline),
+            held: None,
             pictures: [None, None],
             shown: 0,
             turn: 0,
             clock: Clock::new(gpu),
             timed: None,
+            fair: true,
+            later: None,
             cost: [12f32; 2].map(|x| Arc::new(AtomicU32::new(x.to_bits()))),
+            tail: [0.5f32, 2.0].map(|x| Arc::new(AtomicU32::new(x.to_bits()))),
+            owed: 0.0,
             waiting: Arc::default(),
+            laps: Arc::default(),
             log: Arc::default(),
         }
+    }
+    /// Whether this scene can be drawn without waiting.
+    pub fn ready(&self, s: &Scene) -> bool {
+        self.filter.iter().all(Soon::ready) && self.display.ready() && self.tracer.ready(s)
+    }
+    /// Whether the line around a part of this scene can be drawn without waiting.
+    pub fn outlines(&self, s: &Scene) -> bool {
+        let outline = self.outline.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        outline.ready() && self.tracer.finds(s)
     }
     /// Milliseconds a million samples took, as last measured, in motion and at rest.
     pub fn cost(&self) -> [f32; 2] {
         [0, 1].map(|k| f32::from_bits(self.cost[k].load(Relaxed)))
     }
-    /// Milliseconds from handing each frame over until the card had finished it, since the last call. The first call
-    /// starts the record. As exact as the device is polled often.
-    pub fn frames(&self) -> Vec<f64> {
-        self.log.lock().map_or_else(|_| vec![], |mut l| l.replace(vec![]).unwrap_or_default())
+    /// How long every frame took since the last call. The first call starts the record. When a frame was finished is
+    /// as exact as the device is polled often; the card's own clock does not depend on that.
+    pub fn frames(&self) -> Frames {
+        let new = Frames { since: Some(std::time::Instant::now()), ..Default::default() };
+        let mut all =
+            self.log.lock().map_or_else(|_| Frames::default(), |mut l| l.replace(new).unwrap_or_default());
+        all.laps.sort_by(|a, b| a.sent.total_cmp(&b.sent));
+        all
+    }
+    /// What the card's clock said about the frames finished since the last call. Empty if it has none.
+    pub fn laps(&self) -> Vec<Lap> {
+        let mut all = self.laps.lock().map_or_else(|_| vec![], |mut l| std::mem::take(&mut *l));
+        // Those that came together came in the order of their places.
+        all.sort_by(|a, b| a.sent.total_cmp(&b.sent));
+        all
+    }
+    /// For the last pass of a frame: a mark at its end, if the frame is timed.
+    pub fn mark(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let (c, i) = (self.clock.as_ref()?, self.timed?);
+        c.places[i].ended.store(true, Relaxed);
+        Some(wgpu::RenderPassTimestampWrites {
+            query_set: &c.set,
+            beginning_of_pass_write_index: None,
+            end_of_pass_write_index: Some(3 * i as u32 + 2),
+        })
+    }
+    /// Milliseconds on this program's clock, as in [`Lap::sent`].
+    pub fn now(&self) -> f64 {
+        self.clock.as_ref().map_or(0.0, |c| c.began.elapsed().as_secs_f64() * 1e3)
     }
     /// Frames handed to the graphics card and not finished yet.
     pub fn waiting(&self) -> u32 {
@@ -444,47 +629,55 @@ impl View {
             return 0.0;
         }
         let area = size[0] as f32 * size[1] as f32 * 1e-6;
-        let (samples, rows) = if work.whole {
+        let Part { samples, rows, more, later } = if work.whole {
             // The names of the last frame are needed once more, and so is the light that was carried to it.
             std::mem::swap(&mut p.canvas.seen, &mut p.was);
             p.carried.swap(0, 1);
             p.canvas.restart();
+            self.owed = 0.0;
             p.canvas.guess = true;
             p.canvas.lattice =
                 if past.is_some() { (SIDE, TURNS[turn as usize % TURNS.len()]) } else { (1, [0; 2]) };
             self.turn = turn.wrapping_add(1);
-            (1, size[1])
+            Part { samples: 1, rows: size[1], more: 0, later: 0 }
+        } else if let Some([samples, rows]) = self.held {
+            Part { samples, rows: rows.min(size[1]), more: 0, later: 0 }
         } else {
-            let passes = work.budget / (cost * area);
-            // Whole passes when they fit, a part of one otherwise.
-            if passes >= 1.0 {
-                ((passes as u32).min(8), size[1])
-            } else {
-                (1, ((passes * size[1] as f32) as u32).max(8))
-            }
+            let ask = work.budget + self.owed;
+            let most = [0, 1].map(|k| work.most - f32::from_bits(self.tail[k].load(Relaxed)));
+            let part = split(size[1], p.canvas.left(), cost * area, ask, most);
+            let taken = cost * area * (part.samples * part.rows + part.more * size[1] + part.later) as f32
+                / size[1] as f32;
+            self.owed = if work.exact { 0.0 } else { (ask - taken).clamp(0.0, work.budget) };
+            part
         };
         let marks = |set, first, last| wgpu::ComputePassTimestampWrites {
             query_set: set,
             beginning_of_pass_write_index: first,
             end_of_pass_write_index: last,
         };
-        let free = self
-            .clock
-            .as_ref()
-            .and_then(|c| c.back.iter().position(|b| b.1.load(Relaxed) == 0).map(|i| (i, &c.set)));
-        self.timed = free.map(|f| f.0);
+        self.timed = None;
+        if let Some(c) = &self.clock {
+            c.fetch(encoder);
+            self.timed = c.places.iter().position(|p| p.state.load(Relaxed) == FREE);
+        }
         let before = p.canvas.samples;
-        let times = free.map(|f| marks(f.1, Some(0), Some(1)));
+        let times = self.clock.as_ref().zip(self.timed).map(|(c, i)| {
+            c.places[i].ended.store(false, Relaxed);
+            marks(&c.set, Some(3 * i as u32), Some(3 * i as u32 + 1))
+        });
         // Every frame in motion throws its own dice, or the same specks would stay.
         let shot = &Shot { seed: if work.whole { shot.seed.wrapping_add(turn) } else { shot.seed }, ..*shot };
+        let taken = area * samples as f32 * (p.canvas.band(rows) as f32 / size[1] as f32);
+        self.fair = p.canvas.band(rows) >= later + more * size[1];
+        self.later = None;
         let done = self.tracer.add(gpu, encoder, s, origin, shot, &mut p.canvas, samples, rows, times);
-        if let (Some((i, set)), Some(c)) = (free, &self.clock) {
-            encoder.resolve_query_set(set, 0..2, &c.on_card, 0);
-            encoder.copy_buffer_to_buffer(&c.on_card, 0, &c.back[i].0, 0, 16);
-        }
-        let taken = area * samples as f32 * (rows.next_multiple_of(8).min(size[1]) as f32 / size[1] as f32);
         if !done {
             return taken;
+        }
+        let more = if work.exact { 0 } else { more };
+        if more > 0 {
+            self.tracer.add(gpu, encoder, s, origin, shot, &mut p.canvas, more, size[1], None);
         }
         let (sharp, span) = blur(&shot.camera, size[0]);
         let mut raw = Params {
@@ -516,10 +709,10 @@ impl View {
             gpu.queue.write_buffer(&p.params[n], 0, bytemuck::bytes_of(raw));
             let bound = bind(gpu, group, all);
             let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&self.filter[which]);
+            pass.set_pipeline(self.filter[which].wait());
             pass.set_bind_group(0, &bound, &[]);
-            // `news` looks at one pixel of every block.
-            let side = if which == NEWS { 8 * raw.side.max(1) } else { 8 };
+            // These look at one pixel of every block.
+            let side = if which == NEWS || which == AGREE { 8 * raw.side.max(1) } else { 8 };
             pass.dispatch_workgroups(size[0].div_ceil(side), size[1].div_ceil(side), 1);
         };
         // At rest only the first pass takes something over: the picture that the eye came to rest with.
@@ -545,8 +738,11 @@ impl View {
             let all = [&p.params[PASSES], &p.canvas.sum, &p.canvas.seen, light, to, seen];
             run(encoder, CARRY, &raw, PASSES, &all);
             if work.whole {
-                let all = [&p.params[PASSES + 1], &p.canvas.sum, &p.canvas.seen, to, &p.light[0], seen];
+                let all = [&p.params[PASSES + 1], &p.canvas.sum, &p.canvas.seen, to, &p.carried[0], seen];
                 run(encoder, NEWS, &raw, PASSES + 1, &all);
+                let all =
+                    [&p.params[PASSES + 1], &p.canvas.sum, &p.canvas.seen, to, &p.light[0], &p.carried[0]];
+                run(encoder, AGREE, &raw, PASSES + 1, &all);
                 let all =
                     [&p.params[PASSES + 2], &p.canvas.sum, &p.canvas.seen, to, &p.carried[0], &p.light[0]];
                 run(encoder, RENEW, &raw, PASSES + 2, &all);
@@ -572,41 +768,95 @@ impl View {
             run(encoder, which, &raw, n, &all);
         }
         (p.started, p.behind) = (started, p.canvas.samples);
+        let later = if work.exact || p.canvas.samples >= ENOUGH { 0 } else { later };
+        if later >= 8 {
+            self.tracer.add(gpu, encoder, s, origin, shot, &mut p.canvas, 1, later, None);
+        }
+        self.later = (!work.whole).then_some(area * (more * size[1] + later) as f32 / size[1] as f32);
+        let outline = self.outline.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner);
+        outline.follow(gpu, encoder, &self.tracer, (&p.canvas, p.camera));
         self.shown = k;
         taken
     }
-    /// Time a frame that was just submitted, `work` being what [`View::trace`] returned.
-    pub fn time(&mut self, gpu: &Gpu, work: f32, whole: bool) {
+    /// Time a frame that was just submitted, `begun` being the moment before that and `work` what [`View::trace`]
+    /// returned. The moment after it would not do: handing over can take milliseconds, and the card does not wait.
+    pub fn time(&mut self, gpu: &Gpu, begun: std::time::Instant, work: f32, whole: bool) {
         let waiting = self.waiting.clone();
         waiting.fetch_add(1, Relaxed);
-        let (log, begun) = (self.log.clone(), std::time::Instant::now());
+        let log = self.log.clone();
+        let timed = self.timed.take().zip(self.clock.as_mut()).map(|(i, c)| {
+            let p = &mut c.places[i];
+            p.of = Timed {
+                begun: Some(begun),
+                sent: begun.duration_since(c.began).as_secs_f64() * 1e3,
+                work,
+                whole,
+                fair: self.fair,
+                later: self.later,
+            };
+            p.state.store(DRAWING, Relaxed);
+            p.state.clone()
+        });
         gpu.queue.on_submitted_work_done(move || {
             waiting.fetch_sub(1, Relaxed);
-            if let Ok(Some(log)) = log.lock().as_deref_mut() {
-                log.push(begun.elapsed().as_secs_f64() * 1e3);
+            if let Ok(Some(log)) = log.lock().as_deref_mut()
+                && log.counts(begun)
+            {
+                log.done.push(begun.elapsed().as_secs_f64() * 1e3);
+            }
+            if let Some(state) = timed {
+                state.store(DRAWN, Relaxed);
             }
         });
-        let (Some(c), Some(i)) = (&self.clock, self.timed.take()) else { return };
-        let (buffer, busy) = &c.back[i];
-        busy.store(1, Relaxed);
-        let (cost, period, from, busy) =
-            (self.cost[!whole as usize].clone(), c.period, buffer.clone(), busy.clone());
-
-        buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+        for i in 0..PLACES {
+            self.receive(i);
+        }
+    }
+    /// Read the marks of a place, if they were fetched.
+    fn receive(&mut self, i: usize) {
+        let Some(c) = &self.clock else { return };
+        let Place { back, state, ended, of } = &c.places[i];
+        if state.load(Relaxed) != FETCHED {
+            return;
+        }
+        state.store(READING, Relaxed);
+        let (from, state, ended, of) = (back.clone(), state.clone(), ended.load(Relaxed), *of);
+        let (cost, tail, period) =
+            (self.cost[!of.whole as usize].clone(), self.tail[of.later.is_some() as usize].clone(), c.period);
+        let (laps, log) = (self.laps.clone(), self.log.clone());
+        back.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             if r.is_ok() {
                 if let Ok(view) = from.slice(..).get_mapped_range() {
                     let t: &[u64] = bytemuck::cast_slice(&view);
-                    let now = t[1].saturating_sub(t[0]) as f32 * period * 1e-6 / work;
-                    if t[0] > 0 && now.is_finite() && now > 0.0 {
-                        let old = f32::from_bits(cost.load(Relaxed));
-                        // Quick to notice that it got slower, slow to believe that it got faster.
-                        let share = if now > old { 0.5 } else { 0.2 };
-                        cost.store((old + (now.min(400.0) - old) * share).to_bits(), Relaxed);
+                    let now = t[1].saturating_sub(t[0]) as f32 * period * 1e-6 / of.work;
+                    if of.fair && t[0] > 0 && now.is_finite() && now > 0.0 {
+                        learn(&cost, now.min(400.0), !of.whole);
+                    }
+                    let ms = |ticks: u64| ticks as f64 * f64::from(period) * 1e-6;
+                    let end = if ended { t[2] } else { t[1] };
+                    if t[0] > 0 && t[1] > t[0] && end >= t[1] {
+                        let work = ms(end - t[0]) as f32;
+                        if !of.whole {
+                            let more = of.later.unwrap_or(0.0) * f32::from_bits(cost.load(Relaxed));
+                            learn(&tail, (ms(end - t[1]) as f32 - more).clamp(0.0, 400.0), false);
+                        }
+                        let lap = Lap { sent: of.sent, began: ms(t[0]), work, whole: of.whole };
+                        // Someone who never looks must not fill the memory.
+                        if let Ok(mut all) = laps.lock()
+                            && all.len() < 64
+                        {
+                            all.push(lap);
+                        }
+                        if let Ok(Some(log)) = log.lock().as_deref_mut()
+                            && of.begun.is_some_and(|b| log.counts(b))
+                        {
+                            log.laps.push(lap);
+                        }
                     }
                 }
                 from.unmap();
             }
-            busy.store(0, Relaxed);
+            state.store(FREE, Relaxed);
         });
     }
     pub fn draw(&self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, states: &States, o: &Overlay) {
@@ -619,8 +869,6 @@ impl View {
             right: plain(p.camera.right),
             up: plain(p.camera.up),
             exposure: o.exposure,
-            selected: o.selected,
-            cell: o.copy.map_or(u32::MAX, |[i, j]| i << 16 | j),
             out: o.out,
             corner: o.corner,
             electron: if o.dose > 0.0 { o.gain / o.dose } else { 0.0 },
@@ -639,9 +887,33 @@ impl View {
         gpu.queue.write_buffer(&self.show, 0, bytemuck::bytes_of(&show));
         let all = [&self.show, &p.light[0], &p.canvas.seen, &states.marks, &states.table, &states.pages];
         let bound = bind(gpu, &self.display_group, &all);
-        pass.set_pipeline(&self.display);
+        pass.set_pipeline(self.display.wait());
         pass.set_bind_group(0, &bound, &[]);
         pass.draw(0..3, 0..1);
+        let of = (o.selected != 0).then_some(Chosen { part: o.selected, copy: o.copy });
+        let mut outline = self.outline.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        outline.draw(gpu, pass, &self.tracer, (&p.canvas, p.camera), of, (o.corner, o.out));
+    }
+    /// The last picture as a window of the overlay's size shows it, three bytes for every pixel. For tests; it waits.
+    pub fn screen(&self, gpu: &Gpu, states: &States, o: &Overlay) -> Result<Vec<u8>, String> {
+        let target = crate::texture(gpu, o.out.map(|x| x as u32), self.format);
+        let to = target.create_view(&Default::default());
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        {
+            let colour = wgpu::RenderPassColorAttachment {
+                view: &to,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations::default(),
+            };
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(colour)],
+                ..Default::default()
+            });
+            self.draw(gpu, &mut pass, states, o);
+        }
+        gpu.queue.submit([encoder.finish()]);
+        crate::pixels(gpu, &target)
     }
     /// The light on the screen, before the tone curve. For tests; it waits.
     pub fn light(&self, gpu: &Gpu) -> Result<(Vec<[f32; 4]>, [u32; 2]), String> {
@@ -649,7 +921,7 @@ impl View {
         Ok((crate::tracer::fetch(gpu, &p.light[0])?, p.canvas.size))
     }
 }
-fn bind(gpu: &Gpu, layout: &wgpu::BindGroupLayout, all: &[&wgpu::Buffer]) -> wgpu::BindGroup {
+pub(crate) fn bind(gpu: &Gpu, layout: &wgpu::BindGroupLayout, all: &[&wgpu::Buffer]) -> wgpu::BindGroup {
     let entries: Vec<_> = all
         .iter()
         .enumerate()
@@ -669,4 +941,45 @@ pub fn levels(count: [u32; 2]) -> Vec<([u32; 2], usize)> {
             here
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Part, split};
+
+    #[test]
+    fn frames_at_rest_use_their_time_and_no_more() {
+        let (budget, most) = (6.4f32, 7.7f32);
+        for rows in [600, 904, 1080, 1800, 2160] {
+            for pass in [0.5, 3.0, 9.0, 20.0, 90.0, 400.0f32] {
+                for tail in [1.5, 5.0f32] {
+                    let (mut left, mut owed, mut sum) = (rows, 0f32, 0f32);
+                    let said = format!("{rows} rows, {pass} ms, {tail} ms after them");
+                    for _ in 0..2000 {
+                        let ask = budget + owed;
+                        let Part { samples, rows: now, more, later } =
+                            split(rows, left, pass, ask, [most - 0.5, most - tail]);
+                        // The tracer draws whole strips.
+                        let now = now.next_multiple_of(8).min(left);
+                        let later = later.next_multiple_of(8);
+                        let ends = now == left;
+                        assert!(samples >= 1 && (ends || (samples, more, later) == (1, 0, 0)), "{said}");
+                        let took = pass * (samples * now + more * rows + later) as f32 / rows as f32;
+                        let strip = 2.0 * 8.0 * pass / rows as f32;
+                        assert!(took + if ends { tail } else { 0.5 } <= most + strip, "{said}: {took}");
+                        owed = (ask - took).clamp(0.0, budget);
+                        left = if ends { rows - later } else { left - now };
+                        sum += took;
+                    }
+                    let mean = sum / 2000.0;
+                    // As few frames for a pass as can hold it, and only the last of them filters.
+                    let [plain, last] = [most - 0.5, most - tail];
+                    let frames = 1.0 + ((pass - last) / plain).ceil();
+                    let can = budget.min(if pass <= last { last } else { pass / frames });
+                    // Eight passes in one frame are the most.
+                    assert!(pass < 1.0 || mean > 0.95 * can, "{said}: {mean} of {can}");
+                }
+            }
+        }
+    }
 }

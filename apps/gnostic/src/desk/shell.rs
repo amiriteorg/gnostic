@@ -3,19 +3,22 @@ use super::{
     Desk,
     film::{self, Shown},
     hands::{Done, Hands},
-    paint::Painter,
-    ui::{Ask, Controls},
+    paint::{self, Painter},
+    ui::{self, Ask, Controls},
 };
 use crate::style;
-use gnostic_render::Gpu;
+use gnostic_render::{Gpu, State};
 use std::{
-    sync::Arc,
+    mem::ManuallyDrop,
+    panic::{AssertUnwindSafe, catch_unwind},
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 use winit::{
     application::ApplicationHandler,
+    dpi::Size,
     event::{StartCause, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     platform::pump_events::{EventLoopExtPumpEvents, PumpStatus},
     window::{Window, WindowId},
 };
@@ -30,10 +33,51 @@ pub struct Beat {
     /// Pixels traced for this frame.
     pub drawn: [u32; 2],
 }
-struct Graphics {
-    surface: wgpu::Surface<'static>,
+/// The window and what is drawn on in it.
+/// The surface and the painter are never given back. A driver may still be translating the light shaders, the first or a
+/// faster version of them, and giving the card back waits until that is done, a minute and more. The program ends right
+/// after its window, and the system tidies up.
+struct Sheet {
+    surface: ManuallyDrop<wgpu::Surface<'static>>,
     config: wgpu::SurfaceConfiguration,
-    painter: Painter,
+    window: Arc<Window>,
+}
+impl Drop for Sheet {
+    /// Out of sight first, whatever is still to be put away.
+    fn drop(&mut self) {
+        self.window.set_visible(false);
+    }
+}
+impl Sheet {
+    /// The next frame, as large as the window is now. None if nobody could see it, and when to try again.
+    fn next(&mut self, gpu: &Gpu) -> Result<wgpu::SurfaceTexture, Option<Duration>> {
+        use wgpu::CurrentSurfaceTexture as Now;
+        let size = self.window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            return Err(None);
+        }
+        if (self.config.width, self.config.height) != (size.width, size.height) {
+            (self.config.width, self.config.height) = (size.width, size.height);
+            self.surface.configure(&gpu.device, &self.config);
+        }
+        match self.surface.get_current_texture() {
+            Now::Success(t) | Now::Suboptimal(t) => Ok(t),
+            Now::Outdated | Now::Lost => {
+                self.surface.configure(&gpu.device, &self.config);
+                self.window.request_redraw();
+                Err(None)
+            }
+            // Look again later instead of spinning.
+            Now::Timeout | Now::Occluded | Now::Validation => Err(Some(Duration::from_millis(200))),
+        }
+    }
+    fn size(&self) -> [u32; 2] {
+        [self.config.width, self.config.height]
+    }
+}
+struct Graphics {
+    sheet: Sheet,
+    painter: ManuallyDrop<Painter>,
 }
 pub struct Shell {
     desk: Desk,
@@ -43,10 +87,9 @@ pub struct Shell {
     input: Option<egui_winit::State>,
     graphics: Option<Graphics>,
     last: Option<Instant>,
-    size: [u32; 2],
+    /// Asked for, in points or in pixels.
+    size: Size,
     failed: Option<String>,
-    /// Show pictures as fast as they come instead of with the screen, to see how long they really take.
-    free: bool,
     /// A program has its hands on it: its events, and what came of the last frame.
     operated: bool,
     events: Vec<egui::Event>,
@@ -58,21 +101,26 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new(desk: Desk, size: [u32; 2]) -> Self {
-        let ctx = egui::Context::default();
-        style::apply(&ctx);
+    /// Go on in a window that is there.
+    fn new(front: Front, desk: Desk, mut painter: ManuallyDrop<Painter>, size: Size, operated: bool) -> Self {
+        let Front { sheet, ctx, input, .. } = front;
+        let window = sheet.window.clone();
+        let rate = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
+        // Nobody sees more than 120 pictures a second, and nobody should wait longer than 60 give.
+        painter.refresh = rate.map_or(16.7, |r| 1e6 / r as f32).clamp(8.3, 16.7);
+        painter.screen = Some(rate.map_or(16.7, |r| 1e6 / r as f32).max(painter.refresh));
+        window.request_redraw();
         Self {
             desk,
             controls: Controls::default(),
             ctx,
-            window: None,
-            input: None,
-            graphics: None,
+            window: Some(window),
+            input: Some(input),
+            graphics: Some(Graphics { sheet, painter }),
             last: None,
             size,
             failed: None,
-            free: false,
-            operated: false,
+            operated,
             events: vec![],
             shown: None,
             beats: vec![],
@@ -80,94 +128,47 @@ impl Shell {
             copied: None,
         }
     }
-    pub fn run(mut self) -> Result<(), String> {
+    /// The whole program, from its window to the end. `read` runs beside the window that opens.
+    pub fn run(read: impl FnOnce() -> Done<Desk> + Send + 'static, size: Size) -> Done {
         let events = EventLoop::new().map_err(|e| format!("no event loop: {e}"))?;
-        events.run_app(&mut self).map_err(|e| e.to_string())?;
-        self.failed.map_or(Ok(()), Err)
+        let mut all = Opening::new(&events, read, size, (false, false));
+        events.run_app(&mut all).map_err(|e| e.to_string())?;
+        if let Some(State::Failed(e)) = all.shell.as_ref().and_then(Shell::state) {
+            return Err(e);
+        }
+        all.failed.map_or(Ok(()), Err)
+    }
+    /// How far the programs for the graphics card are. None without a window.
+    pub fn state(&self) -> Option<State> {
+        self.graphics.as_ref().map(|g| g.painter.state())
     }
     /// Milliseconds between two refreshes of the screen the window is on.
     pub fn refresh(&self) -> Option<f64> {
         let m = self.window.as_ref()?.current_monitor()?;
         m.refresh_rate_millihertz().map(|r| 1e6 / r as f64)
     }
-    fn start(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
-        // A window that a program works in leaves the keyboard where it is.
-        let look = Window::default_attributes().with_title("gnostic").with_active(!self.operated);
-        let look = look.with_inner_size(winit::dpi::LogicalSize::new(self.size[0], self.size[1]));
-        let window =
-            Arc::new(event_loop.create_window(look).map_err(|e| format!("no window could be opened: {e}"))?);
-        let handle = Box::new(event_loop.owned_display_handle());
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle(handle));
-        let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
-        let gpu = pollster::block_on(Gpu::open_full(&instance, Some(&surface)))?;
-        let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .ok_or("this graphics card cannot draw to this window")?;
-        // The shaders and egui write encoded values, so the surface must not encode them again.
-        let formats = surface.get_capabilities(&gpu.adapter).formats;
-        config.format = formats.into_iter().find(|f| !f.is_srgb()).unwrap_or(config.format);
-        config.usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
-        if self.operated {
-            config.usage |= wgpu::TextureUsages::COPY_SRC;
-        }
-        config.present_mode =
-            if self.free { wgpu::PresentMode::AutoNoVsync } else { wgpu::PresentMode::AutoVsync };
-        surface.configure(&gpu.device, &config);
-        let mut input = egui_winit::State::new(
-            self.ctx.clone(),
-            egui::ViewportId::ROOT,
-            &*window,
-            Some(window.scale_factor() as f32),
-            None,
-            None,
-        );
-        input.set_max_texture_side(gpu.device.limits().max_texture_dimension_2d as usize);
-        let mut painter = Painter::new(gpu, config.format, &self.desk);
-        let rate = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
-        // Nobody sees more than 120 pictures a second, and nobody should wait longer than 60 give.
-        painter.refresh = rate.map_or(16.7, |r| 1e6 / r as f32).clamp(8.3, 16.7);
-        self.graphics = Some(Graphics { surface, config, painter });
-        self.input = Some(input);
-        window.request_redraw();
-        self.window = Some(window);
-        Ok(())
-    }
     fn frame(&mut self, event_loop: &ActiveEventLoop) {
-        use wgpu::CurrentSurfaceTexture as Now;
         let (Some(window), Some(g), Some(input)) = (self.window.clone(), &mut self.graphics, &mut self.input)
         else {
             return;
         };
-        let size = window.inner_size();
-        if size.width == 0 || size.height == 0 {
-            return;
-        }
-        if (g.config.width, g.config.height) != (size.width, size.height) {
-            (g.config.width, g.config.height) = (size.width, size.height);
-            g.surface.configure(&g.painter.gpu.device, &g.config);
-        }
-        let target = match g.surface.get_current_texture() {
-            Now::Success(t) | Now::Suboptimal(t) => t,
-            Now::Outdated | Now::Lost => {
-                g.surface.configure(&g.painter.gpu.device, &g.config);
-                return window.request_redraw();
+        let target = match g.sheet.next(&g.painter.gpu) {
+            Ok(t) => t,
+            Err(Some(d)) => {
+                return event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + d));
             }
-            Now::Timeout | Now::Occluded | Now::Validation => {
-                // Nobody can see it. Look again later instead of spinning.
-                let later = Instant::now() + Duration::from_millis(200);
-                return event_loop.set_control_flow(ControlFlow::WaitUntil(later));
-            }
+            Err(None) => return,
         };
         let now = Instant::now();
         let gone = self.last.map_or(0.0, |t| (now - t).as_secs_f64());
+        g.painter.gap = self.last.map(|_| gone as f32 * 1e3);
         // After an idle spell the first frame starts a motion, it does not skip ahead in it.
         let dt = gone.min(0.05);
         let mut raw = input.take_egui_input(&window);
         raw.events.append(&mut self.events);
         raw.focused |= self.operated;
         let view = target.texture.create_view(&Default::default());
-        let extent = [g.config.width, g.config.height];
+        let extent = g.sheet.size();
         let ratio = egui_winit::pixels_per_point(&self.ctx, &window);
         let out = film::frame(
             &self.ctx,
@@ -197,7 +198,7 @@ impl Shell {
                 &mut self.controls,
                 &mut g.painter,
                 (extent, ratio),
-                g.config.format,
+                g.sheet.config.format,
                 &folder,
             );
             self.controls.said = Some(made);
@@ -215,13 +216,15 @@ impl Shell {
         self.shown = Some(out);
     }
 }
+/// So long the window may wait for its first picture without a word.
+const SOON: Duration = Duration::from_millis(150);
 impl ApplicationHandler for Shell {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_none()
-            && let Err(e) = self.start(event_loop)
-        {
-            self.failed = Some(e);
-            event_loop.exit();
+    /// There is a window already.
+    fn resumed(&mut self, _: &ActiveEventLoop) {}
+    /// One more part is ready.
+    fn user_event(&mut self, _: &ActiveEventLoop, (): ()) {
+        if let Some(w) = &self.window {
+            w.request_redraw();
         }
     }
     fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
@@ -244,15 +247,257 @@ impl ApplicationHandler for Shell {
     }
 }
 
+/// The window before there is a desk to show in it: it answers, and says what it waits for.
+struct Front {
+    sheet: Sheet,
+    gpu: Gpu,
+    ctx: egui::Context,
+    input: egui_winit::State,
+    /// Draws the text, until the desk goes on with it and with the letters that it has.
+    panels: Option<egui_wgpu::Renderer>,
+    /// Since when it is there, and when to draw again if nothing else happens.
+    began: Instant,
+    again: Option<Instant>,
+    /// The desk with what draws it, once the run is read, and since when that is so.
+    next: Option<(Desk, ManuallyDrop<Painter>, Instant)>,
+}
+impl Front {
+    fn new(event_loop: &ActiveEventLoop, size: Size, (operated, free): (bool, bool)) -> Done<Self> {
+        // A window that a program works in leaves the keyboard where it is.
+        let look = Window::default_attributes().with_title("gnostic").with_active(!operated);
+        let look = look.with_inner_size(size);
+        let window =
+            Arc::new(event_loop.create_window(look).map_err(|e| format!("no window could be opened: {e}"))?);
+        let handle = Box::new(event_loop.owned_display_handle());
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle(handle));
+        let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+        let gpu = pollster::block_on(Gpu::open_full(&instance, Some(&surface)))?;
+        let size = window.inner_size();
+        let mut config = surface
+            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .ok_or("this graphics card cannot draw to this window")?;
+        // The shaders and egui write encoded values, so the surface must not encode them again.
+        let formats = surface.get_capabilities(&gpu.adapter).formats;
+        config.format = formats.into_iter().find(|f| !f.is_srgb()).unwrap_or(config.format);
+        config.usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
+        if operated {
+            config.usage |= wgpu::TextureUsages::COPY_SRC;
+        }
+        config.present_mode =
+            if free { wgpu::PresentMode::AutoNoVsync } else { wgpu::PresentMode::AutoVsync };
+        surface.configure(&gpu.device, &config);
+        let ctx = egui::Context::default();
+        style::apply(&ctx);
+        let ratio = Some(window.scale_factor() as f32);
+        let mut input =
+            egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, &*window, ratio, None, None);
+        input.set_max_texture_side(gpu.device.limits().max_texture_dimension_2d as usize);
+        let panels = Some(paint::panels(&gpu, config.format));
+        let began = Instant::now();
+        window.request_redraw();
+        let sheet = Sheet { surface: ManuallyDrop::new(surface), config, window };
+        Ok(Self { sheet, gpu, ctx, input, panels, began, again: Some(began + SOON), next: None })
+    }
+    fn frame(&mut self) {
+        let Some(panels) = &mut self.panels else { return };
+        let target = match self.sheet.next(&self.gpu) {
+            Ok(t) => t,
+            Err(d) => return self.again = d.map(|d| Instant::now() + d),
+        };
+        let raw = self.input.take_egui_input(&self.sheet.window);
+        // Usually the run is there at once, and nothing has to be said about it.
+        let says = self.began.elapsed() >= SOON;
+        let out = self.ctx.run_ui(raw, |ui| {
+            if says {
+                ui::reads(ui);
+            }
+        });
+        self.input.handle_platform_output(&self.sheet.window, out.platform_output);
+        let jobs = self.ctx.tessellate(out.shapes, out.pixels_per_point);
+        for (id, parts) in &out.textures_delta.set {
+            for part in parts {
+                panels.update_texture(&self.gpu.device, &self.gpu.queue, *id, part);
+            }
+        }
+        let view = target.texture.create_view(&Default::default());
+        let size = self.sheet.size();
+        paint::alone(&self.gpu, panels, &view, size, out.pixels_per_point, &jobs);
+        out.textures_delta.free.iter().for_each(|id| panels.free_texture(id));
+        self.gpu.queue.present(target);
+    }
+    /// When to look again whether it goes on.
+    fn until(&self) -> ControlFlow {
+        let over = self.next.as_ref().map(|n| n.2 + SOON);
+        self.again.into_iter().chain(over).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil)
+    }
+}
+/// The program until there is a run to show. The run is read by a thread of its own beside the window that opens.
+struct Opening {
+    clock: Instant,
+    /// Wakes the window from a thread.
+    wake: EventLoopProxy<()>,
+    size: Size,
+    /// As in [`Shell`].
+    operated: bool,
+    /// Show pictures as fast as they come instead of with the screen, to see how long they really take.
+    free: bool,
+    read: mpsc::Receiver<Done<Desk>>,
+    front: Option<Front>,
+    shell: Option<Shell>,
+    failed: Option<String>,
+}
+impl Opening {
+    fn new(
+        events: &EventLoop<()>,
+        read: impl FnOnce() -> Done<Desk> + Send + 'static,
+        size: Size,
+        (operated, free): (bool, bool),
+    ) -> Self {
+        let (clock, wake) = (Instant::now(), events.create_proxy());
+        let (tell, made) = mpsc::channel();
+        let done = wake.clone();
+        std::thread::spawn(move || {
+            let desk = catch_unwind(AssertUnwindSafe(read));
+            _ = tell.send(desk.unwrap_or_else(|_| Err("the run could not be read".into())));
+            _ = done.send_event(());
+        });
+        Self { clock, wake, size, operated, free, read: made, front: None, shell: None, failed: None }
+    }
+    fn since(&self, what: &str) {
+        log::info!("{what} after {:.0} ms", self.clock.elapsed().as_secs_f64() * 1e3);
+    }
+    /// One step further if what it waits for is there.
+    fn go_on(&mut self) -> Done {
+        let Some(mut front) = self.front.take() else { return Ok(()) };
+        if let Ok(desk) = self.read.try_recv()
+            && let Some(panels) = front.panels.take()
+        {
+            let desk = desk?;
+            self.since("run");
+            let wake = self.wake.clone();
+            let tell = move || _ = wake.send_event(());
+            let painter = Painter::over(front.gpu.clone(), front.sheet.config.format, panels, &desk, tell);
+            front.next = Some((desk, ManuallyDrop::new(painter), Instant::now()));
+            self.since("programs begun");
+        }
+        // Usually the driver knows the programs from last time. Then nothing has to be said about them either.
+        let ready = |(desk, p, since): &(Desk, ManuallyDrop<Painter>, Instant)| {
+            p.ready(desk) || matches!(p.state(), State::Failed(_)) || since.elapsed() >= SOON
+        };
+        if front.next.as_ref().is_some_and(ready)
+            && let Some((desk, painter, _)) = front.next.take()
+        {
+            self.shell = Some(Shell::new(front, desk, painter, self.size, self.operated));
+        } else {
+            self.front = Some(front);
+        }
+        Ok(())
+    }
+    fn end(&mut self, event_loop: &ActiveEventLoop, why: String) {
+        self.failed = Some(why);
+        event_loop.exit();
+    }
+}
+impl ApplicationHandler for Opening {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.front.is_some() || self.shell.is_some() {
+            return;
+        }
+        match Front::new(event_loop, self.size, (self.operated, self.free)) {
+            Ok(f) => self.front = Some(f),
+            Err(e) => return self.end(event_loop, e),
+        }
+        self.since("window and graphics card");
+    }
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, (): ()) {
+        if let Some(s) = &mut self.shell {
+            s.user_event(event_loop, ());
+        }
+    }
+    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        if let Some(s) = &mut self.shell {
+            s.new_events(event_loop, cause);
+        }
+    }
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(s) = &mut self.shell {
+            return s.window_event(event_loop, id, event);
+        }
+        let Some(f) = &mut self.front else { return };
+        match &event {
+            WindowEvent::RedrawRequested => f.frame(),
+            WindowEvent::CloseRequested => {
+                self.front = None;
+                event_loop.exit();
+            }
+            _ => {
+                // The desk goes on with the same input, so it knows whether the keyboard is with this window.
+                _ = f.input.on_window_event(&f.sheet.window, &event);
+                if matches!(event, WindowEvent::Resized(_)) {
+                    f.sheet.window.request_redraw();
+                }
+            }
+        }
+    }
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.front.is_none() {
+            return;
+        }
+        if let Err(e) = self.go_on() {
+            return self.end(event_loop, e);
+        }
+        if let Some(f) = &mut self.front {
+            if f.again.is_some_and(|t| t <= Instant::now()) {
+                f.again = None;
+                f.sheet.window.request_redraw();
+            }
+            event_loop.set_control_flow(f.until());
+        }
+    }
+}
+
 /// The desk in a real window with a program at the controls.
 pub struct Live {
     pub shell: Shell,
     events: EventLoop<()>,
+    /// How soon there was a window, and the longest that it did not answer until the run was read.
+    pub opened: [Duration; 2],
 }
 impl Live {
-    pub fn new(desk: Desk, size: [u32; 2], free: bool) -> Done<Self> {
-        let events = EventLoop::new().map_err(|e| format!("no event loop: {e}"))?;
-        let mut out = Self { shell: Shell { operated: true, free, ..Shell::new(desk, size) }, events };
+    /// Comes back when everything is ready.
+    pub fn new(desk: Desk, size: Size, free: bool) -> Done<Self> {
+        let mut out = Self::open(move || Ok(desk), size, free)?;
+        while let State::Preparing { .. } = out.painter().state() {
+            out.step(vec![])?;
+        }
+        out.painter().finish()?;
+        out.step(vec![])?;
+        Ok(out)
+    }
+    /// Comes back after the first frame, whatever that shows. `read` runs beside the window that opens.
+    pub fn open(read: impl FnOnce() -> Done<Desk> + Send + 'static, size: Size, free: bool) -> Done<Self> {
+        let mut events = EventLoop::new().map_err(|e| format!("no event loop: {e}"))?;
+        let mut all = Opening::new(&events, read, size, (true, free));
+        let (clock, mut there, mut longest) = (Instant::now(), None, Duration::ZERO);
+        let shell = loop {
+            let begun = Instant::now();
+            let state = events.pump_app_events(Some(Duration::from_millis(5)), &mut all);
+            if there.is_some() {
+                longest = longest.max(begun.elapsed());
+            } else if all.front.is_some() {
+                there = Some(clock.elapsed());
+            }
+            if let Some(e) = all.failed.take() {
+                return Err(e);
+            }
+            if let Some(s) = all.shell.take() {
+                break s;
+            }
+            if let PumpStatus::Exit(_) = state {
+                return Err("the window was closed".into());
+            }
+        };
+        let mut out = Self { shell, events, opened: [there.unwrap_or_default(), longest] };
         out.step(vec![])?;
         Ok(out)
     }
@@ -291,9 +536,10 @@ impl Hands for Live {
         &mut self.shell.graphics.as_mut().expect("a window that has drawn").painter
     }
     fn size(&self) -> ([u32; 2], f32) {
-        let size =
-            self.shell.graphics.as_ref().map_or(self.shell.size, |g| [g.config.width, g.config.height]);
-        (size, self.shell.window.as_ref().map_or(1.0, |w| egui_winit::pixels_per_point(&self.shell.ctx, w)))
+        let ratio =
+            self.shell.window.as_ref().map_or(1.0, |w| egui_winit::pixels_per_point(&self.shell.ctx, w));
+        let asked = || self.shell.size.to_physical::<u32>(f64::from(ratio)).into();
+        (self.shell.graphics.as_ref().map_or_else(asked, |g| g.sheet.size()), ratio)
     }
     fn resize(&mut self, size: [u32; 2]) -> Done {
         if let Some(w) = &self.shell.window {

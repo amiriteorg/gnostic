@@ -1656,8 +1656,26 @@
       "files": []
     },
     {
+      "name": "Xyce 7.10.0",
+      "licence": "GPL-3.0-or-later",
+      "use_": "R04 comparison only, a separate program on another machine, never linked or bundled; its curves are kept as evidence",
+      "files": []
+    },
+    {
+      "name": "Trilinos 14.4.0",
+      "licence": "BSD-3-Clause for most packages, some LGPL-2.1",
+      "use_": "to build Xyce only",
+      "files": []
+    },
+    {
       "name": "Mitsuba 3.10.0",
       "licence": "BSD-3-Clause",
+      "use_": "R02 reference only, never bundled; its pictures are kept as evidence",
+      "files": []
+    },
+    {
+      "name": "pbrt-v4, commit b606ad9939ba",
+      "licence": "Apache-2.0",
       "use_": "R02 reference only, never bundled; its pictures are kept as evidence",
       "files": []
     },

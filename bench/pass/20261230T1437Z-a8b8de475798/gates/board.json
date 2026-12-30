@@ -1,0 +1,733 @@
+{
+  "schema": 1,
+  "case": "board",
+  "command": "verify board --refine 2 --report bench/pass/20261230T1437Z-a8b8de475798/gates",
+  "refine": 2,
+  "source": "a8b8de47579889aea803fc37f564bb0c97a3e5df7cc5317285bd917969127bc0",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 154.209625,
+  "passed": 69,
+  "gates": [
+    {
+      "case": "P10 file",
+      "name": "board width",
+      "unit": "mm",
+      "expected": 120.0,
+      "actual": 120.0,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "tools/make-board.py"
+    },
+    {
+      "case": "P10 file",
+      "name": "board height",
+      "unit": "mm",
+      "expected": 40.0,
+      "actual": 40.0,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "tools/make-board.py"
+    },
+    {
+      "case": "P10 file",
+      "name": "thickness with both masks",
+      "unit": "mm",
+      "expected": 1.58,
+      "actual": 1.5800000000000003,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "sum of the stack"
+    },
+    {
+      "case": "P10 file",
+      "name": "board: holes missing from either file",
+      "unit": "1",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "drill file against board file"
+    },
+    {
+      "case": "P10 file",
+      "name": "board: largest offset between matched holes",
+      "unit": "um",
+      "expected": 0.1,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "drill file against board file"
+    },
+    {
+      "case": "P10 file",
+      "name": "board: nets that touch each other",
+      "unit": "1",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "overlap of copper alone"
+    },
+    {
+      "case": "P10 file",
+      "name": "board: nets in more than one piece",
+      "unit": "1",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "overlap of copper alone"
+    },
+    {
+      "case": "P10 file",
+      "name": "board: separate pieces of copper",
+      "unit": "1",
+      "expected": 26.0,
+      "actual": 26.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "VDD, GND, the test line, 20 signals and 3 alignment marks"
+    },
+    {
+      "case": "P10 file",
+      "name": "board: smallest distance between nets",
+      "unit": "mm",
+      "expected": 0.09,
+      "actual": 0.09352996061988897,
+      "rule": "AtLeast",
+      "basis": "0.1 mm drawn, openings are polygons"
+    },
+    {
+      "case": "P10 file",
+      "name": "board: smallest copper ring around a hole",
+      "unit": "mm",
+      "expected": 0.099999999,
+      "actual": 0.1,
+      "rule": "AtLeast",
+      "basis": "design rule of the fixture"
+    },
+    {
+      "case": "P10 file",
+      "name": "slotted board: holes missing from either file",
+      "unit": "1",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "drill file against board file"
+    },
+    {
+      "case": "P10 file",
+      "name": "slotted board: largest offset between matched holes",
+      "unit": "um",
+      "expected": 0.1,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "drill file against board file"
+    },
+    {
+      "case": "P10 file",
+      "name": "slotted board: nets that touch each other",
+      "unit": "1",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "overlap of copper alone"
+    },
+    {
+      "case": "P10 file",
+      "name": "slotted board: nets in more than one piece",
+      "unit": "1",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "overlap of copper alone"
+    },
+    {
+      "case": "P10 file",
+      "name": "slotted board: separate pieces of copper",
+      "unit": "1",
+      "expected": 26.0,
+      "actual": 26.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "VDD, GND, the test line, 20 signals and 3 alignment marks"
+    },
+    {
+      "case": "P10 file",
+      "name": "slotted board: smallest distance between nets",
+      "unit": "mm",
+      "expected": 0.09,
+      "actual": 0.09352996061988897,
+      "rule": "AtLeast",
+      "basis": "0.1 mm drawn, openings are polygons"
+    },
+    {
+      "case": "P10 file",
+      "name": "slotted board: smallest copper ring around a hole",
+      "unit": "mm",
+      "expected": 0.099999999,
+      "actual": 0.1,
+      "rule": "AtLeast",
+      "basis": "design rule of the fixture"
+    },
+    {
+      "case": "P10 file",
+      "name": "a missing barrel at the connector shows as an open net",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "negative test"
+    },
+    {
+      "case": "P10 file",
+      "name": "a hole drilled too wide shows as a short",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "negative test"
+    },
+    {
+      "case": "P10 assembly",
+      "name": "contacts from pads to die that meet, net by net",
+      "unit": "1",
+      "expected": 72.0,
+      "actual": 72.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "36 balls and 36 bumps"
+    },
+    {
+      "case": "P10 assembly",
+      "name": "largest offset between a ball and its pad",
+      "unit": "um",
+      "expected": 0.001,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "same footprint"
+    },
+    {
+      "case": "P10 assembly",
+      "name": "a package turned by half a turn misses by",
+      "unit": "um",
+      "expected": 1000.0,
+      "actual": 5656.8542494923795,
+      "rule": "AtLeast",
+      "basis": "negative test"
+    },
+    {
+      "case": "P10 assembly",
+      "name": "a cell's position after a trip through the board frame",
+      "unit": "nm",
+      "expected": 1e-6,
+      "actual": 3.543681448846573e-9,
+      "rule": "AtMost",
+      "basis": "f64 at 0.1 m"
+    },
+    {
+      "case": "P10 line",
+      "name": "impedance from the cross-section",
+      "unit": "ohm",
+      "expected": 50.0,
+      "actual": 49.9225620647826,
+      "rule": {
+        "Within": 0.5
+      },
+      "basis": "1%, and bench/E03/line"
+    },
+    {
+      "case": "P10 line",
+      "name": "effective permittivity",
+      "unit": "1",
+      "expected": 3.0,
+      "actual": 3.0000972199488216,
+      "rule": {
+        "Within": 0.03
+      },
+      "basis": "1%, and bench/E03/line"
+    },
+    {
+      "case": "P10 line",
+      "name": "impedance moves when the grid is halved",
+      "unit": "ohm",
+      "expected": 0.25,
+      "actual": 0.0228942170559705,
+      "rule": "AtMost",
+      "basis": "0.5%"
+    },
+    {
+      "case": "P10 line",
+      "name": "line length",
+      "unit": "mm",
+      "expected": 100.0,
+      "actual": 100.0,
+      "rule": {
+        "Within": 1e-6
+      },
+      "basis": "fixture"
+    },
+    {
+      "case": "P10 line",
+      "name": "delay of the 100 mm line",
+      "unit": "ps",
+      "expected": 578.0,
+      "actual": 577.7593218583636,
+      "rule": {
+        "Within": 5.78
+      },
+      "basis": "docket 03: near 578 ps, 1%"
+    },
+    {
+      "case": "P10 line",
+      "name": "the return plane runs under the whole line",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "In1.Cu"
+    },
+    {
+      "case": "P10 line",
+      "name": "matched line: largest reflection",
+      "unit": "mV",
+      "expected": 5.0,
+      "actual": 0.38748974014091164,
+      "rule": "AtMost",
+      "basis": "1% of 0.5 V"
+    },
+    {
+      "case": "P10 line",
+      "name": "slot under the line",
+      "unit": "mm",
+      "expected": 10.0,
+      "actual": 9.999,
+      "rule": {
+        "Within": 0.01
+      },
+      "basis": "fixture"
+    },
+    {
+      "case": "P10 line",
+      "name": "slot: impedance of that section",
+      "unit": "ohm",
+      "expected": 119.83,
+      "actual": 119.41249321117857,
+      "rule": {
+        "Within": 1.2
+      },
+      "basis": "1%, bench/E03/line at the limit of its grid"
+    },
+    {
+      "case": "P10 line",
+      "name": "slot: height of the echo at the near end",
+      "unit": "V",
+      "expected": 0.7047971050797865,
+      "actual": 0.7047971050797864,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "reflection from the two cross-sections"
+    },
+    {
+      "case": "P10 line",
+      "name": "slot: when the echo comes back",
+      "unit": "ps",
+      "expected": 519.9833896725272,
+      "actual": 519.984,
+      "rule": {
+        "Within": 3.0
+      },
+      "basis": "twice the way to the slot"
+    },
+    {
+      "case": "P10 signals",
+      "name": "traces from a ball to a finger",
+      "unit": "1",
+      "expected": 20.0,
+      "actual": 20.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "bench/E03/signals"
+    },
+    {
+      "case": "P10 signals",
+      "name": "a trace with a piece missing is refused",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "negative test"
+    },
+    {
+      "case": "P10 signals",
+      "name": "length of the longest trace",
+      "unit": "mm",
+      "expected": 64.4482,
+      "actual": 64.44824374283502,
+      "rule": {
+        "Within": 0.001
+      },
+      "basis": "bench/E03/signals"
+    },
+    {
+      "case": "P10 signals",
+      "name": "longest less shortest trace",
+      "unit": "mm",
+      "expected": 0.001,
+      "actual": 0.00001644586731686104,
+      "rule": "AtMost",
+      "basis": "bench/E03/signals"
+    },
+    {
+      "case": "P10 signals",
+      "name": "share of a trace without the return plane below",
+      "unit": "1",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "bench/E03/signals"
+    },
+    {
+      "case": "P10 signals",
+      "name": "a trace led over the slot would show",
+      "unit": "1",
+      "expected": 0.4,
+      "actual": 0.4975124378109453,
+      "rule": "AtLeast",
+      "basis": "negative test, half of it lies over the slot"
+    },
+    {
+      "case": "P10 signals",
+      "name": "0.374 mm wide: impedance",
+      "unit": "ohm",
+      "expected": 50.01,
+      "actual": 49.9225620647826,
+      "rule": {
+        "Within": 0.5001
+      },
+      "basis": "1%, bench/E03/bit"
+    },
+    {
+      "case": "P10 signals",
+      "name": "0.374 mm wide: skin effect at 1 GHz",
+      "unit": "ohm/m",
+      "expected": 20.88,
+      "actual": 20.819639760590107,
+      "rule": {
+        "Within": 0.20879999999999999
+      },
+      "basis": "1%, bench/E03/bit"
+    },
+    {
+      "case": "P10 signals",
+      "name": "0.374 mm wide: share of the field's energy in the dielectric",
+      "unit": "1",
+      "expected": 0.8686666666666667,
+      "actual": 0.8687251741859409,
+      "rule": {
+        "Within": 0.008686666666666667
+      },
+      "basis": "1%, bench/E03/bit"
+    },
+    {
+      "case": "P10 signals",
+      "name": "0.130 mm wide: impedance",
+      "unit": "ohm",
+      "expected": 81.25,
+      "actual": 81.06519925134795,
+      "rule": {
+        "Within": 0.8125
+      },
+      "basis": "1%, bench/E03/bit"
+    },
+    {
+      "case": "P10 signals",
+      "name": "0.130 mm wide: skin effect at 1 GHz",
+      "unit": "ohm/m",
+      "expected": 40.67,
+      "actual": 40.545662260310245,
+      "rule": {
+        "Within": 0.4067
+      },
+      "basis": "1%, bench/E03/bit"
+    },
+    {
+      "case": "P10 signals",
+      "name": "0.130 mm wide: share of the field's energy in the dielectric",
+      "unit": "1",
+      "expected": 0.8173333333333334,
+      "actual": 0.8177940616270971,
+      "rule": {
+        "Within": 0.008173333333333335
+      },
+      "basis": "1%, bench/E03/bit"
+    },
+    {
+      "case": "P10 signals",
+      "name": "DQ0: delay",
+      "unit": "ps",
+      "expected": 371.671,
+      "actual": 371.6915705283755,
+      "rule": {
+        "Within": 3.71671
+      },
+      "basis": "1%, bench/E03/bit"
+    },
+    {
+      "case": "P10 signals",
+      "name": "DQ0: resistance at rest",
+      "unit": "mohm",
+      "expected": 90.866,
+      "actual": 90.86606722295788,
+      "rule": {
+        "Within": 0.90866
+      },
+      "basis": "1%, bench/E03/bit"
+    },
+    {
+      "case": "P10 signals",
+      "name": "DQ0: loss at 1.6 GHz",
+      "unit": "dB",
+      "expected": 0.3599,
+      "actual": 0.3597709666182136,
+      "rule": {
+        "Within": 0.003599
+      },
+      "basis": "1%, bench/E03/bit"
+    },
+    {
+      "case": "P10 supply",
+      "name": "barrel of the connector pin, 1.27 mm",
+      "unit": "mohm",
+      "expected": 0.2105169458587594,
+      "actual": 0.21051694585875944,
+      "rule": {
+        "Within": 1e-6
+      },
+      "basis": "rho l / A"
+    },
+    {
+      "case": "P10 supply",
+      "name": "barrel of one memory via, 1.27 mm",
+      "unit": "mohm",
+      "expected": 1.239728,
+      "actual": 1.2397109033904703,
+      "rule": {
+        "Within": 0.001
+      },
+      "basis": "rho l / (pi (b2 - a2)) by hand"
+    },
+    {
+      "case": "P10 supply",
+      "name": "return path: what the ground area on the top takes off it",
+      "unit": "mohm",
+      "expected": 0.0676,
+      "actual": 0.06796531340222259,
+      "rule": {
+        "Within": 0.001352
+      },
+      "basis": "2%, bench/E03/supply"
+    },
+    {
+      "case": "P10 supply",
+      "name": "VDD: planes and barrels from connector to memory",
+      "unit": "mohm",
+      "expected": 1.6639,
+      "actual": 1.646381667903273,
+      "rule": {
+        "Within": 0.033278
+      },
+      "basis": "2%, bench/E03/supply"
+    },
+    {
+      "case": "P10 supply",
+      "name": "GND: planes and barrels from connector to memory",
+      "unit": "mohm",
+      "expected": 0.5666,
+      "actual": 0.5653981015660898,
+      "rule": {
+        "Within": 0.011332
+      },
+      "basis": "2%, bench/E03/supply"
+    },
+    {
+      "case": "P10 supply",
+      "name": "supply path resistance moves when the grid is halved",
+      "unit": "%",
+      "expected": 1.0,
+      "actual": 0.11522857900336803,
+      "rule": "AtMost",
+      "basis": "1%"
+    },
+    {
+      "case": "P10 supply",
+      "name": "heat in the copper at 1 A against volts x amperes",
+      "unit": "mW",
+      "expected": 2.560785790284774,
+      "actual": 2.560785790355052,
+      "rule": {
+        "Within": 2.560785790284774e-6
+      },
+      "basis": "conservation of energy"
+    },
+    {
+      "case": "P10 supply",
+      "name": "loss of voltage at 1 A, both directions",
+      "unit": "mV",
+      "expected": 10.0,
+      "actual": 2.560785790284774,
+      "rule": "AtMost",
+      "basis": "1% of the supply"
+    },
+    {
+      "case": "P10 supply",
+      "name": "the supply network never gives out energy",
+      "unit": "S",
+      "expected": 0.0,
+      "actual": 9.149244485783025e-7,
+      "rule": "AtLeast",
+      "basis": "real part of its admittance, 1 kHz to 10 GHz"
+    },
+    {
+      "case": "P10 supply",
+      "name": "a network with a negative resistance is caught",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "negative test"
+    },
+    {
+      "case": "P10 file",
+      "name": "F.Cu: area of the GND plane",
+      "unit": "mm2",
+      "expected": 1396.8395,
+      "actual": 1396.839485,
+      "rule": {
+        "Within": 0.001
+      },
+      "basis": "KLayout"
+    },
+    {
+      "case": "P10 file",
+      "name": "In1.Cu: area of the GND plane",
+      "unit": "mm2",
+      "expected": 4630.9816,
+      "actual": 4630.981555,
+      "rule": {
+        "Within": 0.001
+      },
+      "basis": "KLayout"
+    },
+    {
+      "case": "P10 file",
+      "name": "In2.Cu: area of the VDD plane",
+      "unit": "mm2",
+      "expected": 2992.4902,
+      "actual": 2992.4901745000016,
+      "rule": {
+        "Within": 0.001
+      },
+      "basis": "KLayout"
+    },
+    {
+      "case": "P10 file",
+      "name": "B.Cu: area of the GND plane",
+      "unit": "mm2",
+      "expected": 4630.9816,
+      "actual": 4630.981555,
+      "rule": {
+        "Within": 0.001
+      },
+      "basis": "KLayout"
+    },
+    {
+      "case": "P10 heat",
+      "name": "heat that reaches the air",
+      "unit": "W",
+      "expected": 1.0,
+      "actual": 1.0000000002996134,
+      "rule": {
+        "Within": 1e-6
+      },
+      "basis": "one watt was put in"
+    },
+    {
+      "case": "P10 heat",
+      "name": "die: rise per watt",
+      "unit": "K",
+      "expected": 67.45840899052854,
+      "actual": 68.78548664033482,
+      "rule": {
+        "Within": 1.3491681798105708
+      },
+      "basis": "another program at half the step, bench/E08/heat"
+    },
+    {
+      "case": "P10 heat",
+      "name": "package: rise per watt",
+      "unit": "K",
+      "expected": 40.177651273494625,
+      "actual": 40.54362182912423,
+      "rule": {
+        "Within": 0.8035530254698925
+      },
+      "basis": "another program at half the step, bench/E08/heat"
+    },
+    {
+      "case": "P10 heat",
+      "name": "board at the pads: rise per watt",
+      "unit": "K",
+      "expected": 18.523335132747707,
+      "actual": 18.46455962639837,
+      "rule": {
+        "Within": 0.3704667026549541
+      },
+      "basis": "another program at half the step, bench/E08/heat"
+    },
+    {
+      "case": "P10 heat",
+      "name": "six bodies against the field they came from",
+      "unit": "1",
+      "expected": 1e-9,
+      "actual": 4.86538476174303e-10,
+      "rule": "AtMost",
+      "basis": "same flows, same means"
+    },
+    {
+      "case": "P10 heat",
+      "name": "six bodies against another field, 25 W/m2K, die",
+      "unit": "1",
+      "expected": 0.02,
+      "actual": 0.0027201244679060377,
+      "rule": "AtMost",
+      "basis": "cut out at 10 W/m2K"
+    }
+  ]
+}

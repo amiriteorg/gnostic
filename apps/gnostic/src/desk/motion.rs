@@ -42,6 +42,8 @@ const AT_REST: [u32; 3] = [16, 48, 160];
 /// change; and at the speed of a hand, 20 degrees in a second.
 const CREEP: f64 = 1e-5;
 const TURN: f64 = 0.006;
+/// Times that it turns to the same place. Specks are a matter of chance, and once is not enough to know.
+const THROWS: usize = 3;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Row {
@@ -61,7 +63,8 @@ pub struct Row {
     pub turning: f64,
     pub turning_blocks: f64,
     /// In areas that are even at rest: how far a small block lies off those around it while the eye turns, on the scale
-    /// L*, less what it does at rest. All but one place in a thousand stay below. Stripes and specks show here.
+    /// L*, less what it does at rest. All but one place in a thousand stay below. Stripes and specks show here. The
+    /// worst of [`THROWS`].
     pub specks: f64,
     /// After it stopped: largest change of a block's lightness between one frame and the next, on the scale L* from 0
     /// to 100, on which a step of 1 is about the least that an eye can tell.
@@ -87,6 +90,33 @@ fn specks(turned: &[f64], rest: &[f64], wide: usize) -> f64 {
     }
     off.sort_by(f64::total_cmp);
     off.get(off.len().saturating_sub(1 + off.len() / 1000)).copied().unwrap_or(0.0)
+}
+/// Frames that are timed one after the other.
+const TIMED: usize = 120;
+/// The window's size in motion rests on the card's own clock. Does every frame get marks of its own, though the next
+/// one is handed over before it is finished?
+fn marks(h: &mut Film) -> Done<Option<Gate>> {
+    if !h.painter.gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+        return Ok(None);
+    }
+    h.desk.go(BOARD);
+    h.desk.land();
+    let all = h.stream(TIMED, CREEP)?;
+    let missing = all.done.len().saturating_sub(all.laps.len());
+    let twice = all.laps.windows(2).filter(|w| w[1].began <= w[0].began).count();
+    // Both lists begin with the first frame, so without gaps they belong together.
+    let pairs = all.laps.iter().zip(&all.done).filter(|_| missing == 0);
+    let longer = pairs.filter(|(l, done)| f64::from(l.work) > **done + 0.5).count();
+    Ok(Some(Gate::at_most(
+        "E05 clock of the graphics card",
+        "frames without marks of their own",
+        "",
+        0.0,
+        (missing + twice + longer) as f64,
+        &format!(
+            "{TIMED} frames, up to three at once: {missing} without marks or with some that do not fit together, {twice} not after the frame before, {longer} longer than until the card was done"
+        ),
+    )))
 }
 /// `only`: the views of one stop, to try something out.
 pub fn verify(h: &mut Film, out: &Path, only: Option<usize>) -> Done<(Vec<Row>, Vec<Gate>)> {
@@ -127,13 +157,17 @@ pub fn verify(h: &mut Film, out: &Path, only: Option<usize>) -> Done<(Vec<Row>, 
         h.settle(REST)?;
         let rest = luminance(&h.picture()?, w as usize, BLOCK, &all);
         // The same from an eye that turns.
-        for _ in 0..2 * FRAMES {
-            h.desk().orbit.turn += TURN;
-            h.step(vec![])?;
+        let from = h.desk().orbit.turn;
+        let (mut last, mut small) = (vec![], vec![]);
+        for _ in 0..THROWS {
+            for k in 1..=2 * FRAMES {
+                h.desk().orbit.turn = from + k as f64 * TURN;
+                h.step(vec![])?;
+            }
+            let rgb = h.picture()?;
+            last = luminance(&rgb, w as usize, BLOCK, &all);
+            small.push(luminance(&rgb, w as usize, FINE, &grid));
         }
-        let rgb = h.picture()?;
-        let mut last = luminance(&rgb, w as usize, BLOCK, &all);
-        let small = luminance(&rgb, w as usize, FINE, &grid);
         h.save(&out.join(format!("motion-{file}.png")))?;
         let (turned, mut stopping) = (last.clone(), 0f64);
         for n in 0..2 * FRAMES {
@@ -173,12 +207,13 @@ pub fn verify(h: &mut Film, out: &Path, only: Option<usize>) -> Done<(Vec<Row>, 
             flicker_block: most(&mut spread.iter().copied()),
             turning: sum(&turned) / sum(&there),
             turning_blocks: (off / all.len() as f64).sqrt() / (sum(&there) / all.len() as f64),
-            specks: specks(&small, &small_there, w as usize / FINE),
+            specks: most(&mut small.iter().map(|s| specks(s, &small_there, w as usize / FINE))),
             stopping,
         });
         h.controls().bare = false;
     }
     h.painter().held = None;
+    gates.extend(marks(h)?);
     for r in &rows {
         let case = format!("E05 {} in motion", r.stop);
         let basis = format!(
@@ -218,7 +253,7 @@ pub fn verify(h: &mut Film, out: &Path, only: Option<usize>) -> Done<(Vec<Row>, 
             5.0,
             r.specks,
             &format!(
-                "blocks of {FINE}x{FINE} pixels against the 49 around them; drawn at {}x{}",
+                "blocks of {FINE}x{FINE} pixels against the 49 around them, the worst of {THROWS} turns; drawn at {}x{}",
                 r.drawn[0], r.drawn[1]
             ),
         ));

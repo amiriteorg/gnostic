@@ -1,5 +1,5 @@
 """R02: the convergence plot, from the rows that `gnostic-cli verify optics --report FOLDER` writes.
-Usage: python bench/E05/r02/plot.py FOLDER OUT.png . Also writes OUT.csv, the table behind the picture."""
+Usage: python bench/E05/r02/plot.py FOLDER OUT.png [pbrt-v4] . Also writes OUT.csv, the table behind the picture."""
 import csv, json, sys
 from pathlib import Path
 import matplotlib
@@ -8,23 +8,29 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
 
-rows = json.loads((Path(sys.argv[1]) / "optics-rows.json").read_text())
+BY = sys.argv[3] if len(sys.argv) > 3 else "Mitsuba"
+rows = [r for r in json.loads((Path(sys.argv[1]) / "optics-rows.json").read_text()) if r["reference"] == BY]
 gates = json.loads((Path(sys.argv[1]) / "optics.json").read_text())
 out = Path(sys.argv[2])
 INK, SOFT, GRID = "#191919", "#666666", "#e6e6e6"
-SERIES = [("Mitsuba 3.10.0", "Mitsuba", "#257de0", "o"), ("gnostic, GPU", "gnostic, GPU", "#f47230", "s"),
+SERIES = [(BY, BY, "#257de0", "o"), ("gnostic, GPU", "gnostic, GPU", "#f47230", "s"),
           ("gnostic, CPU", "gnostic, CPU", "#00b894", "^")]
 TITLE = {"copper-normal": "Copper plate, from above", "copper-grazing": "Copper plate, 80° from its normal",
          "glass-normal": "Glass slab, from above", "glass-grazing": "Glass slab, 70° from its normal",
          "measured-ball": "Ball with measured metallic paint", "film-normal": "Tinted film on six paints, from above",
          "film-grazing": "Tinted film on six paints, 60° from its normal", "bumps": "Bumpy copper and varnish",
-         "lens": "Blocks of six heights through a lens", "wafer": "Clear oxide on silicon"}
+         "lens": "Blocks of six heights through a lens", "wafer": "Clear oxide on silicon",
+         "flat-normal": "Polished copper plate, from above", "flat-grazing": "Polished copper plate, 80° from its normal"}
 scenes = list(dict.fromkeys(r["scene"] for r in rows))
-floor = dict(zip(scenes, (g["actual"] for g in gates["gates"] if g["name"] == "noise of the reference itself")))
+case = lambda name: f"R02 {name}" if BY == "Mitsuba" else f"R02 {name}, {BY}"
+floor = {n: next(g["actual"] for g in gates["gates"] if g["case"] == case(n) and g["name"] == "noise of the reference itself")
+         for n in scenes}
 
 plt.rcParams.update({"font.family": ["Helvetica Neue", "Arial", "DejaVu Sans"], "font.size": 10, "text.color": INK,
                      "axes.labelcolor": SOFT, "xtick.color": SOFT, "ytick.color": SOFT})
-fig, axes = plt.subplots(3, 4, figsize=(16, 10.4), sharex=True, sharey=True, facecolor="white")
+# One place more than there are scenes, for the key.
+across = 4 if len(scenes) > 8 else 3
+fig, axes = plt.subplots(3, across, figsize=(4 * across, 10.4), sharex=True, sharey=True, facecolor="white")
 for ax, name in zip(axes.flat, scenes):
     ax.set(xscale="log", yscale="log", xlim=(3, 24000), ylim=(0.0011, 2.4))
     ax.grid(True, which="major", color=GRID, lw=0.8)
@@ -58,7 +64,7 @@ key.legend(handles=[Line2D([], [], color=c, lw=2, marker=m, ms=12 if m == "o" el
            loc="upper left", frameon=False, fontsize=10, labelcolor=INK, handlelength=3, labelspacing=0.9)
 fig.supxlabel("Samples per pixel", fontsize=10, color=SOFT)
 fig.supylabel("RMS difference in radiance from the reference", fontsize=10, color=SOFT)
-fig.suptitle("Both tracers come within 2 % of the independent reference in every scene", x=0.012, ha="left", fontsize=14, color=INK)
+fig.suptitle(f"Both tracers come within 2 % of {'the independent reference' if BY == 'Mitsuba' else BY} in every scene", x=0.012, ha="left", fontsize=14, color=INK)
 fig.tight_layout(rect=(0.005, 0.0, 1, 0.985), h_pad=2)
 fig.savefig(out, dpi=130, facecolor="white")
 with open(out.with_suffix(".csv"), "w", newline="") as f:

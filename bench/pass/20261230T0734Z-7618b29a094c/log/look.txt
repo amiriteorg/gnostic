@@ -1,0 +1,96 @@
+pass  E05 solids     volume of the balls                                        1.284126 mm3, expected 1.284126 within 1.0000e-9
+pass  E05 solids     light in a closed hole under a sky of 1, on the graphics card 2.5298e-6 , limit 1.0000e-4
+pass  E05 electron microscope, simple shapes brightness of a flat face at 0 to 80 degrees, against its formula 5.3680e-4 , limit 0.020000
+pass  E05 electron microscope, simple shapes glow of an edge, against the sum over a quarter space      0.003985 , limit 0.020000
+pass  E05 electron microscope, simple shapes shadow beside a wall, against the view factor of a strip   0.015180 , limit 0.020000
+pass  E05 Board      pixels where screen and reference name different things    0.000000 , limit 0.001000
+pass  E05 Board      largest error in the place of a face                       0.001235 px, limit 0.020000
+pass  E05 Board      screen against the double-precision path reference, RMS radiance 0.011767 , limit 0.020000
+pass  E05 Board      mean radiance, screen over reference                       1.000051 , expected 1.000000 within 0.005000
+pass  E05 Chip and capacitors pixels where screen and reference name different things    6.9444e-6 , limit 0.001000
+pass  E05 Chip and capacitors largest error in the place of a face                       8.4529e-4 px, limit 0.020000
+pass  E05 Chip and capacitors screen against the double-precision path reference, RMS radiance 0.009836 , limit 0.020000
+pass  E05 Chip and capacitors mean radiance, screen over reference                       1.000364 , expected 1.000000 within 0.005000
+pass  E05 Edge connector pixels where screen and reference name different things    0.000000 , limit 0.001000
+pass  E05 Edge connector largest error in the place of a face                       1.5102e-4 px, limit 0.020000
+pass  E05 Edge connector screen against the double-precision path reference, RMS radiance 0.010171 , limit 0.020000
+pass  E05 Edge connector mean radiance, screen over reference                       0.999790 , expected 1.000000 within 0.005000
+pass  E05 Supply pad pixels where screen and reference name different things    4.1667e-5 , limit 0.001000
+pass  E05 Supply pad largest error in the place of a face                       0.001477 px, limit 0.020000
+pass  E05 Supply pad screen against the double-precision path reference, RMS radiance 0.009138 , limit 0.020000
+pass  E05 Supply pad mean radiance, screen over reference                       1.000508 , expected 1.000000 within 0.005000
+pass  E05 Via        pixels where screen and reference name different things    2.0833e-5 , limit 0.001000
+pass  E05 Via        largest error in the place of a face                       0.001702 px, limit 0.020000
+pass  E05 Via        screen against the double-precision path reference, RMS radiance 0.009568 , limit 0.020000
+pass  E05 Via        mean radiance, screen over reference                       1.000196 , expected 1.000000 within 0.005000
+pass  E05 Return plane from below pixels where screen and reference name different things    1.3889e-5 , limit 0.001000
+pass  E05 Return plane from below largest error in the place of a face                       2.2121e-4 px, limit 0.020000
+pass  E05 Return plane from below screen against the double-precision path reference, RMS radiance 0.009689 , limit 0.020000
+pass  E05 Return plane from below mean radiance, screen over reference                       0.999371 , expected 1.000000 within 0.005000
+pass  E05 Package contact pixels where screen and reference name different things    1.3889e-5 , limit 0.001000
+pass  E05 Package contact largest error in the place of a face                       0.001071 px, limit 0.020000
+pass  E05 Package contact screen against the double-precision path reference, RMS radiance 0.010371 , limit 0.020000
+pass  E05 Package contact mean radiance, screen over reference                       0.999764 , expected 1.000000 within 0.005000
+pass  E05 Memory array pixels where screen and reference name different things    3.6806e-4 , limit 0.001000
+pass  E05 Memory array largest error in the place of a face                       1.5091e-4 px, limit 0.020000
+pass  E05 Memory array screen against the double-precision path reference, RMS radiance 0.010574 , limit 0.020000
+pass  E05 Memory array mean radiance, screen over reference                       0.998418 , expected 1.000000 within 0.005000
+pass  E05 Memory cell pixels where screen and reference name different things    2.0833e-5 , limit 0.001000
+pass  E05 Memory cell largest error in the place of a face                       0.001195 px, limit 0.020000
+pass  E05 Memory cell screen against the double-precision path reference, RMS radiance 0.010181 , limit 0.020000
+pass  E05 Memory cell mean radiance, screen over reference                       1.000052 , expected 1.000000 within 0.005000
+pass  E05 Inside the supply pad pixels where screen and reference name different things    0.000000 , limit 0.001000
+pass  E05 Inside the supply pad largest error in the place of a face                       8.7077e-4 px, limit 0.020000
+pass  E05 Inside the supply pad screen against the double-precision path reference, RMS radiance 0.011023 , limit 0.020000
+pass  E05 Inside the supply pad mean radiance, screen over reference                       0.999727 , expected 1.000000 within 0.005000
+pass  E05 Board, as it looks pixels with a part farther than 45 um from its place in the plain solids 1.3889e-5 , limit 0.001000
+pass  E05 Board, as it looks pixels where screen and reference name different things    6.9444e-6 , limit 0.001000
+pass  E05 Board, as it looks largest error in the place of a face                       0.001235 px, limit 0.020000
+pass  E05 Board, as it looks screen against the double-precision path reference, RMS radiance 0.011077 , limit 0.020000
+pass  E05 Board, as it looks mean radiance, screen over reference                       0.999847 , expected 1.000000 within 0.005000
+pass  E05 Chip and capacitors, as it looks pixels with a part farther than 45 um from its place in the plain solids 0.000000 , limit 0.001000
+pass  E05 Chip and capacitors, as it looks pixels where screen and reference name different things    2.7778e-5 , limit 0.001000
+pass  E05 Chip and capacitors, as it looks largest error in the place of a face                       0.007788 px, limit 0.020000
+pass  E05 Chip and capacitors, as it looks screen against the double-precision path reference, RMS radiance 0.008769 , limit 0.020000
+pass  E05 Chip and capacitors, as it looks mean radiance, screen over reference                       1.000750 , expected 1.000000 within 0.005000
+pass  E05 Edge connector, as it looks pixels with a part farther than 45 um from its place in the plain solids 1.0417e-4 , limit 0.001000
+pass  E05 Edge connector, as it looks pixels where screen and reference name different things    4.1667e-5 , limit 0.001000
+pass  E05 Edge connector, as it looks largest error in the place of a face                       1.8728e-4 px, limit 0.020000
+pass  E05 Edge connector, as it looks screen against the double-precision path reference, RMS radiance 0.010038 , limit 0.020000
+pass  E05 Edge connector, as it looks mean radiance, screen over reference                       0.999861 , expected 1.000000 within 0.005000
+pass  E05 Supply pad, as it looks pixels with a part farther than 45 um from its place in the plain solids 0.000000 , limit 0.001000
+pass  E05 Supply pad, as it looks pixels where screen and reference name different things    4.8611e-5 , limit 0.001000
+pass  E05 Supply pad, as it looks largest error in the place of a face                       0.001439 px, limit 0.020000
+pass  E05 Supply pad, as it looks screen against the double-precision path reference, RMS radiance 0.010033 , limit 0.020000
+pass  E05 Supply pad, as it looks mean radiance, screen over reference                       1.000225 , expected 1.000000 within 0.005000
+pass  E05 Via, as it looks pixels with a part farther than 45 um from its place in the plain solids 6.9444e-6 , limit 0.001000
+pass  E05 Via, as it looks pixels where screen and reference name different things    2.7778e-5 , limit 0.001000
+pass  E05 Via, as it looks largest error in the place of a face                       0.002160 px, limit 0.020000
+pass  E05 Via, as it looks screen against the double-precision path reference, RMS radiance 0.010331 , limit 0.020000
+pass  E05 Via, as it looks mean radiance, screen over reference                       0.999715 , expected 1.000000 within 0.005000
+pass  E05 Return plane from below, as it looks pixels with a part farther than 45 um from its place in the plain solids 0.000000 , limit 0.001000
+pass  E05 Return plane from below, as it looks pixels where screen and reference name different things    1.3889e-5 , limit 0.001000
+pass  E05 Return plane from below, as it looks largest error in the place of a face                       2.2121e-4 px, limit 0.020000
+pass  E05 Return plane from below, as it looks screen against the double-precision path reference, RMS radiance 0.009577 , limit 0.020000
+pass  E05 Return plane from below, as it looks mean radiance, screen over reference                       0.999677 , expected 1.000000 within 0.005000
+pass  E05 Package contact, as it looks pixels with a part farther than 45 um from its place in the plain solids 0.000000 , limit 0.001000
+pass  E05 Package contact, as it looks pixels where screen and reference name different things    6.9444e-6 , limit 0.001000
+pass  E05 Package contact, as it looks largest error in the place of a face                       0.002529 px, limit 0.020000
+pass  E05 Package contact, as it looks screen against the double-precision path reference, RMS radiance 0.009556 , limit 0.020000
+pass  E05 Package contact, as it looks mean radiance, screen over reference                       0.998959 , expected 1.000000 within 0.005000
+pass  E05 Memory array, as it looks pixels with a part farther than 45 um from its place in the plain solids 0.000000 , limit 0.001000
+pass  E05 Memory array, as it looks pixels where screen and reference name different things    1.0417e-4 , limit 0.001000
+pass  E05 Memory array, as it looks largest error in the place of a face                       1.3431e-4 px, limit 0.020000
+pass  E05 Memory array, as it looks screen against the double-precision path reference, RMS radiance 0.009657 , limit 0.020000
+pass  E05 Memory array, as it looks mean radiance, screen over reference                       1.000287 , expected 1.000000 within 0.005000
+pass  E05 Memory array, 6 um of it, as it looks pixels with a part farther than 1 nm from its place in the plain solids 6.9444e-6 , limit 0.001000
+pass  E05 Memory array, 6 um of it, as it looks pixels where screen and reference name different things    3.3333e-4 , limit 0.001000
+pass  E05 Memory array, 6 um of it, as it looks largest error in the place of a face                       1.4578e-4 px, limit 0.020000
+pass  E05 Memory array, 6 um of it, as it looks screen against the double-precision path reference, RMS radiance 0.010500 , limit 0.020000
+pass  E05 Memory array, 6 um of it, as it looks mean radiance, screen over reference                       1.000164 , expected 1.000000 within 0.005000
+pass  E05 Memory cell, as it looks pixels with a part farther than 1 nm from its place in the plain solids 0.000000 , limit 0.001000
+pass  E05 Memory cell, as it looks pixels where screen and reference name different things    3.4722e-5 , limit 0.001000
+pass  E05 Memory cell, as it looks largest error in the place of a face                       9.7097e-4 px, limit 0.020000
+pass  E05 Memory cell, as it looks screen against the double-precision path reference, RMS radiance 0.012017 , limit 0.020000
+pass  E05 Memory cell, as it looks mean radiance, screen over reference                       0.999218 , expected 1.000000 within 0.005000
+95 of 95 gates passed. Source 7618b29a

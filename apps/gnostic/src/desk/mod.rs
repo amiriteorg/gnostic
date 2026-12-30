@@ -1,5 +1,6 @@
 //! The experiment on the desk: where the eye is, what is selected, which instant of which run is shown. Nothing here
 //! draws, and nothing the eye does changes a value.
+pub mod beside;
 pub mod charts;
 pub mod film;
 pub mod hands;

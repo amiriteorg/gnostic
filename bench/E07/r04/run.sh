@@ -1,5 +1,6 @@
 #!/bin/sh
-# Repeat R04: three solvers at the same time, then the comparison. Run from the workspace root.
+# Repeat R04: three solvers at the same time, then the comparison, also with the stored curves of a fourth, Xyce.
+# Run from the workspace root.
 set -e
 B=bench/E07/r04
 TOOLS=${TOOLS:-$PWD/.tools}

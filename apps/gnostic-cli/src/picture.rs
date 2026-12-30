@@ -46,8 +46,8 @@ pub struct Ask {
 pub fn draw(root: &Path, ask: &Ask, out: &Path) -> Result<(), String> {
     let fixtures = gnostic_store::Fixtures::open(&root.join("fixtures"))?;
     let studies = gnostic_optics::Studies::open(&fixtures)?;
-    let (scene, camera) = if let Some(s) = studies.studies.iter().find(|s| s.name == ask.view) {
-        studies.scene(&fixtures, s)?
+    let (scene, camera) = if let Some((s, by)) = studies.find(&ask.view) {
+        studies.scene(&fixtures, s, by)?
     } else {
         let stage = Stage::read(&fixtures)?;
         let a = stage.anchors.iter().find(|a| a.name.eq_ignore_ascii_case(&ask.view)).ok_or_else(|| {

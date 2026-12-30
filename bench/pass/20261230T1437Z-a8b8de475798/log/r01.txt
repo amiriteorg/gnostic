@@ -1,0 +1,40 @@
+pass  1 A            monolithic: largest temperature error                      4.0480e-7 K, limit 1.0000e-6
+pass  1 A            monolithic against the closed form at 20 s                 6.8212e-13 K, limit 1.0000e-9
+pass  1 A            partitioned, 100 ms windows: largest temperature error     2.8627e-7 K, limit 1.0000e-5
+pass  1 A            partitioned, 100 ms windows: error falls with the window   1.1853e-7 K, limit 1.7977e308
+pass  1 A            partitioned, 100 ms windows: supply work                   213.648589 J, expected 213.648589 within 0.002136
+pass  1 A            partitioned, 100 ms windows: energy out of balance         1.2790e-12 J, limit 0.213649
+pass  1 A            partitioned, 50 ms windows: largest temperature error      3.7517e-7 K, limit 1.0000e-5
+pass  1 A            partitioned, 50 ms windows: error falls with the window    2.9630e-8 K, limit 1.1853e-7
+pass  1 A            partitioned, 50 ms windows: supply work                    213.648589 J, expected 213.648589 within 0.002136
+pass  1 A            partitioned, 50 ms windows: energy out of balance          3.9222e-12 J, limit 0.213649
+pass  1 A            partitioned, 25 ms windows: largest temperature error      3.9740e-7 K, limit 1.0000e-5
+pass  1 A            partitioned, 25 ms windows: error falls with the window    7.4072e-9 K, limit 2.9630e-8
+pass  1 A            partitioned, 25 ms windows: supply work                    213.648589 J, expected 213.648589 within 0.002136
+pass  1 A            partitioned, 25 ms windows: energy out of balance          8.6402e-12 J, limit 0.213649
+pass  1 A            windows rejected when one is forced at 1 s                 1 , expected 1
+pass  1 A            history after the forced rejection is identical            yes
+pass  1 A            power feedback has the right direction                     yes
+pass  1 A            frozen feedback at 20 s                                    319.865241 K, expected 319.865241 within 1.0000e-5
+pass  1 A            frozen feedback tends to 320 K (at 100 s)                  320.000000 K, expected 320.000000 within 1.0000e-5
+pass  1 A            active feedback differs from the frozen control            1.655371 K, at least 1.000000
+pass  10 V           monolithic: largest temperature error                      3.8520e-7 K, limit 1.0000e-6
+pass  10 V           partitioned, 100 ms windows: largest temperature error     4.3317e-7 K, limit 1.0000e-5
+pass  10 V           partitioned, 100 ms windows: error falls with the window   1.0692e-7 K, limit 1.7977e308
+pass  10 V           partitioned, 100 ms windows: supply work                   188.623544 J, expected 188.623544 within 0.001886
+pass  10 V           partitioned, 100 ms windows: energy out of balance         7.9581e-13 J, limit 0.188624
+pass  10 V           partitioned, 50 ms windows: largest temperature error      3.8703e-7 K, limit 1.0000e-5
+pass  10 V           partitioned, 50 ms windows: error falls with the window    2.6730e-8 K, limit 1.0692e-7
+pass  10 V           partitioned, 50 ms windows: supply work                    188.623544 J, expected 188.623544 within 0.001886
+pass  10 V           partitioned, 50 ms windows: energy out of balance          2.8422e-12 J, limit 0.188624
+pass  10 V           partitioned, 25 ms windows: largest temperature error      3.8567e-7 K, limit 1.0000e-5
+pass  10 V           partitioned, 25 ms windows: error falls with the window    6.6826e-9 K, limit 2.6730e-8
+pass  10 V           partitioned, 25 ms windows: supply work                    188.623544 J, expected 188.623544 within 0.001886
+pass  10 V           partitioned, 25 ms windows: energy out of balance          2.6432e-12 J, limit 0.188624
+pass  10 V           windows rejected when one is forced at 1 s                 1 , expected 1
+pass  10 V           history after the forced rejection is identical            yes
+pass  10 V           power feedback has the right direction                     yes
+pass  10 V           frozen feedback at 20 s                                    319.865241 K, expected 319.865241 within 1.0000e-5
+pass  10 V           frozen feedback tends to 320 K (at 100 s)                  320.000000 K, expected 320.000000 within 1.0000e-5
+pass  10 V           active feedback differs from the frozen control            1.339460 K, at least 1.000000
+39 of 39 gates passed. Source a8b8de47
