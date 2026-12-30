@@ -28,7 +28,7 @@ export class GPU {
     for (let i = 0; i < gl.getProgramParameter(P.p, gl.ACTIVE_UNIFORMS); i++) {
       const a = gl.getActiveUniform(P.p, i), n = a.name.replace('[0]', '');
       const U = { loc: gl.getUniformLocation(P.p, a.name), type: a.type, size: a.size };
-      if ([gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_2D_SHADOW, gl.INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_2D, gl.SAMPLER_2D_ARRAY].includes(a.type)) { U.unit = unit; unit += a.size; }
+      if ([gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_2D_SHADOW, gl.INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_2D, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_CUBE].includes(a.type)) { U.unit = unit; unit += a.size; }
       P.u[n] = U;
     }
   }
