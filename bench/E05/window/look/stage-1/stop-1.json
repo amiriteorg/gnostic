@@ -1,0 +1,105 @@
+{
+  "drawn_on": "Apple M5 Pro through Metal, screen every 16.67 ms, with the screen",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "rows": [
+    {
+      "between": {
+        "p50": 16.672834,
+        "p95": 16.880958,
+        "p99": 17.017417
+      },
+      "card": {
+        "p50": 10.192083,
+        "p95": 13.021334000000001,
+        "p99": 15.562041
+      },
+      "drawn": [
+        [
+          960,
+          512
+        ],
+        [
+          960,
+          512
+        ],
+        [
+          1920,
+          1018
+        ]
+      ],
+      "frames": 363,
+      "missed": 0.0,
+      "moving": true,
+      "reached": [],
+      "samples": 1,
+      "seconds": 6.0,
+      "stop": "Chip and capacitors",
+      "window": [
+        1920,
+        1018
+      ],
+      "work": {
+        "p50": 0.487542,
+        "p95": 0.69,
+        "p99": 0.785542
+      }
+    },
+    {
+      "between": {
+        "p50": 16.6545,
+        "p95": 16.89725,
+        "p99": 17.101416
+      },
+      "card": {
+        "p50": 12.61425,
+        "p95": 18.025375,
+        "p99": 18.612292
+      },
+      "drawn": [
+        [
+          1920,
+          1018
+        ],
+        [
+          1920,
+          1018
+        ],
+        [
+          1920,
+          1018
+        ]
+      ],
+      "frames": 606,
+      "missed": 0.0,
+      "moving": false,
+      "reached": [
+        [
+          1.0,
+          18
+        ],
+        [
+          3.0,
+          48
+        ],
+        [
+          10.0,
+          156
+        ]
+      ],
+      "samples": 158,
+      "seconds": 10.1,
+      "stop": "Chip and capacitors",
+      "window": [
+        1920,
+        1018
+      ],
+      "work": {
+        "p50": 0.36579100000000003,
+        "p95": 0.669125,
+        "p99": 0.782417
+      }
+    }
+  ],
+  "schema": "gnostic.frames.v1",
+  "source": "9043daf27e8473ccd94bc3e63e3720d683d49d7557e0dc048eca58fc3265475d"
+}

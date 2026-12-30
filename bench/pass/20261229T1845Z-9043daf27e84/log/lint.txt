@@ -1,0 +1,9 @@
+    Checking gnostic-reference v0.1.0 (<workspace>/crates/reference)
+    Checking gnostic-board v0.1.0 (<workspace>/packs/board)
+    Checking gnostic-render v0.1.0 (<workspace>/crates/render)
+    Checking gnostic-optics v0.1.0 (<workspace>/packs/optics)
+    Checking gnostic-experiments v0.1.0 (<workspace>/experiments)
+    Checking gnostic v0.1.0 (<workspace>/apps/gnostic)
+    Checking gnostic-cli v0.1.0 (<workspace>/apps/gnostic-cli)
+    Checking gnostic-tests v0.1.0 (<workspace>/tests/system)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 4.05s

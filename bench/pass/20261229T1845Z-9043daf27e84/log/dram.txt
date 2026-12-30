@@ -1,0 +1,49 @@
+pass  P08 sharing    stored 1: bit line                                         0.545450 V, expected 0.545450 within 1.0000e-4
+pass  P08 sharing    stored 1: cell                                             0.545451 V, expected 0.545450 within 1.0000e-4
+pass  P08 sharing    stored 1: charge                                           149.998884 fC, expected 150.000000 within 0.150000
+pass  P08 sharing    stored 1: heat in the access device                        2.840910 fJ, expected 2.840909 within 0.028409
+pass  P08 sharing    stored 0: bit line                                         0.454552 V, expected 0.454550 within 1.0000e-4
+pass  P08 sharing    stored 0: cell                                             0.454551 V, expected 0.454550 within 1.0000e-4
+pass  P08 sharing    stored 0: charge                                           125.001691 fC, expected 125.000000 within 0.125000
+pass  P08 sharing    stored 0: heat in the access device                        2.840910 fJ, expected 2.840909 within 0.028409
+pass  P08 read       stored 1: the same bit comes back                          yes
+pass  P08 read       stored 1: pair apart before the amplifiers                 45.424314 mV, expected 45.454545 within 0.100000
+pass  P08 read       stored 1: cell restored after                              12.882354 ns, limit 32.000000
+pass  P08 read       stored 1: cell away from its rail when closed              0.005652 mV, limit 50.000000
+pass  P08 read       stored 1: cell drift over three reads                      9.3201e-9 mV, limit 1.000000
+pass  P08 read       stored 1: energy out of balance                            3.6500e-6 fJ, limit 0.474346
+pass  P08 read       stored 1: restore time moves when the step is halved       0.012215 ps, limit 128.823418
+pass  P08 read       stored 0: the same bit comes back                          yes
+pass  P08 read       stored 0: pair apart before the amplifiers                 -45.446237 mV, expected -45.454545 within 0.100000
+pass  P08 read       stored 0: cell restored after                              10.597083 ns, limit 32.000000
+pass  P08 read       stored 0: cell away from its rail when closed              0.002594 mV, limit 50.000000
+pass  P08 read       stored 0: cell drift over three reads                      2.3302e-15 mV, limit 1.000000
+pass  P08 read       stored 0: energy out of balance                            3.0816e-6 fJ, limit 0.476247
+pass  P08 read       stored 0: restore time moves when the step is halved       0.011620 ps, limit 105.970714
+pass  P08 read       without restore: margin of a second read                   4.130419 mV, expected 4.132231 within 0.100000
+pass  P08 retention  drop in 64 ms at 358 K, junction only                      0.199683 V, expected 0.199683 within 1.9968e-4
+pass  P08 retention  holding time for 10 K less                                 2.000000 , expected 2.000000 within 0.020000
+pass  P08 retention  margin falls with every delay from 0 to 128 ms             yes
+pass  P08 retention  a one survives 64 ms at 358 K with 10 mV of mismatch       yes
+pass  P08 retention  10 mV mismatch: a one is lost below                        0.555115 V, limit 0.610000
+pass  P08 retention  10 mV mismatch: higher than without mismatch by            67.840576 mV, at least 11.000000
+pass  P08 retention  small mismatch: 2 mV moves it twice as far as 1 mV         2.002252 , expected 2.000000 within 0.100000
+pass  P08 retention  delay at which the one is lost, 358 K                      142.588994 ms, at least 64.000000
+pass  P08 feedback   sensing is later at 358 K than at 300 K by                 364.293194 ps, at least 1.000000
+pass  P08 feedback   sensing is later at 0.95 V than at 1 V by                  386.817317 ps, at least 1.000000
+pass  P08 controller every address leads to one place and back                  yes
+pass  P08 controller a legal sequence is accepted                               yes
+pass  P08 controller reading before tRCD is refused, and the rule is named      yes
+pass  P08 controller closing before tRAS is refused, and the rule is named      yes
+pass  P08 controller opening before tRP is refused, and the rule is named       yes
+pass  P08 controller reading a closed bank is refused, and the rule is named    yes
+pass  P08 controller opening an open bank is refused, and the rule is named     yes
+pass  P08 controller bytes routed to eight cells and back unchanged             4 , expected 4
+pass  P08 controller weakest cell after the reads, from the middle              0.499975 V, at least 0.450000
+pass  P08 cell       capacitance of the modelled solids                         25.000000 fF, expected 25.000000 within 0.010000
+pass  P08 cell       each net is one touching piece                             yes
+pass  P08 cell       no two nets touch                                          yes
+pass  P08 cell       the channel joins source and drain under the gate oxide    yes
+pass  P08 cell       word and bit lines cross and run on into the next cells    yes
+pass  P08 cell       nothing reaches into the neighbour's area                  yes
+48 of 48 gates passed. Source 9043daf2

@@ -86,6 +86,25 @@ impl Shape {
         [a, b]
     }
     /// Smallest distance between two outlines, 0 where they overlap or touch.
+    /// Distance from a place to the shape's rim, below zero inside. Areas are not supported and count as far away.
+    pub fn outside(&self, p: P) -> f64 {
+        match self {
+            Self::Disc { at, r } => apart(p, *at) - r,
+            Self::Rect { at, half, angle } => {
+                let (s, c) = angle.sin_cos();
+                let d = [p[0] - at[0], p[1] - at[1]];
+                let e = [(c * d[0] + s * d[1]).abs() - half[0], (c * d[1] - s * d[0]).abs() - half[1]];
+                e[0].max(0.0).hypot(e[1].max(0.0)) + e[0].max(e[1]).min(0.0)
+            }
+            Self::Track { a, b, r } => {
+                let (u, d) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
+                let l = u[0] * u[0] + u[1] * u[1];
+                let t = if l > 0.0 { ((d[0] * u[0] + d[1] * u[1]) / l).clamp(0.0, 1.0) } else { 0.0 };
+                (d[0] - t * u[0]).hypot(d[1] - t * u[1]) - r
+            }
+            Self::Area(_) => f64::MAX,
+        }
+    }
     pub fn gap(&self, o: &Self) -> f64 {
         if let (Self::Disc { at, r }, Self::Disc { at: b, r: s }) = (self, o) {
             return (apart(*at, *b) - r - s).max(0.0);

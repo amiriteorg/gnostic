@@ -1,0 +1,13 @@
+163.02 mW in the die, h = 10 W/m2K. Kelvin above the start: die, package, board to 5 mm, board to 12 mm, board to 30 mm, board beyond
+at rest, step 0.1   mm, 104512 cells, 1.0000000 of the heat reached the air   11.389   8.939   3.151   2.481   1.926   1.368
+at rest, step 0.05  mm, 303872 cells, 1.0000000 of the heat reached the air   13.960  11.151   3.149   2.468   1.922   1.365
+at rest, step 0.025 mm, 985440 cells, 1.0000000 of the heat reached the air   13.899  11.144   3.146   2.466   1.919   1.364
+   10 s  field  11.343   8.509   1.081   0.447   0.108   0.005
+         run    11.826   9.119   1.108   0.476   0.086   0.004
+   60 s  field  12.425   9.644   1.936   1.263   0.732   0.248
+         run    12.749  10.029   1.931   1.259   0.726   0.246
+  240 s  field  13.460  10.697   2.785   2.106   1.559   1.004
+         run    13.638  10.906   2.777   2.100   1.556   1.010
+  900 s  field  13.895  11.140   3.143   2.462   1.916   1.361
+         run    14.018  11.282   3.139   2.461   1.916   1.368
+time steps halved: 0.076 K before extrapolation. 57.6 s

@@ -9,8 +9,9 @@ import matplotlib.pyplot as plt
 
 HERE = Path(__file__).resolve().parent
 scenes = json.loads(Path("fixtures/r02/scenes.json").read_text())["studies"]
-NAMES = ["Copper plate,\nfrom above", "Copper plate,\n80° from normal", "Glass slab,\nfrom above", "Glass slab,\n70° from normal", "Ball, measured\nmetallic paint"]
-ORDER = ["copper-normal", "copper-grazing", "glass-normal", "glass-grazing", "measured-ball"]
+NAMES = ["Copper plate,\nfrom above", "Copper plate,\n80° from normal", "Glass slab,\nfrom above", "Glass slab,\n70° from normal", "Ball, measured\nmetallic paint",
+         "Tinted film,\nfrom above", "Tinted film,\n60° from normal", "Bumpy copper\nand varnish", "Blocks through\na lens", "Clear oxide\non silicon"]
+ORDER = ["copper-normal", "copper-grazing", "glass-normal", "glass-grazing", "measured-ball", "film-normal", "film-grazing", "bumps", "lens", "wafer"]
 
 
 def shown(c):
@@ -19,7 +20,7 @@ def shown(c):
 
 
 plt.rcParams.update({"font.family": ["Helvetica Neue", "Arial", "DejaVu Sans"], "font.size": 10})
-fig, axes = plt.subplots(3, 5, figsize=(13, 6.4), facecolor="white")
+fig, axes = plt.subplots(3, len(ORDER), figsize=(2.55 * len(ORDER), 6.4), facecolor="white")
 with tempfile.TemporaryDirectory() as tmp:
     for k, name in enumerate(ORDER):
         s = next(s for s in scenes if s["name"] == name)
@@ -42,7 +43,7 @@ with tempfile.TemporaryDirectory() as tmp:
 for ax, t in zip(axes[:, 0], ("Mitsuba 3.10.0", "gnostic, GPU", "Difference")):
     ax.set_ylabel(t, fontsize=10, color="#191919")
 fig.tight_layout(rect=(0, 0, 0.93, 1))
-box = axes[2, 4].get_position()
+box = axes[2, -1].get_position()
 bar = fig.colorbar(last, cax=fig.add_axes((0.94, box.y0, 0.01, box.height)))
 bar.set_ticks([0, 0.05, 0.1], labels=["0", "5 %", "≥ 10 %"])
 bar.ax.tick_params(length=0, labelsize=8.5, labelcolor="#666666")

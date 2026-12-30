@@ -1,0 +1,7 @@
+   0.0 s  die 300.000 K  pad at least 0.9260 V  sensed after 10336.7 ps  margin after 64 ms 46.330 mV
+  10.0 s  die 311.611 K  pad at least 0.9270 V  sensed after 10406.9 ps  margin after 64 ms 45.763 mV
+  60.0 s  die 312.309 K  pad at least 0.9271 V  sensed after 10411.1 ps  margin after 64 ms 45.717 mV
+ 240.0 s  die 312.586 K  pad at least 0.9271 V  sensed after 10412.7 ps  margin after 64 ms 45.698 mV
+ 900.0 s  die 312.601 K  pad at least 0.9271 V  sensed after 10412.8 ps  margin after 64 ms 45.697 mV
+146.17 J supplied, 136.08 J to the air, out of balance by 3.9e-5 of what was exchanged; 2653 windows, 1 cycle models
+target/pass-runs/cooled

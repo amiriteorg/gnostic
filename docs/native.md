@@ -32,21 +32,40 @@ Newton's rings, the calibration case, opens with `gnostic open rings`.
 | F | go to the selected part |
 | Space | play or pause |
 | Left and right arrow | one accepted step of the solver |
-| 1 to 7 | the seven stops |
+| 1 to 8 | the eight stops |
 | B | keep this view |
 | Plus and minus | go in or out |
 | Escape | close the panel, then deselect |
+
+## What you see
+
+- **As it looks.** Light from lamps, followed through the solids, as a camera or a light microscope would show it. Where
+  the picture is narrower than 0.29 mm, light can show nothing finer, and a computed electron microscope takes over. The
+  line at the bottom always says which of the two it is, and with what lens or beam.
+- **Net, Heat, Volts** paint a value of the simulation over the picture.
+- **Parts** adds a colour to each part of a memory cell, because the electron picture is grey. The legend calls it "Added
+  colour".
+- Click a part and its card says what it is, why it looks that way, and which of its surfaces were measured, taken from a
+  data sheet or chosen.
+
+What is drawn for the eye is a separate set of solids. No solver reads it.
 
 ## Check it
 
 | Command | What it does |
 |---|---|
-| `tools/pass.sh` | every gate, recorded with the digest of the source |
+| `tools/pass.sh` | every gate, recorded with the digest of the source; no frame times |
 | `gnostic-cli verify <case> --refine 2 --report DIR` | one case: line, dram, r01, board, board-read-01, optics, look |
 | `gnostic trips runs/base --out DIR` | a hundred trips from a pad to one cell and back |
 | `gnostic journey runs/base --out DIR [--window]` | the whole journey with presses, drags and the wheel |
+| `gnostic motion runs/base --out DIR` | what the window shows while the view turns, against the picture at rest; `--stop K` for one stop |
 | `gnostic measure runs/base` | frame times in a real window |
 | `bench/E06/r03/run.sh` | the package's STEP file against the layout and the program's own scene |
+
+`gnostic-cli picture chip --size 1600x1000 --samples 8192 --out FILE` draws one stop without a window; `--plain` draws the
+solids that the solvers use instead of the ones made for the eye, and `--across 6e-6` goes in until the picture is that many
+metres wide. `gnostic-cli surfaces` prints where the look of every
+surface comes from: measured, from a data sheet, calculated, or chosen. The app shows the same list under "About".
 
 Reports with numbers lie in `bench/`. The outside programs they compare with are separate and not part of Gnostic; a
 check whose program is missing is reported as not run.

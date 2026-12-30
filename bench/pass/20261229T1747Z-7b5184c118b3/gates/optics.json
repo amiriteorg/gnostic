@@ -1,0 +1,376 @@
+{
+  "schema": 1,
+  "case": "optics",
+  "command": "verify optics --refine 1 --report bench/pass/20261229T1747Z-7b5184c118b3/gates",
+  "refine": 1,
+  "source": "7b5184c118b3e9623bcf921073dcb10252264b56ee9968b8b5509a03c1999d2b",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 62.660394292,
+  "passed": 36,
+  "gates": [
+    {
+      "case": "R02 copper-normal",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.004854606780398304,
+      "rule": "AtMost",
+      "basis": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments, two halves of 20480 samples"
+    },
+    {
+      "case": "R02 copper-normal",
+      "name": "GPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.006277841305802392,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 3.40e-3"
+    },
+    {
+      "case": "R02 copper-normal",
+      "name": "CPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.00919843114563485,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 6.80e-3"
+    },
+    {
+      "case": "R02 copper-normal",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9999244274203112,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 copper-normal",
+      "name": "saturated highlights, GPU over Mitsuba",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0000276458199135,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "5811 of 19200 pixels above white, compared by their mean"
+    },
+    {
+      "case": "R02 copper-grazing",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.002641390220290016,
+      "rule": "AtMost",
+      "basis": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments, two halves of 8192 samples"
+    },
+    {
+      "case": "R02 copper-grazing",
+      "name": "GPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.003141073104406984,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 1.41e-3"
+    },
+    {
+      "case": "R02 copper-grazing",
+      "name": "CPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.004252681537927541,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 2.83e-3"
+    },
+    {
+      "case": "R02 copper-grazing",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0000095127211717,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 glass-normal",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.004698660196433714,
+      "rule": "AtMost",
+      "basis": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments, two halves of 36864 samples"
+    },
+    {
+      "case": "R02 glass-normal",
+      "name": "GPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0112407831282946,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 1.01e-2"
+    },
+    {
+      "case": "R02 glass-normal",
+      "name": "CPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.015007758270290855,
+      "rule": "AtMost",
+      "basis": "docket 5; 8192 samples, own noise 1.43e-2"
+    },
+    {
+      "case": "R02 glass-normal",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9999608408271501,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 glass-grazing",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.004062139374309269,
+      "rule": "AtMost",
+      "basis": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments, two halves of 8192 samples"
+    },
+    {
+      "case": "R02 glass-grazing",
+      "name": "GPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.005503554909723785,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 3.92e-3"
+    },
+    {
+      "case": "R02 glass-grazing",
+      "name": "CPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.006628670704873337,
+      "rule": "AtMost",
+      "basis": "docket 5; 8192 samples, own noise 5.54e-3"
+    },
+    {
+      "case": "R02 glass-grazing",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0000177176670337,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 measured-ball",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.004518406483165182,
+      "rule": "AtMost",
+      "basis": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments, two halves of 16384 samples"
+    },
+    {
+      "case": "R02 measured-ball",
+      "name": "GPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.007793170564176033,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 4.82e-3"
+    },
+    {
+      "case": "R02 measured-ball",
+      "name": "CPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.010900847821687532,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 9.20e-3"
+    },
+    {
+      "case": "R02 measured-ball",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.000020870472793,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 measured-ball",
+      "name": "saturated highlights, GPU over Mitsuba",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0072428755785574,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "33 of 19200 pixels above white, compared by their mean"
+    },
+    {
+      "case": "R02 film-normal",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.0048020984596068815,
+      "rule": "AtMost",
+      "basis": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments, two halves of 196608 samples"
+    },
+    {
+      "case": "R02 film-normal",
+      "name": "GPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.007940120227823432,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 7.01e-3"
+    },
+    {
+      "case": "R02 film-normal",
+      "name": "CPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.011755020075596723,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 1.40e-2"
+    },
+    {
+      "case": "R02 film-normal",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0001180630218636,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 film-grazing",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.00380261467890473,
+      "rule": "AtMost",
+      "basis": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments, two halves of 196608 samples"
+    },
+    {
+      "case": "R02 film-grazing",
+      "name": "GPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.020252750227144314,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 5.83e-3"
+    },
+    {
+      "case": "R02 film-grazing",
+      "name": "CPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.023188615340338486,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 1.17e-2"
+    },
+    {
+      "case": "R02 film-grazing",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0001636220142958,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 bumps",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.004046749376254445,
+      "rule": "AtMost",
+      "basis": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments, two halves of 24576 samples"
+    },
+    {
+      "case": "R02 bumps",
+      "name": "GPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0062923123019106506,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 3.76e-3"
+    },
+    {
+      "case": "R02 bumps",
+      "name": "CPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0100019261609547,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 7.53e-3"
+    },
+    {
+      "case": "R02 bumps",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.000070178410293,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    },
+    {
+      "case": "R02 lens",
+      "name": "noise of the reference itself",
+      "unit": "",
+      "expected": 0.005,
+      "actual": 0.003842927283731601,
+      "rule": "AtMost",
+      "basis": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments, two halves of 24576 samples"
+    },
+    {
+      "case": "R02 lens",
+      "name": "GPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.006944365075760126,
+      "rule": "AtMost",
+      "basis": "docket 5; 16384 samples, own noise 5.62e-3"
+    },
+    {
+      "case": "R02 lens",
+      "name": "CPU tracer against Mitsuba, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.01198311286841768,
+      "rule": "AtMost",
+      "basis": "docket 5; 4096 samples, own noise 1.12e-2"
+    },
+    {
+      "case": "R02 lens",
+      "name": "mean radiance, GPU over CPU",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.000084232760953,
+      "rule": {
+        "Within": 0.002
+      },
+      "basis": "both our own"
+    }
+  ]
+}

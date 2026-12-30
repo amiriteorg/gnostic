@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "case": "motion",
+  "command": "motion target/pass-runs/base --out target/pass-runs/motion --size 1920x1080",
+  "refine": 1,
+  "source": "7b5184c118b3e9623bcf921073dcb10252264b56ee9968b8b5509a03c1999d2b",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 344.30681275,
+  "passed": 12,
+  "gates": [
+    {
+      "case": "E05 Chip and capacitors in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9841644421788815,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Chip and capacitors in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.009980342322026669,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Chip and capacitors in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9982352407659681,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Chip and capacitors in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.4323871550399048,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Supply pad in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9956455543595522,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Supply pad in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.006611290486645011,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Supply pad in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0044278794527506,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Supply pad in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 0.5698325975424012,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Via in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9996548010434876,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Via in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.008560426509392384,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Via in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0051303767447628,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Via in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.103620750909485,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    }
+  ]
+}

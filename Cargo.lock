@@ -800,6 +800,7 @@ dependencies = [
  "egui-wgpu",
  "egui-winit",
  "env_logger",
+ "gnostic-board",
  "gnostic-coupler",
  "gnostic-dram",
  "gnostic-experiments",

@@ -1,0 +1,363 @@
+{
+  "schema": 1,
+  "case": "journey",
+  "command": "journey target/pass-runs/base --out target/pass-runs/journey",
+  "refine": 1,
+  "source": "7b5184c118b3e9623bcf921073dcb10252264b56ee9968b8b5509a03c1999d2b",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 110.887250542,
+  "passed": 33,
+  "gates": [
+    {
+      "case": "E09 journey",
+      "name": "turn of the key lamp by its slider",
+      "unit": "rad",
+      "expected": 0.5,
+      "actual": 2.0235987755982983,
+      "rule": "AtLeast",
+      "basis": "one click"
+    },
+    {
+      "case": "E09 journey",
+      "name": "share of the picture that the lamp changed",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.6125061728395061,
+      "rule": "AtLeast",
+      "basis": "pixels off by more than 6 of 255"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the lamp changed no value of the run",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "every curve at the playhead and six temperatures, bit by bit"
+    },
+    {
+      "case": "E09 journey",
+      "name": "a click on the board picks the supply pad",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "J1.1 F.Cu, net VDD"
+    },
+    {
+      "case": "E09 journey",
+      "name": "supply on the card against the record",
+      "unit": "mV",
+      "expected": 1026.533630903321,
+      "actual": 1026.5,
+      "rule": {
+        "Within": 0.05
+      },
+      "basis": "pcb.in.V at the playhead; the card has one decimal"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the wheel takes the eye into the plated hole",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "137 um below the pad"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the net leads from the pad to the package contact",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "J1.1 barrel, via9 barrel, U1.C1 ball"
+    },
+    {
+      "case": "E09 journey",
+      "name": "tilt of the eye after a drag to below",
+      "unit": "rad",
+      "expected": 1.75,
+      "actual": 2.3400000000000003,
+      "rule": "AtLeast",
+      "basis": "level is 1.571"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the return plane is seen from under the board",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "plane In1.Cu, net GND"
+    },
+    {
+      "case": "E09 journey",
+      "name": "a click picks the registered cell",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "Some([512, 4096])"
+    },
+    {
+      "case": "E09 journey",
+      "name": "play and pause",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "stopped at 9.13 ns and stays there"
+    },
+    {
+      "case": "E09 journey",
+      "name": "single steps land on accepted steps of the solver",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "9.1375 ns and back to 9.0875 ns"
+    },
+    {
+      "case": "E09 journey",
+      "name": "cell voltage on the card against the record",
+      "unit": "mV",
+      "expected": 620.9129707954621,
+      "actual": 620.9,
+      "rule": {
+        "Within": 0.05
+      },
+      "basis": "dram.cell0 at the playhead"
+    },
+    {
+      "case": "E09 journey",
+      "name": "bit line voltage on the card against the record",
+      "unit": "mV",
+      "expected": 698.4347623887458,
+      "actual": 698.4,
+      "rule": {
+        "Within": 0.05
+      },
+      "basis": "dram.BL0 at the playhead"
+    },
+    {
+      "case": "E09 journey",
+      "name": "a click on the waveform moves the playhead",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "8.51 ns"
+    },
+    {
+      "case": "E09 journey",
+      "name": "slow motion against what the time bar says",
+      "unit": "",
+      "expected": 1e-6,
+      "actual": 1.1546319456101628e-13,
+      "rule": "AtMost",
+      "basis": "a hundredth, once and twice; per second: 0.020 ns, 2.000 ns, 4.000 ns"
+    },
+    {
+      "case": "E09 journey",
+      "name": "seeking back shows the recorded state again",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "10 ns, 30 ns, 10 ns, bit by bit"
+    },
+    {
+      "case": "E09 journey",
+      "name": "a part of the read repeats",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "9 to 10 ns, 7 times round in 1.7 s"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the quarter of an hour plays to its end",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "900 s"
+    },
+    {
+      "case": "E09 journey",
+      "name": "die at the end against the record",
+      "unit": "K",
+      "expected": 314.01753115720555,
+      "actual": 314.01753115720555,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "last committed row"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the picture says that temperature is painted on",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "Recorded run, reduced model between full reads"
+    },
+    {
+      "case": "E09 journey",
+      "name": "a branch is solved beside the interface",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "6.4 s, 568 frames drawn meanwhile"
+    },
+    {
+      "case": "E09 journey",
+      "name": "only the cooling differs",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "{\"heat.h_W_m2K\": [10.0, 25.0]}"
+    },
+    {
+      "case": "E09 journey",
+      "name": "both runs repeat the same reads",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "workload 82bfb619, equal ticks"
+    },
+    {
+      "case": "E09 journey",
+      "name": "cooling of the branch",
+      "unit": "W/m2K",
+      "expected": 25.0,
+      "actual": 25.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "as set by the slider"
+    },
+    {
+      "case": "E09 journey",
+      "name": "both are seen from the same place at the same instant",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "the bookmark, exactly"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the table and the two places give the same numbers",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "voltage drop 72.74 and 72.87 mV, margin after 64 ms 45.597 and 45.697 mV"
+    },
+    {
+      "case": "E09 journey",
+      "name": "die cooler in the branch",
+      "unit": "K",
+      "expected": 1.0,
+      "actual": 1.4169735027294337,
+      "rule": "AtLeast",
+      "basis": "314.02 and 312.60 K at 900 s"
+    },
+    {
+      "case": "E09 journey",
+      "name": "margin after 64 ms, larger in the branch",
+      "unit": "mV",
+      "expected": 0.01,
+      "actual": 0.10035777119070133,
+      "rule": "AtLeast",
+      "basis": "less leakage in a cooler die"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the export says what its picture shows",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "run, observation mode, evidence level, frame time, playback ratio, absolute scale, no exaggeration"
+    },
+    {
+      "case": "E09 journey",
+      "name": "the exported picture is whole",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "1440x900 pixels"
+    },
+    {
+      "case": "E09 journey",
+      "name": "a section opens, moves and closes",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "74 % of the picture changed, no value of the run did"
+    },
+    {
+      "case": "E09 journey",
+      "name": "every panel fits the window and leaves the header free, at three sizes",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "7 panels at 1000x640, 1600x860, 1440x900; all fit"
+    }
+  ]
+}

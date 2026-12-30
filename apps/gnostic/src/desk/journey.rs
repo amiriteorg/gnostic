@@ -6,6 +6,7 @@ use super::{
 };
 use egui::{Key, PointerButton};
 use gnostic_dram::design::TICK_S;
+use gnostic_experiments::stage::stops::{CELL, CONTACT, SUPPLY, VIA};
 use gnostic_world::Gate;
 use serde::Serialize;
 use std::{
@@ -159,7 +160,7 @@ fn descend(h: &mut dyn Hands, l: &mut Log) -> Done {
     while h.desk().flying() {
         h.step(vec![])?;
     }
-    let axis = h.desk().stops()[1].orbit.focus;
+    let axis = h.desk().stops()[SUPPLY].orbit.focus;
     // On the ring of copper, half way between the hole and its edge.
     let at = h.spot([axis[0] + 0.7e-3, axis[1], axis[2]]);
     h.click(at)?;
@@ -207,14 +208,14 @@ fn descend(h: &mut dyn Hands, l: &mut Log) -> Done {
 /// Under the return plane, and along the net to the chip.
 fn follow(h: &mut dyn Hands, l: &mut Log) -> Done {
     let mut parts = vec![];
-    for (stop, to) in [(1, "supply pad"), (2, "via"), (4, "package contact")] {
+    for (stop, to) in [(SUPPLY, "supply pad"), (VIA, "via"), (CONTACT, "package contact")] {
         h.press(&format!("Follow VDD to the {to}"))?;
         while h.desk().flying() {
             h.step(vec![])?;
         }
         let (name, net) = picked(h.desk());
         parts.push((h.desk().stop == Some(stop) && net == "VDD", name));
-        if stop == 2 {
+        if stop == VIA {
             l.step(h, "The via that feeds the chip", Some("4-via"))?;
         }
     }
@@ -260,7 +261,7 @@ fn access(h: &mut dyn Hands, l: &mut Log) -> Done {
     while h.desk().flying() {
         h.step(vec![])?;
     }
-    let (spot, cell) = (h.desk().cell_spot(6).ok_or("no storage rod")?, h.desk().stops()[6].cell);
+    let (spot, cell) = (h.desk().cell_spot(CELL).ok_or("no storage rod")?, h.desk().stops()[CELL].cell);
     let at = h.spot(spot);
     h.click(at)?;
     l.yes(

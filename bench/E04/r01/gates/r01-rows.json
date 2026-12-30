@@ -15,7 +15,7 @@
     "trials": 1292,
     "windows": 200,
     "ledger_j": -1.2789769243681803e-12,
-    "seconds": 0.002925625,
+    "seconds": 0.002869083,
     "history": "196eeb442a02f881cd7ed87a6c969ef9f71e5fca4c634ab7b9a5c1038808ed6b"
   },
   {
@@ -34,7 +34,7 @@
     "trials": 2402,
     "windows": 400,
     "ledger_j": -3.922195901395753e-12,
-    "seconds": 0.004677834,
+    "seconds": 0.005012041,
     "history": "7daed94d390cd9fc0521a8f8e4c2e49f9d9e82bc0003298d3427d317b987bf55"
   },
   {
@@ -53,7 +53,7 @@
     "trials": 4736,
     "windows": 800,
     "ledger_j": -8.640199666842818e-12,
-    "seconds": 0.008751125,
+    "seconds": 0.009387459,
     "history": "c6a0ab8bfa79df4f5b0bccc3871ed5ab26b3944013bf711384a043d7ae1c9467"
   },
   {
@@ -72,7 +72,7 @@
     "trials": 2408,
     "windows": 400,
     "ledger_j": -3.922195901395753e-12,
-    "seconds": 0.004477875,
+    "seconds": 0.004637458,
     "history": "7daed94d390cd9fc0521a8f8e4c2e49f9d9e82bc0003298d3427d317b987bf55"
   },
   {
@@ -91,7 +91,7 @@
     "trials": 1600,
     "windows": 400,
     "ledger_j": 1.7337242752546445e-12,
-    "seconds": 0.002958,
+    "seconds": 0.003167625,
     "history": "60eebab602a26ffe913089e54b6a2a5b098395e9da8c7a90828fc728bfb4fd8f"
   },
   {
@@ -110,7 +110,7 @@
     "trials": 0,
     "windows": 20000,
     "ledger_j": 0.0,
-    "seconds": 0.001022666,
+    "seconds": 0.000961833,
     "history": "ae74b4c382cb1a4ff3f1a4d586960e1ca2e357beab3510d80130bd2c180aae21"
   },
   {
@@ -129,7 +129,7 @@
     "trials": 1276,
     "windows": 200,
     "ledger_j": -7.958078640513122e-13,
-    "seconds": 0.002292416,
+    "seconds": 0.00237175,
     "history": "0a193927515c79fbcec0c185b9259246e6257de8b4c31de238202d68ccdfc354"
   },
   {
@@ -148,7 +148,7 @@
     "trials": 2402,
     "windows": 400,
     "ledger_j": -2.8421709430404007e-12,
-    "seconds": 0.004332875,
+    "seconds": 0.004431625,
     "history": "20528d7c3b21c4cc8c02b667331b78380c157989ba0b5b31d8dcf475b0dfb80d"
   },
   {
@@ -167,7 +167,7 @@
     "trials": 4522,
     "windows": 800,
     "ledger_j": -2.6432189770275727e-12,
-    "seconds": 0.008526209,
+    "seconds": 0.008383125,
     "history": "42af72ce58f2659cb338835edea1e2bcd99b5fe6cdcb94306d74c5c7d2f63652"
   },
   {
@@ -186,7 +186,7 @@
     "trials": 2408,
     "windows": 400,
     "ledger_j": -2.8421709430404007e-12,
-    "seconds": 0.004199083,
+    "seconds": 0.004386584,
     "history": "20528d7c3b21c4cc8c02b667331b78380c157989ba0b5b31d8dcf475b0dfb80d"
   },
   {
@@ -205,7 +205,7 @@
     "trials": 1600,
     "windows": 400,
     "ledger_j": 1.7337242752546445e-12,
-    "seconds": 0.0028695,
+    "seconds": 0.003198667,
     "history": "60eebab602a26ffe913089e54b6a2a5b098395e9da8c7a90828fc728bfb4fd8f"
   },
   {
@@ -224,7 +224,7 @@
     "trials": 0,
     "windows": 20000,
     "ledger_j": 0.0,
-    "seconds": 0.000971708,
+    "seconds": 0.000988792,
     "history": "c5a94ed30dfed81b4bbec6aabf1c4e9f6d4a5f3e1012d605b6e2191766b29fdc"
   }
 ]

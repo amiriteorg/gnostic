@@ -1,0 +1,37 @@
+00:42:19 gnostic[86976]=42% WindowServer[173]=7% NotificationCent[80787]=1%
+00:42:24 gnostic[86976]=47% WindowServer[173]=8% letters-read[87025]=1%
+00:42:30 gnostic[86976]=75% WindowServer[173]=12% letters-read[87045]=1%
+00:42:35 gnostic[86976]=70% WindowServer[173]=11% letters-read[87045]=3% letters-read[87046]=2%
+00:42:40 gnostic[86976]=50% WindowServer[173]=11% letters-read[87111]=1%
+00:42:45 gnostic[86976]=51% WindowServer[173]=17%
+00:42:50 gnostic[86976]=53% WindowServer[173]=21%
+00:42:55 gnostic[86976]=57% WindowServer[173]=15%
+00:43:00 gnostic[86976]=59% WindowServer[173]=7%
+00:43:05 gnostic[86976]=59% WindowServer[173]=18%
+00:43:10 gnostic[86976]=60% WindowServer[173]=20%
+00:43:15 gnostic[86976]=53% WindowServer[173]=8%
+00:43:20 gnostic[86976]=50% WindowServer[173]=7%
+00:43:26 gnostic[86976]=55% WindowServer[173]=21%
+00:43:31 gnostic[86976]=58% WindowServer[173]=19%
+00:43:36 gnostic[86976]=50% WindowServer[173]=5%
+00:43:41 gnostic[86976]=35% WindowServer[173]=8%
+00:43:46 gnostic[86976]=51% WindowServer[173]=10%
+00:43:51 gnostic[86976]=48% WindowServer[173]=9%
+00:43:56 gnostic[86976]=50% WindowServer[173]=8%
+00:44:01 gnostic[86976]=43% WindowServer[173]=16%
+00:44:06 gnostic[86976]=38% WindowServer[173]=20%
+00:44:11 gnostic[86976]=49% WindowServer[173]=10%
+00:44:16 gnostic[86976]=59% WindowServer[173]=5%
+00:44:21 gnostic[86976]=71% WindowServer[173]=14% letters-read[87140]=1%
+00:44:27 gnostic[86976]=51% WindowServer[173]=12% letters-read[87140]=4%
+00:44:32 gnostic[86976]=42% WindowServer[173]=7% letters-read[87461]=1%
+00:44:37 gnostic[86976]=52% WindowServer[173]=8% letters-read[87461]=2%
+00:44:42 gnostic[86976]=58% WindowServer[173]=16% letters-read[87151]=3% letters-read[87489]=1%
+00:44:47 gnostic[86976]=57% WindowServer[173]=16%
+00:44:52 gnostic[86976]=58% WindowServer[173]=6%
+00:44:57 gnostic[86976]=64% WindowServer[173]=8% letters-read[87167]=1% letters-read[87519]=1% letters-read[87517]=1%
+00:45:02 gnostic[86976]=72% WindowServer[173]=12% letters-read[87167]=3% letters-read[87519]=2%
+00:45:08 gnostic[86976]=44% WindowServer[173]=12% letters-read[87167]=2%
+00:45:13 gnostic[86976]=42% WindowServer[173]=7% letters-read[87167]=1% letters-read[87560]=1%
+00:45:18 gnostic[86976]=46% WindowServer[173]=11% letters-read[87565]=2%
+00:45:23 gnostic[86976]=60% WindowServer[173]=15% letters-read[87595]=3% letters-read[87596]=1%

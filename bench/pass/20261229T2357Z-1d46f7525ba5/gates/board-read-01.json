@@ -1,0 +1,359 @@
+{
+  "schema": 1,
+  "case": "board-read-01",
+  "command": "verify board-read-01 --refine 2 --report bench/pass/20261229T2357Z-1d46f7525ba5/gates --require-ledgers",
+  "refine": 2,
+  "source": "1d46f7525ba5048a635a86c16218e3c61281b391c0a5a099c06ee203afa98f68",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 48.05384425,
+  "passed": 37,
+  "gates": [
+    {
+      "case": "board-read-01",
+      "name": "stored board numbers against fresh fields",
+      "unit": "1",
+      "expected": 1e-9,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "both fields solved again"
+    },
+    {
+      "case": "board-read-01",
+      "name": "five parts: pad voltage off by",
+      "unit": "mV",
+      "expected": 1.0,
+      "actual": 0.025460832084212015,
+      "rule": "AtMost",
+      "basis": "the same netlist solved as one circuit"
+    },
+    {
+      "case": "board-read-01",
+      "name": "five parts: die supply off by",
+      "unit": "mV",
+      "expected": 1.0,
+      "actual": 0.010466808635145597,
+      "rule": "AtMost",
+      "basis": "the same netlist solved as one circuit"
+    },
+    {
+      "case": "board-read-01",
+      "name": "five parts: cell voltage off by",
+      "unit": "mV",
+      "expected": 1.0,
+      "actual": 0.0018329948447970423,
+      "rule": "AtMost",
+      "basis": "the same netlist solved as one circuit"
+    },
+    {
+      "case": "board-read-01",
+      "name": "five parts: sensed or restored late by",
+      "unit": "ps",
+      "expected": 5.0,
+      "actual": 0.01005739326501498,
+      "rule": "AtMost",
+      "basis": "the same netlist solved as one circuit"
+    },
+    {
+      "case": "board-read-01",
+      "name": "five parts: joules off by, of one cycle",
+      "unit": "1",
+      "expected": 0.0001,
+      "actual": 2.14107195796663e-7,
+      "rule": "AtMost",
+      "basis": "the same netlist solved as one circuit"
+    },
+    {
+      "case": "board-read-01",
+      "name": "largest interface residual over its limit",
+      "unit": "1",
+      "expected": 1.0,
+      "actual": 0.9999999997489795,
+      "rule": "AtMost",
+      "basis": "section 4"
+    },
+    {
+      "case": "board-read-01",
+      "name": "largest step error over its limit",
+      "unit": "1",
+      "expected": 1.0,
+      "actual": 0.9593364103128093,
+      "rule": "AtMost",
+      "basis": "section 4"
+    },
+    {
+      "case": "board-read-01",
+      "name": "one window against two halves, over its limit",
+      "unit": "1",
+      "expected": 1.0,
+      "actual": 0.9974194399003251,
+      "rule": "AtMost",
+      "basis": "section 4"
+    },
+    {
+      "case": "board-read-01",
+      "name": "one read out of balance, of joules exchanged",
+      "unit": "1",
+      "expected": 0.001,
+      "actual": 3.047618187191878e-7,
+      "rule": "AtMost",
+      "basis": "energy is conserved"
+    },
+    {
+      "case": "board-read-01",
+      "name": "900 s out of balance, of joules exchanged",
+      "unit": "1",
+      "expected": 0.001,
+      "actual": 0.00005014618891090421,
+      "rule": "AtMost",
+      "basis": "energy is conserved"
+    },
+    {
+      "case": "board-read-01",
+      "name": "half the step moves the pad voltage by",
+      "unit": "mV",
+      "expected": 1.0,
+      "actual": 0.009710893348335858,
+      "rule": "AtMost",
+      "basis": "step halved"
+    },
+    {
+      "case": "board-read-01",
+      "name": "half the step moves sensing or restoring by",
+      "unit": "ps",
+      "expected": 5.0,
+      "actual": 0.05814374952024082,
+      "rule": "AtMost",
+      "basis": "step halved"
+    },
+    {
+      "case": "board-read-01",
+      "name": "half the step moves the joules by",
+      "unit": "1",
+      "expected": 0.001,
+      "actual": 7.808195810006648e-7,
+      "rule": "AtMost",
+      "basis": "step halved"
+    },
+    {
+      "case": "board-read-01",
+      "name": "the same bits at 900 s as at 0 s",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "nothing depends on the date"
+    },
+    {
+      "case": "board-read-01",
+      "name": "cycle model on cycles it never saw, of one cycle",
+      "unit": "1",
+      "expected": 0.0001,
+      "actual": 0.00007153614203972795,
+      "rule": "AtMost",
+      "basis": "three solved cycles per model"
+    },
+    {
+      "case": "board-read-01",
+      "name": "no answer outside the model's range",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "no silent extrapolation"
+    },
+    {
+      "case": "board-read-01",
+      "name": "hot air: cycle models solved on the way",
+      "unit": "1",
+      "expected": 2.0,
+      "actual": 4.0,
+      "rule": "AtLeast",
+      "basis": "340 K is beyond the first model"
+    },
+    {
+      "case": "board-read-01",
+      "name": "six cycles in a row against the steady one",
+      "unit": "1",
+      "expected": 0.001,
+      "actual": 0.0003178033274604551,
+      "rule": "AtMost",
+      "basis": "a real cell starts from what was written back"
+    },
+    {
+      "case": "board-read-01",
+      "name": "cycle model against 80 solved cycles, of the rise",
+      "unit": "1",
+      "expected": 0.01,
+      "actual": 0.0006656808111369833,
+      "rule": "AtMost",
+      "basis": "every cycle in full, small heat capacities"
+    },
+    {
+      "case": "board-read-01",
+      "name": "which warmed the die by",
+      "unit": "K",
+      "expected": 5.0,
+      "actual": 8.213916097877018,
+      "rule": "AtLeast",
+      "basis": "so that the comparison means something"
+    },
+    {
+      "case": "board-read-01",
+      "name": "40 cycles against 80: error larger by",
+      "unit": "1",
+      "expected": 2.0,
+      "actual": 1.6224344797451804,
+      "rule": {
+        "Within": 0.4
+      },
+      "basis": "what averaging leaves out falls with the number of cycles"
+    },
+    {
+      "case": "board-read-01",
+      "name": "temperatures after 900 s off by",
+      "unit": "K",
+      "expected": 0.002,
+      "actual": 1.4235818071028916e-6,
+      "rule": "AtMost",
+      "basis": "Runge-Kutta, 5 ms steps"
+    },
+    {
+      "case": "board-read-01",
+      "name": "temperatures after 3000 s off by",
+      "unit": "K",
+      "expected": 0.002,
+      "actual": 1.3880256801712676e-6,
+      "rule": "AtMost",
+      "basis": "six heat balance equations"
+    },
+    {
+      "case": "board-read-01",
+      "name": "insulated: temperatures off by",
+      "unit": "K",
+      "expected": 0.002,
+      "actual": 0.00005216669205765356,
+      "rule": "AtMost",
+      "basis": "Runge-Kutta, 5 ms steps"
+    },
+    {
+      "case": "board-read-01",
+      "name": "insulated: warmth gained against heat put in",
+      "unit": "1",
+      "expected": 0.001,
+      "actual": 0.0002329261755185108,
+      "rule": "AtMost",
+      "basis": "nothing leaves"
+    },
+    {
+      "case": "board-read-01",
+      "name": "insulated: heat given to the air",
+      "unit": "J",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "h = 0"
+    },
+    {
+      "case": "board-read-01",
+      "name": "every read returned what was stored",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "ones and zeros"
+    },
+    {
+      "case": "board-read-01",
+      "name": "more cooling: die cooler by",
+      "unit": "K",
+      "expected": 1.0,
+      "actual": 1.4169719126734321,
+      "rule": "AtLeast",
+      "basis": "h = 25 against 10 W/m2K"
+    },
+    {
+      "case": "board-read-01",
+      "name": "more cooling: margin after 64 ms higher by",
+      "unit": "mV",
+      "expected": 0.01,
+      "actual": 0.10035997376694183,
+      "rule": "AtLeast",
+      "basis": "leakage falls with temperature"
+    },
+    {
+      "case": "board-read-01",
+      "name": "more cooling: a one holds longer by",
+      "unit": "s",
+      "expected": 0.1,
+      "actual": 0.17903210635830114,
+      "rule": "AtLeast",
+      "basis": "leakage falls with temperature"
+    },
+    {
+      "case": "board-read-01",
+      "name": "cooling set back gives the base run again",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "same digest"
+    },
+    {
+      "case": "board-read-01",
+      "name": "with feedback the energy per read changes by",
+      "unit": "1",
+      "expected": 0.01,
+      "actual": 0.06320306703287182,
+      "rule": "AtLeast",
+      "basis": "warm periphery draws more"
+    },
+    {
+      "case": "board-read-01",
+      "name": "with feedback sensing moves by",
+      "unit": "ps",
+      "expected": 5.0,
+      "actual": 84.59411407685002,
+      "rule": "AtLeast",
+      "basis": "warm transistors are slower"
+    },
+    {
+      "case": "board-read-01",
+      "name": "without feedback the circuit never changes",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "negative control"
+    },
+    {
+      "case": "board-read-01",
+      "name": "without feedback the die ends cooler by",
+      "unit": "K",
+      "expected": 0.02,
+      "actual": 0.8432075815038047,
+      "rule": "AtLeast",
+      "basis": "negative control: loses the extra heat"
+    },
+    {
+      "case": "board-read-01",
+      "name": "runs with another workload are told apart",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "only equal cycles may be compared"
+    }
+  ]
+}

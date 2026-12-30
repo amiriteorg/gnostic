@@ -1,5 +1,5 @@
 //! Draws one view of the assembly, or one of the reference scenes, without a window.
-use gnostic_experiments::stage::{Stage, Studio, camera};
+use gnostic_experiments::stage::{DOSE, Stage, Studio, camera, photograph};
 use gnostic_reference::Image;
 use gnostic_render::{Gpu, Shot, Tracer, png};
 use std::{path::Path, time::Instant};
@@ -15,11 +15,31 @@ pub fn save(path: &Path, i: &Image) -> Result<(), String> {
     png(path, i.width, i.height, &rgb)
 }
 
+/// Electrons are counted one by one, so a mean of n of them strays by the root of n. `gain` is the radiance that stands
+/// for one electron out for one in.
+fn counted(i: &mut Image, gain: f64) {
+    let mut state = 0x9E37_79B9_7F4A_7C15u64;
+    let mut roll = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for p in &mut i.mean {
+        let bell = (-2.0 * (1.0 - roll()).ln()).sqrt() * (2.0 * std::f64::consts::PI * roll()).cos();
+        *p = [(p[1] + bell * (p[1].max(0.0) * gain / DOSE).sqrt()).max(0.0); 3];
+    }
+}
+
 pub struct Ask {
     pub view: String,
+    /// Metres across the picture, if not as far away as the stop is.
+    pub across: Option<f64>,
     pub size: [usize; 2],
     pub samples: u32,
     pub cpu: bool,
+    /// The solids as the gates know them, through a pinhole.
+    pub plain: bool,
 }
 pub fn draw(root: &Path, ask: &Ask, out: &Path) -> Result<(), String> {
     let fixtures = gnostic_store::Fixtures::open(&root.join("fixtures"))?;
@@ -33,11 +53,21 @@ pub fn draw(root: &Path, ask: &Ask, out: &Path) -> Result<(), String> {
             names.extend(studies.studies.iter().map(|s| s.name.as_str()));
             format!("no view '{}'; there are {}", ask.view, names.join(", "))
         })?;
-        let camera = camera(&a.orbit, ask.size[0] as f64 / ask.size[1] as f64);
-        (stage.scene(&Studio::around(&a.orbit, a.cut), a.cut), camera)
+        let mut a = a.clone();
+        if let Some(across) = ask.across {
+            a.orbit.distance = 0.5 * across / (0.5 * a.orbit.wide).tan();
+        }
+        let aspect = ask.size[0] as f64 / ask.size[1] as f64;
+        let set = if ask.plain { Studio::even } else { Studio::around };
+        let studio = set(&a.orbit, a.cut);
+        if ask.plain {
+            (stage.scene(&studio, a.cut), camera(&a.orbit, aspect))
+        } else {
+            (stage.looks(&a.orbit, &studio, a.cut), photograph(&a.orbit, a.cut, None, aspect))
+        }
     };
     let clock = Instant::now();
-    let image = if ask.cpu {
+    let mut image = if ask.cpu {
         scene.picture(&camera, ask.size[0], ask.size[1], ask.samples, 1)
     } else {
         let gpu = pollster::block_on(Gpu::headless_full())?;
@@ -50,6 +80,9 @@ pub fn draw(root: &Path, ask: &Ask, out: &Path) -> Result<(), String> {
         let raw: Vec<u8> = image.mean.iter().flatten().flat_map(|c| (*c as f32).to_le_bytes()).collect();
         std::fs::write(out, raw).map_err(|e| format!("{}: {e}", out.display()))?;
     } else {
+        if let Some(b) = &scene.beam {
+            counted(&mut image, b.gain);
+        }
         save(out, &image)?;
     }
     println!(
@@ -61,4 +94,15 @@ pub fn draw(root: &Path, ask: &Ask, out: &Path) -> Result<(), String> {
         clock.elapsed().as_secs_f64()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn mitsuba_is_compared_on_the_table_that_the_die_wears() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let f = gnostic_store::Fixtures::open(&root).unwrap();
+        let (a, b) = (gnostic_optics::oxide(&f).unwrap(), &gnostic_board::scene::die().plain);
+        assert_eq!((a.size, a.span, &a.values), (b.size, b.span, &b.values));
+    }
 }

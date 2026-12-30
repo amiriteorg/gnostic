@@ -1,0 +1,230 @@
+[
+  {
+    "drive": "1 A",
+    "feedback": "active",
+    "arm": "partitioned",
+    "window_ms": 100.0,
+    "kelvin": [
+      300.0,
+      304.4666607556594,
+      314.8557222862737,
+      321.5206122513719
+    ],
+    "work_j": 213.64858917371444,
+    "rejected": 0,
+    "trials": 1292,
+    "windows": 200,
+    "ledger_j": -1.2789769243681803e-12,
+    "seconds": 0.003423042,
+    "history": "196eeb442a02f881cd7ed87a6c969ef9f71e5fca4c634ab7b9a5c1038808ed6b"
+  },
+  {
+    "drive": "1 A",
+    "feedback": "active",
+    "arm": "partitioned",
+    "window_ms": 50.0,
+    "kelvin": [
+      300.0,
+      304.46666080027387,
+      314.8557223751724,
+      321.5206122626586
+    ],
+    "work_j": 213.64858917171918,
+    "rejected": 0,
+    "trials": 2402,
+    "windows": 400,
+    "ledger_j": -3.922195901395753e-12,
+    "seconds": 0.005732417,
+    "history": "7daed94d390cd9fc0521a8f8e4c2e49f9d9e82bc0003298d3427d317b987bf55"
+  },
+  {
+    "drive": "1 A",
+    "feedback": "active",
+    "arm": "partitioned",
+    "window_ms": 25.0,
+    "kelvin": [
+      300.0,
+      304.46666081142706,
+      314.8557223973955,
+      321.5206122654858
+    ],
+    "work_j": 213.64858917122976,
+    "rejected": 0,
+    "trials": 4736,
+    "windows": 800,
+    "ledger_j": -8.640199666842818e-12,
+    "seconds": 0.010557625,
+    "history": "c6a0ab8bfa79df4f5b0bccc3871ed5ab26b3944013bf711384a043d7ae1c9467"
+  },
+  {
+    "drive": "1 A",
+    "feedback": "active",
+    "arm": "partitioned, one window rejected at 1 s",
+    "window_ms": 50.0,
+    "kelvin": [
+      300.0,
+      304.46666080027387,
+      314.8557223751724,
+      321.5206122626586
+    ],
+    "work_j": 213.64858917171918,
+    "rejected": 1,
+    "trials": 2408,
+    "windows": 400,
+    "ledger_j": -3.922195901395753e-12,
+    "seconds": 0.005171792,
+    "history": "7daed94d390cd9fc0521a8f8e4c2e49f9d9e82bc0003298d3427d317b987bf55"
+  },
+  {
+    "drive": "1 A",
+    "feedback": "frozen",
+    "arm": "partitioned",
+    "window_ms": 50.0,
+    "kelvin": [
+      300.0,
+      304.4239843385718,
+      314.26990406279623,
+      319.86524106001866
+    ],
+    "work_j": 200.0,
+    "rejected": 0,
+    "trials": 1600,
+    "windows": 400,
+    "ledger_j": 1.7337242752546445e-12,
+    "seconds": 0.003539709,
+    "history": "60eebab602a26ffe913089e54b6a2a5b098395e9da8c7a90828fc728bfb4fd8f"
+  },
+  {
+    "drive": "1 A",
+    "feedback": "active",
+    "arm": "monolithic",
+    "window_ms": 1.0,
+    "kelvin": [
+      300.0,
+      304.4666608151446,
+      314.85572240480263,
+      321.5206122664217
+    ],
+    "work_j": 213.6485891710565,
+    "rejected": 0,
+    "trials": 0,
+    "windows": 20000,
+    "ledger_j": 0.0,
+    "seconds": 0.001218583,
+    "history": "ae74b4c382cb1a4ff3f1a4d586960e1ca2e357beab3510d80130bd2c180aae21"
+  },
+  {
+    "drive": "10 V",
+    "feedback": "active",
+    "arm": "partitioned",
+    "window_ms": 100.0,
+    "kelvin": [
+      300.0,
+      304.3823653320275,
+      313.7404334331729,
+      318.52578139252563
+    ],
+    "work_j": 188.62354425584445,
+    "rejected": 0,
+    "trials": 1276,
+    "windows": 200,
+    "ledger_j": -7.958078640513122e-13,
+    "seconds": 0.0026795,
+    "history": "0a193927515c79fbcec0c185b9259246e6257de8b4c31de238202d68ccdfc354"
+  },
+  {
+    "drive": "10 V",
+    "feedback": "active",
+    "arm": "partitioned",
+    "window_ms": 50.0,
+    "kelvin": [
+      300.0,
+      304.3823652826605,
+      313.74043335298654,
+      318.52578138703484
+    ],
+    "work_j": 188.62354425408512,
+    "rejected": 0,
+    "trials": 2402,
+    "windows": 400,
+    "ledger_j": -2.8421709430404007e-12,
+    "seconds": 0.004974584,
+    "history": "20528d7c3b21c4cc8c02b667331b78380c157989ba0b5b31d8dcf475b0dfb80d"
+  },
+  {
+    "drive": "10 V",
+    "feedback": "active",
+    "arm": "partitioned",
+    "window_ms": 25.0,
+    "kelvin": [
+      300.0,
+      304.3823652703192,
+      313.74043333293935,
+      318.5257813856682
+    ],
+    "work_j": 188.62354425366595,
+    "rejected": 0,
+    "trials": 4522,
+    "windows": 800,
+    "ledger_j": -2.6432189770275727e-12,
+    "seconds": 0.009462083,
+    "history": "42af72ce58f2659cb338835edea1e2bcd99b5fe6cdcb94306d74c5c7d2f63652"
+  },
+  {
+    "drive": "10 V",
+    "feedback": "active",
+    "arm": "partitioned, one window rejected at 1 s",
+    "window_ms": 50.0,
+    "kelvin": [
+      300.0,
+      304.3823652826605,
+      313.74043335298654,
+      318.52578138703484
+    ],
+    "work_j": 188.62354425408512,
+    "rejected": 1,
+    "trials": 2408,
+    "windows": 400,
+    "ledger_j": -2.8421709430404007e-12,
+    "seconds": 0.004972875,
+    "history": "20528d7c3b21c4cc8c02b667331b78380c157989ba0b5b31d8dcf475b0dfb80d"
+  },
+  {
+    "drive": "10 V",
+    "feedback": "frozen",
+    "arm": "partitioned",
+    "window_ms": 50.0,
+    "kelvin": [
+      300.0,
+      304.4239843385718,
+      314.26990406279623,
+      319.86524106001866
+    ],
+    "work_j": 200.0,
+    "rejected": 0,
+    "trials": 1600,
+    "windows": 400,
+    "ledger_j": 1.7337242752546445e-12,
+    "seconds": 0.003428458,
+    "history": "60eebab602a26ffe913089e54b6a2a5b098395e9da8c7a90828fc728bfb4fd8f"
+  },
+  {
+    "drive": "10 V",
+    "feedback": "active",
+    "arm": "monolithic",
+    "window_ms": 1.0,
+    "kelvin": [
+      300.0,
+      304.3823652662054,
+      313.7404333262567,
+      318.52578138520414
+    ],
+    "work_j": 188.62354425349648,
+    "rejected": 0,
+    "trials": 0,
+    "windows": 20000,
+    "ledger_j": 0.0,
+    "seconds": 0.001432334,
+    "history": "c5a94ed30dfed81b4bbec6aabf1c4e9f6d4a5f3e1012d605b6e2191766b29fdc"
+  }
+]

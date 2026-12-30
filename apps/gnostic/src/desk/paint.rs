@@ -1,6 +1,7 @@
 //! The desk on the graphics card: decides what each frame may cost, keeps the brick pages filled, draws.
 use super::{Desk, Look, RINGS};
 use egui::Color32;
+use gnostic_experiments::stage::DOSE;
 use gnostic_frames::{Vec3, dot, sub};
 use gnostic_reference::{Camera, Clip, Light, Sky};
 use gnostic_render::{Cells, Gpu, Overlay, Shot, States, View, Work, levels};
@@ -10,9 +11,11 @@ use std::time::Instant;
 /// Share of the time between two refreshes of the screen that new samples may take, at most and at least. The rest is
 /// for the filter, the overlays, the panels and other programs.
 const SHARE: [f32; 2] = [0.55, 0.12];
+/// How much more of it at rest.
+const AT_REST: f32 = 1.4;
 /// Pages of 64 x 64 cells on the graphics card.
 const PAGES: usize = 768;
-const MOTION_BOUNCES: u32 = 3;
+const MOTION_BOUNCES: u32 = 5;
 
 type Dress = (Camera, Vec<Light>, Sky, Vec<Clip>);
 
@@ -38,9 +41,17 @@ pub struct Painter {
     sent: Option<Instant>,
     /// Always the full picture, for exports and tests.
     pub steady: bool,
+    /// Eighths of the window's size that a picture in motion always has, for tests.
+    pub held: Option<u32>,
+    /// The last frame showed what the one before it did.
+    rests: bool,
+    /// Frames in a row that would have had time for more pixels.
+    room: u32,
     pub uploads: u64,
     /// Pixels of the picture that the last frame showed, before they were stretched over the window.
     pub drawn: [u32; 2],
+    /// The scene on the card is the one for electrons.
+    scanned: bool,
 }
 
 /// The next share, after a frame that was late or not. It gives way fast and comes back within some seconds, so that
@@ -65,6 +76,22 @@ pub fn charge(x: f64) -> Color32 {
     let [r, g, b] = c.map(|v: f64| ((1.055 * v.powf(1.0 / 2.4) - 0.055) * 255.0).round() as u8);
     Color32::from_rgb(r, g, b)
 }
+/// Added colours that tell the parts of a memory cell apart where the picture itself is grey.
+pub const PARTS: [(&str, Color32); 4] = [
+    ("Storage capacitor", Color32::from_rgb(0x00, 0xa8, 0x88)),
+    ("Transistor", Color32::from_rgb(0xeb, 0x62, 0x63)),
+    ("Word line", Color32::from_rgb(0x33, 0x8c, 0xed)),
+    ("Bit line", Color32::from_rgb(0xd2, 0x8e, 0x05)),
+];
+fn part(name: &str) -> Option<usize> {
+    Some(match name {
+        "storage rod" | "dielectric" | "plate" | "storage contact" => 0,
+        "source" | "channel" | "drain" | "gate oxide" => 1,
+        "word line" => 2,
+        "bit line" | "bit line contact" => 3,
+        _ => return None,
+    })
+}
 fn mark(c: Color32, strength: f64) -> u32 {
     u32::from_le_bytes([c.r(), c.g(), c.b(), (strength * 255.0) as u8])
 }
@@ -76,8 +103,13 @@ impl Painter {
         let bricks = all.last().map_or(1, |(n, first)| first + (n[0] * n[1]) as usize);
         let entities = desk.stage.model.entities.len();
         let egui = egui_wgpu::Renderer::new(&gpu.device, format, Default::default());
+        let mut view = View::new(&gpu, format);
+        // Both ways of drawing are made ready now, or the change from one to the other would hold up a frame.
+        for scene in [Some(&desk.scene), desk.spare.as_ref()].into_iter().flatten() {
+            view.tracer.prepare(&gpu, scene);
+        }
         Self {
-            view: View::new(&gpu, format),
+            view,
             states: States::new(&gpu, entities, bricks, PAGES),
             egui,
             origin: None,
@@ -91,8 +123,12 @@ impl Painter {
             sent: None,
             refresh: 1000.0 / 60.0,
             steady: false,
+            held: None,
+            rests: false,
+            room: 0,
             uploads: 0,
             drawn: [0; 2],
+            scanned: false,
             gpu,
         }
     }
@@ -113,6 +149,7 @@ impl Painter {
                 Look::Net if net == Some(e.net.as_str()) => mark(Color32::from_rgb(0xff, 0xb2, 0x24), 0.5),
                 Look::Heat if e.kind == "cell" || e.name.starts_with("U1 die") => warm(kelvin[0]),
                 Look::Heat if e.name.starts_with("U1") => warm(kelvin[1]),
+                Look::Parts if e.kind == "cell" => part(&e.name).map_or(0, |k| mark(PARTS[k].1, 0.65)),
                 // Which voltage a part of the cell shows.
                 Look::Cells if e.kind == "cell" => match e.net.as_str() {
                     "cell" => 1,
@@ -172,9 +209,10 @@ impl Painter {
         // the last frame is finished by now.
         _ = gpu.device.poll(wgpu::PollType::Poll);
         let gone = self.sent.map(|t| t.elapsed().as_secs_f32() * 1e3);
+        let slack = if self.rests { 1.9 } else { 0.9 };
         if self.view.waiting() == 0 {
             self.share = next(self.share, false);
-        } else if gone.is_some_and(|ms| ms > 0.9 * self.refresh) {
+        } else if gone.is_some_and(|ms| ms > slack * self.refresh) {
             self.share = next(self.share, true);
         }
         for (id, delta) in &textures.set {
@@ -195,7 +233,12 @@ impl Painter {
             let d = sub(desk.orbit.focus, o);
             dot(d, d).sqrt() > 4.0 * desk.orbit.distance
         };
-        if self.origin.is_none_or(far) {
+        let scans = desk.by_electrons();
+        if scans != self.scanned {
+            self.view.forget();
+        }
+        if self.origin.is_none_or(far) || scans != self.scanned {
+            self.scanned = scans;
             self.view.tracer.load(gpu, &desk.scene, desk.orbit.focus);
             self.origin = Some(desk.orbit.focus);
         }
@@ -209,22 +252,41 @@ impl Painter {
         let gpu = &self.gpu;
 
         let moving = changed && !self.steady;
+        self.rests = !moving;
         if moving {
             // As many pixels as the time allows, changed only when it is clearly off.
             let full = size[0] as f32 * size[1] as f32 * 1e-6;
             let can = (self.share * self.refresh / (self.view.cost()[0] * full)).sqrt() * 8.0;
             let now = self.eighths as f32;
-            if can < now || can > now + 1.3 {
+            // A card with little to do slows its clock, and each pixel then looks dearer than it is. So with some room
+            // left for a while, try the next size.
+            self.room = if can > now + 0.35 { self.room + 1 } else { 0 };
+            if let Some(n) = self.held {
+                self.eighths = n;
+            } else if can < now || can > now + 1.3 {
                 self.eighths = (can as u32).clamp(2, 8);
+            } else if self.room > 20 {
+                (self.eighths, self.room) = ((self.eighths + 1).min(8), 0);
             }
         }
         let scaled = |n: u32| (n * self.eighths / 8).next_multiple_of(8).max(64);
         let work = Work {
             size: if moving { size.map(scaled) } else { size },
-            budget: if self.steady { 60.0 } else { self.refresh * self.share },
+            budget: if self.steady {
+                60.0
+            } else if moving {
+                self.refresh * self.share
+            } else {
+                // Nothing moves, so a frame may come late.
+                self.refresh * self.share * AT_REST
+            },
             whole: moving,
+            exact: self.steady,
         };
-        let pitch = self.together(desk);
+        let small = self.together(desk);
+        // To the beam the oxide between them is one more part of the pattern. In light the array is one dark sheet, and
+        // the oxide around it is not.
+        let between = desk.stage.insulation.filter(|_| desk.by_electrons()).unwrap_or(0);
         let shot = Shot {
             camera,
             size: work.size,
@@ -239,7 +301,7 @@ impl Painter {
             // The card is behind. Show what there is and let it catch up.
             0.0
         } else {
-            self.view.trace(gpu, &mut encoder, &desk.scene, origin, &shot, work, pitch)
+            self.view.trace(gpu, &mut encoder, &desk.scene, origin, &shot, work, small.then_some(between))
         };
         self.drawn = self.view.progress().1;
         let screen = egui_wgpu::ScreenDescriptor { size_in_pixels: size, pixels_per_point: ratio };
@@ -256,7 +318,7 @@ impl Painter {
                     ..Default::default()
                 })
                 .forget_lifetime();
-            self.view.draw(gpu, &mut pass, &self.states, &self.overlay(desk, size, pitch));
+            self.view.draw(gpu, &mut pass, &self.states, &self.overlay(desk, size, small));
             self.egui.render(&mut pass, jobs, &screen);
         }
         gpu.queue.submit(extra.into_iter().chain([encoder.finish()]));
@@ -282,7 +344,12 @@ impl Painter {
         let (volts, word) = desk.row_volts();
         Overlay {
             exposure: desk.exposure as f32,
-            selected: desk.picked.map_or(0, |p| if desk.whole_array(p) { u32::MAX } else { p.entity }),
+            // Close up, a line around every part of every cell would hide them.
+            selected: match desk.picked {
+                Some(p) if !desk.whole_array(p) => p.entity,
+                Some(_) if !desk.by_electrons() => u32::MAX,
+                _ => 0,
+            },
             copy: desk.picked.and_then(|p| p.copy),
             heat: (desk.look == Look::Heat)
                 .then(|| (desk.chip(), rings, [share(k[2]), share(k[3]), share(k[4]), share(k[5])])),
@@ -295,6 +362,13 @@ impl Painter {
                 fade: desk.fade,
                 together,
             }),
+            // In motion the noise would stand still while everything else moves.
+            dose: if desk.by_electrons() && desk.look == Look::Plain && self.rests {
+                DOSE as f32
+            } else {
+                0.0
+            },
+            gain: desk.scene.beam.map_or(0.0, |b| b.gain as f32),
             corner: [0.0; 2],
             out: size.map(|x| x as f32),
         }

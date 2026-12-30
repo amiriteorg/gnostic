@@ -1692,6 +1692,22 @@
       "licence": "Matplotlib licence (BSD style); MIT-CMU",
       "use_": "plots in reports, separate processes, never bundled",
       "files": []
+    },
+    {
+      "name": "refractiveindex.info, nine tables of refractive indices",
+      "licence": "CC0-1.0",
+      "use_": "colours of metals, silicon, oxide and the memory array, worked into constants and tables",
+      "files": [
+        "bench/E05/look/nk/Au_nk_Johnson.yml",
+        "bench/E05/look/nk/Cu2O_nk_Querry.yml",
+        "bench/E05/look/nk/Cu_nk_Johnson.yml",
+        "bench/E05/look/nk/Ni_nk_Johnson.yml",
+        "bench/E05/look/nk/SiO2_nk_Malitson.yml",
+        "bench/E05/look/nk/Si_nk_Green-2008.yml",
+        "bench/E05/look/nk/Sn_nk_Golovashkin-293K.yml",
+        "bench/E05/look/nk/TiN_nk_Pfluger.yml",
+        "bench/E05/look/nk/W_nk_Werner.yml"
+      ]
     }
   ]
 }

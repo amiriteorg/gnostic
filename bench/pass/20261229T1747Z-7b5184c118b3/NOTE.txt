@@ -1,0 +1,13 @@
+Complete, 6 of 359 gates failed. Kept because it found these faults:
+- look, "Via, as it looks", 3.30 %: a real fault. Where the mask ends in the cut, the reference gave its face the slope
+  of its top instead of the cut's own direction. The film ends exactly in the cut there, and rounding decided. Both
+  tracers now take the cut, and a test covers it.
+- look, "Inside the supply pad" 14.5 % and "Board" 2.76 %: noise only (expected 14.8 and 3.1 %). The new small, bright
+  lamps hardly reach into a hole. The plain solids are measured in even light again, the one they had before, and more
+  samples are allowed. The limits are unchanged.
+- optics, film-grazing, 2.03 % and 2.32 %: the test film stood out over an open gap and light came in from below through
+  its side. Our film is one surface and has no such way in, so two rows of pixels were up to 14 % too dark. The film now
+  ends with the paints. The limit of the model stays: a film that stands free is wrong at its rim.
+- trips, 43 of at least 50 trips inside the hole: the supply stop stands 5.6 times farther away since it has a macro lens,
+  and the test still went in by the old factor. It now goes in as deep as before.
+Superseded by the next pass.

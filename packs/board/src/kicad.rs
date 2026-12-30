@@ -56,6 +56,8 @@ pub struct Board {
     pub copper: Vec<Copper>,
     pub barrels: Vec<Barrel>,
     pub parts: Vec<Placement>,
+    /// Lines of white ink on the upper side, each with its width. For the eye only.
+    pub legend: Vec<(P, P, f64)>,
     /// Corners of the board.
     pub outline: [P; 2],
     /// Pad openings in the solder mask are this much larger all round.
@@ -191,6 +193,14 @@ impl Board {
                 return Err(format!("the board uses ({unknown} ...), which this program does not read"));
             }
         }
+        let mut legend = vec![];
+        for l in root.all("gr_line") {
+            if l.get("layer")?.text(0)? != "F.SilkS" {
+                return Err("lines are only supported on F.SilkS".into());
+            }
+            let width = positive(l.get("stroke")?.get("width")?, 0)?;
+            legend.push((point(l.get("start")?)?, point(l.get("end")?)?, width));
+        }
         let edge = root.all("gr_rect").find(|r| r.get("layer").and_then(|l| l.text(0)) == Ok("Edge.Cuts"));
         let edge = edge.ok_or("the board has no rectangular outline")?;
         let (a, b) = (point(edge.get("start")?)?, point(edge.get("end")?)?);
@@ -199,6 +209,7 @@ impl Board {
             copper,
             barrels,
             parts,
+            legend,
             outline: [[a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])]],
             mask_clearance: setup.get("pad_to_mask_clearance")?.number(0)? * MM,
         })

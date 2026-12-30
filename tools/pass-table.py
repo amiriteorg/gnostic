@@ -4,11 +4,11 @@ import json, re, sys
 from pathlib import Path
 
 out = Path(sys.argv[1])
-TICKET = {"r01": "E04", "line": "E07", "dram": "E07", "board": "E03", "board-read-01": "E08", "optics": "E05", "look": "E05", "trips": "E06", "journey": "E09"}
+TICKET = {"r01": "E04", "line": "E07", "dram": "E07", "board": "E03", "board-read-01": "E08", "optics": "E05", "look": "E05", "motion": "E05", "trips": "E06", "journey": "E09"}
 EXPECTED = [("E01", "audit"), ("E02", "format"), ("E02", "lint"), ("E02", "lint-web"), ("E02", "tests"), ("E04", "r01"),
             ("E04", "precice"), ("E04", "r01-table"), ("E07", "line"), ("E07", "dram"), ("E07", "r04"), ("E03", "board"),
             ("E03", "copper"), ("E03", "section"), ("E08", "board-read-01"), ("E08", "run"), ("E08", "branch"),
-            ("E08", "compare"), ("E08", "field"), ("E05", "optics"), ("E05", "look"),
+            ("E08", "compare"), ("E08", "field"), ("E05", "optics"), ("E05", "die"), ("E05", "look"), ("E05", "motion"),
             ("E06", "registration"), ("E06", "trips"), ("E09", "journey")]
 steps = {(t, n): (int(code), int(s), cmd) for t, n, code, s, cmd in
          (l.rstrip("\n").split("\t") for l in open(out / "steps.tsv"))}
@@ -47,6 +47,10 @@ for (t, n) in EXPECTED:
         bad = sum(int(x) for x in re.findall(r"(\d+) failed;", log))
         skipped = sum(int(x) for x in re.findall(r"(\d+) ignored;", log))
         count = f"{ok} of {ok + bad}" + (f", {skipped} skipped" if skipped else "")
+    elif n == "die":
+        # What only compares names of colours decides nothing and is marked as reported.
+        lines = [l for l in log.splitlines() if l.endswith((" True", " False"))]
+        count = f"{sum(l.endswith(' True') for l in lines)} of {len(lines)}"
     elif n == "r01-table":
         lines = [l for l in log.splitlines() if l.startswith("| 1")]
         count = f"{sum('MISS' not in l for l in lines)} of {len(lines)}"

@@ -16,6 +16,31 @@ STACK = [("F.Mask", "Top Solder Mask", 0.02, "epoxy", 3.5), ("F.Cu", "copper", 0
          ("dielectric 3", "prepreg", 0.2, "glass epoxy", ER), ("B.Cu", "copper", 0.035, None, None),
          ("B.Mask", "Bottom Solder Mask", 0.02, "epoxy", 3.5)]
 UM = 1000                                      # klayout works in whole micrometres here
+# Letters as strokes on a field 4 wide and 6 high, y down. Drawn for this project, so that no font is needed.
+LETTERS = {
+    "A": ["0,6 0,2 2,0 4,2 4,6", "0,4 4,4"], "B": ["0,0 0,6 3,6 4,5 4,4 3,3 0,3", "0,0 3,0 4,1 4,2 3,3"],
+    "C": ["4,1 3,0 1,0 0,1 0,5 1,6 3,6 4,5"], "D": ["0,0 0,6 2.5,6 4,4.5 4,1.5 2.5,0 0,0"], "E": ["4,0 0,0 0,6 4,6", "0,3 3,3"],
+    "F": ["4,0 0,0 0,6", "0,3 3,3"], "G": ["4,1 3,0 1,0 0,1 0,5 1,6 3,6 4,5 4,3 2.4,3"], "H": ["0,0 0,6", "4,0 4,6", "0,3 4,3"], "I": ["2,0 2,6"], "J": ["4,0 4,5 3,6 1,6 0,5"],
+    "K": ["0,0 0,6", "4,0 0,3.6", "1.3,2.5 4,6"], "L": ["0,0 0,6 4,6"], "M": ["0,6 0,0 2,2.6 4,0 4,6"], "N": ["0,6 0,0 4,6 4,0"],
+    "O": ["1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0"], "P": ["0,6 0,0 3,0 4,1 4,2.4 3,3.4 0,3.4"], "R": ["0,6 0,0 3,0 4,1 4,2.2 3,3.2 0,3.2", "1.8,3.2 4,6"],
+    "S": ["4,1 3,0 1,0 0,1 0,2 1,3 3,3 4,4 4,5 3,6 1,6 0,5"], "T": ["0,0 4,0", "2,0 2,6"], "U": ["0,0 0,5 1,6 3,6 4,5 4,0"],
+    "V": ["0,0 2,6 4,0"], "Y": ["0,0 2,2.8 4,0", "2,2.8 2,6"], "-": ["0.8,3 3.2,3"], " ": [],
+    "0": ["1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0"], "1": ["0.8,1.2 2,0 2,6"], "2": ["0,1 1,0 3,0 4,1 4,2 0,6 4,6"],
+    "3": ["0,1 1,0 3,0 4,1 4,2 3,3 1.6,3", "3,3 4,4 4,5 3,6 1,6 0,5"], "4": ["3,6 3,0 0,4 4,4"], "5": ["4,0 0,0 0,2.6 3,2.6 4,3.6 4,5 3,6 1,6 0,5"],
+    "6": ["3.6,0 1.6,0 0,2 0,5 1,6 3,6 4,5 4,3.6 3,2.6 0.2,2.6"]}
+
+
+def lettering(text, x, y, high, letters=LETTERS):
+    """Strokes of a line of text whose middle is at x, y."""
+    k, step = high / 6, 5.4 * high / 6
+    left = x - (len(text) * step - 1.4 * k) / 2
+    out = []
+    for i, c in enumerate(text):
+        for line in letters[c]:
+            ps = [tuple(float(v) for v in p.split(",")) for p in line.split()]
+            ps = [(round(left + i * step + a * k, 4), round(y - high / 2 + b * k, 4)) for a, b in ps]
+            out += zip(ps, ps[1:])
+    return out
 
 
 def uid(name):
@@ -57,6 +82,12 @@ class Board:
         self.items.append(f'(via (at {n(x)} {n(y)}) (size {n(size)}) (drill {n(drill)}) (layers "F.Cu" "B.Cu")'
                           f' (net {NETS[name]}) (uuid "{uid(f"via{x}{y}")}"))')
         self.holes.append((x, y, drill, size, name))
+
+    def ink(self, strokes, width=0.15):
+        """White legend, as lines. It is for the eye: no solver reads this layer."""
+        for a, b in strokes:
+            self.items.append(f'(gr_line (start {n(a[0])} {n(a[1])}) (end {n(b[0])} {n(b[1])}) (stroke (width {n(width)}) (type solid))'
+                              f' (layer "F.SilkS") (uuid "{uid(f"ink{a}{b}")}"))')
 
     def plane(self, name, layer, box, clear=0.1, cut=None):
         """A filled rectangle with an opening around every hole of another net."""
@@ -139,6 +170,21 @@ def board(slot):
     for x in (54, 66):
         for y in (32, 36):
             b.via(x, y, "GND", 0.3, 0.6)
+    # The legend: names beside the parts, lines along the capacitors, corners around the memory with a mark at ball A1.
+    for text, x, y, high in [("C1", 66.1, 16, 0.9), ("C3", 53.9, 16, 0.9), ("C4", 60, 9.7, 0.9), ("C5", 60, 22.3, 0.9), ("U1", 63.1, 12.75, 0.9),
+                             ("C2", 17, 15.2, 0.9), ("J1", 4.9, 17, 1.0), ("VDD", 8, 12.1, 0.8), ("GND", 8, 21.95, 0.8), ("TP1", 10, 32.6, 0.9),
+                             ("TP2", 110, 32.6, 0.9), ("GNOSTIC BOARD READ 01", 96, 5, 1.5), ("SYNTHETIC TEST OBJECT", 96, 7.6, 1.0)]:
+        b.ink(lettering(text, x, y, high))
+    for x in (64, 56):
+        b.ink([((x + s * 0.68, 15.55), (x + s * 0.68, 16.45)) for s in (-1, 1)])
+    for y in (11.5, 20.5):
+        b.ink([((59.55, y + s * 0.68), (60.45, y + s * 0.68)) for s in (-1, 1)])
+    b.ink([((16.4, 17 + s * 1.15), (17.6, 17 + s * 1.15)) for s in (-1, 1)])
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            if (sx, sy) != (-1, -1):
+                b.ink([((60 + sx * 2.25, 16 + sy * 2.25), (60 + sx * 1.6, 16 + sy * 2.25)), ((60 + sx * 2.25, 16 + sy * 2.25), (60 + sx * 2.25, 16 + sy * 1.6))])
+    b.ink([((57.75, 13.97), (57.97, 13.75)), ((57.62, 13.62), (57.62, 13.62))], 0.18)
     b.plane("GND", "In1.Cu", (0.5, 0.5, W - 0.5, H - 0.5), cut=(55, 29, 65, 39) if slot else None)
     b.plane("VDD", "In2.Cu", (2, 2, 118, 28))
     b.plane("GND", "B.Cu", (0.5, 0.5, W - 0.5, H - 0.5))
@@ -163,11 +209,21 @@ def package():
         mould=dict(material="moulding compound", size=[4.0, 4.0], thickness=0.5))
 
 
+def marking():
+    """What a laser wrote on the package, in millimetres from its centre, y up. For the eye only."""
+    lines = [("GNOSTIC", 0.86, 0.50), ("MEMORY-16", 0.10, 0.42), ("SYNTHETIC", -0.58, 0.34), ("NOT A REAL PART", -1.12, 0.24)]
+    letters = LETTERS | {"I": ["2,0 2,6", "0.9,0 3.1,0", "0.9,6 3.1,6"]}
+    strokes = [[a[0], -a[1], b[0], -b[1]] for text, y, high in lines for a, b in lettering(text, 0.0, -y, high, letters)]
+    return dict(schema=1, unit="mm", note="Laser marking of a made-up device. Drawn for the eye, read by no solver.", width=0.055,
+                strokes=strokes, dot=dict(at=[-1.55, 1.55], diameter=0.36))
+
+
 files = {}
 for name, slot in (("board", False), ("board-slot", True)):
     b = board(slot)
     files[f"{name}.kicad_pcb"], files[f"{name}.drl"] = b.text(), b.drill()
 files["memory-16.json"] = json.dumps(package(), indent=1) + "\n"
+files["marking.json"] = json.dumps(marking()) + "\n"
 OUT.mkdir(parents=True, exist_ok=True)
 for name, text in files.items():
     (OUT / name).write_text(text)

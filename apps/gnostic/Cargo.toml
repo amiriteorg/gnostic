@@ -31,6 +31,7 @@ web-time = { workspace = true }
 winit = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+gnostic-board = { workspace = true }
 gnostic-coupler = { workspace = true }
 gnostic-dram = { workspace = true }
 gnostic-experiments = { workspace = true }

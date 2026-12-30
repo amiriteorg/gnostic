@@ -16,15 +16,17 @@ SERIES = [("Mitsuba 3.10.0", "Mitsuba", "#257de0", "o"), ("gnostic, GPU", "gnost
           ("gnostic, CPU", "gnostic, CPU", "#00b894", "^")]
 TITLE = {"copper-normal": "Copper plate, from above", "copper-grazing": "Copper plate, 80° from its normal",
          "glass-normal": "Glass slab, from above", "glass-grazing": "Glass slab, 70° from its normal",
-         "measured-ball": "Ball with measured metallic paint"}
+         "measured-ball": "Ball with measured metallic paint", "film-normal": "Tinted film on six paints, from above",
+         "film-grazing": "Tinted film on six paints, 60° from its normal", "bumps": "Bumpy copper and varnish",
+         "lens": "Blocks of six heights through a lens", "wafer": "Clear oxide on silicon"}
 scenes = list(dict.fromkeys(r["scene"] for r in rows))
 floor = dict(zip(scenes, (g["actual"] for g in gates["gates"] if g["name"] == "noise of the reference itself")))
 
 plt.rcParams.update({"font.family": ["Helvetica Neue", "Arial", "DejaVu Sans"], "font.size": 10, "text.color": INK,
                      "axes.labelcolor": SOFT, "xtick.color": SOFT, "ytick.color": SOFT})
-fig, axes = plt.subplots(2, 3, figsize=(12, 7.2), sharex=True, sharey=True, facecolor="white")
+fig, axes = plt.subplots(3, 4, figsize=(16, 10.4), sharex=True, sharey=True, facecolor="white")
 for ax, name in zip(axes.flat, scenes):
-    ax.set(xscale="log", yscale="log", xlim=(3, 24000), ylim=(0.0022, 1.4))
+    ax.set(xscale="log", yscale="log", xlim=(3, 24000), ylim=(0.0011, 2.4))
     ax.grid(True, which="major", color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     ax.axhline(0.02, color=SOFT, lw=1.5, dashes=(6, 4), zorder=1.5)
@@ -47,8 +49,9 @@ for ax, name in zip(axes.flat, scenes):
 first = axes.flat[0]
 first.text(3.3, 0.0215, "limit 2 %", color=SOFT, fontsize=8.5, va="bottom")
 first.text(3.3, floor[scenes[0]] * 0.94, f"noise of the reference {floor[scenes[0]] * 100:.2f} %", color=SOFT, fontsize=8.5, va="top")
-key = axes.flat[5]
-key.axis("off")
+for ax in axes.flat[len(scenes):]:
+    ax.axis("off")
+key = axes.flat[len(scenes)]
 key.legend(handles=[Line2D([], [], color=c, lw=2, marker=m, ms=12 if m == "o" else 7, mec="white", mew=1.2, label=l) for _, l, c, m in SERIES]
            + [Line2D([], [], color=SOFT, lw=1.5, dashes=(6, 4), label="Limit, 2 % RMS (docket 3, section 5)"),
               Line2D([], [], color=SOFT, lw=1, label="Noise of the reference itself")],

@@ -1,10 +1,13 @@
 //! The path tracer: light sources are sampled directly and also found by chance, and both are weighed together.
 use crate::{
-    Bvh, Clip, Hole, Lattice, Matter, Ray, Rgb, Shadowing, Solid,
+    Beam, Bvh, Clip, Cloth, Grain, Hole, Lattice, Matter, Ray, Relief, Rgb, Shadowing, Sight, Solid, Within,
+    electron::Target,
     matter::{fresnel_clear, unit},
     solid::Hit,
+    surface::facing,
 };
 use gnostic_frames::{Vec3, add, cross, dot, norm, scale, sub};
+use std::sync::Arc;
 
 /// A flat lamp. `u` and `v` reach from its centre to its edges, and it shines towards u x v.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -12,7 +15,40 @@ pub struct Light {
     pub at: Vec3,
     pub u: Vec3,
     pub v: Vec3,
+    /// In its middle.
     pub radiance: Rgb,
+    /// How much darker it is at its edges, as a soft box is: (1 - fall x^2)(1 - fall y^2).
+    pub fall: f64,
+}
+impl Light {
+    /// Share of its radiance at a place counted from -1 to 1 along `u` and `v`.
+    fn share(&self, x: f64, y: f64) -> f64 {
+        (1.0 - self.fall * x * x) * (1.0 - self.fall * y * y)
+    }
+}
+/// What the eye sees where nothing stands, if not the sky. It lights nothing and no surface mirrors it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Backdrop {
+    pub level: Rgb,
+    /// From about 25 degrees above the horizon, and below it.
+    pub high: Rgb,
+}
+impl Backdrop {
+    pub fn even(c: Rgb) -> Self {
+        Self { level: c, high: c }
+    }
+    pub fn at(&self, d: Vec3) -> Rgb {
+        let w = (2.4 * d[2].abs()).min(1.0);
+        [0, 1, 2].map(|k| self.level[k] + (self.high[k] - self.level[k]) * w)
+    }
+}
+/// A level table without end that no cut goes through. Seen from above only.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Floor {
+    pub z: f64,
+    pub matter: u32,
+    /// How much of it the eye sees; the rest is backdrop. Lets it fade out before the eye dives below it.
+    pub share: f64,
 }
 /// Light from very far away, blended between straight up, level and straight down.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,19 +76,38 @@ pub struct Scene {
     pub matters: Vec<Matter>,
     pub lights: Vec<Light>,
     pub sky: Sky,
-    /// What the eye sees where nothing stands, if not the sky. It lights nothing and no surface mirrors it.
-    pub curtain: Option<Rgb>,
+    pub curtain: Option<Backdrop>,
+    pub floor: Option<Floor>,
+    /// For the eye only: how the matters are grained (one for each, or none at all), the glass cloth inside the
+    /// laminates, and the height of the film.
+    pub grains: Vec<Grain>,
+    pub cloths: Vec<Cloth>,
+    pub relief: Option<Arc<Relief>>,
     pub clips: Vec<Clip>,
+    /// With a beam the picture is made of electrons instead of light, and every matter is a target.
+    pub beam: Option<Beam>,
+    pub targets: Vec<Target>,
     pub shadowing: Shadowing,
     pub bvh: Bvh,
 }
-/// A pinhole. `right` and `up` span the picture at one unit in front of the eye.
+/// `right` and `up` span the picture at one unit in front of the eye. Without a lens it is a pinhole.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
     pub eye: Vec3,
     pub into: Vec3,
     pub right: Vec3,
     pub up: Vec3,
+    pub lens: Option<Lens>,
+}
+/// A thin lens. What lies in the plane is sharp; a tilted lens can lay that plane along a cut.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lens {
+    /// Of the entrance pupil, in metres.
+    pub radius: f64,
+    pub at: Vec3,
+    pub normal: Vec3,
+    /// Diffraction at the pupil: standard deviation of the blur, as a share of half the picture's width.
+    pub soft: f64,
 }
 impl Camera {
     pub fn look(eye: Vec3, at: Vec3, sky: Vec3, wide: f64, aspect: f64) -> Self {
@@ -60,7 +115,25 @@ impl Camera {
         let right = unit(cross(into, sky));
         let up = cross(right, into);
         let half = (wide / 2.0).tan();
-        Self { eye, into, right: scale(right, half), up: scale(up, half / aspect) }
+        Self { eye, into, right: scale(right, half), up: scale(up, half / aspect), lens: None }
+    }
+    /// A ray through a place of the pupil. `u`: four numbers from 0 to 1.
+    pub fn through(&self, x: f64, y: f64, u: [f64; 4]) -> Ray {
+        let Some(l) = self.lens else { return self.ray(x, y) };
+        // Box and Muller's pair of normal numbers for diffraction.
+        let far = l.soft * (-2.0 * (1.0 - u[2]).ln()).sqrt();
+        let (s, c) = (2.0 * std::f64::consts::PI * u[3]).sin_cos();
+        let (wide, high) = (norm(self.right), norm(self.up));
+        let ray = self.ray(x + far * c, y + far * s * wide / high);
+        let sharp = dot(sub(l.at, self.eye), l.normal) / dot(ray.along, l.normal);
+        // Not a number where the ray runs along the plane.
+        if sharp <= 0.0 || sharp.is_nan() {
+            return ray;
+        }
+        let r = l.radius * u[0].sqrt();
+        let (s, c) = (2.0 * std::f64::consts::PI * u[1]).sin_cos();
+        let from = add(self.eye, add(scale(self.right, r * c / wide), scale(self.up, r * s / high)));
+        Ray { from, along: unit(sub(ray.at(sharp), from)) }
     }
     /// From -1 to 1 across the picture, right and up.
     pub fn ray(&self, x: f64, y: f64) -> Ray {
@@ -77,10 +150,10 @@ pub struct Image {
     pub variance: Vec<Rgb>,
 }
 
-struct Dice(u64);
+pub(crate) struct Dice(u64);
 impl Dice {
     /// SplitMix64. The seed is mixed first: streams that start one step apart would repeat each other.
-    fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         Self(Self::mix(Self::mix(seed)))
     }
     fn mix(mut z: u64) -> u64 {
@@ -88,7 +161,7 @@ impl Dice {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
-    fn roll(&mut self) -> f64 {
+    pub(crate) fn roll(&mut self) -> f64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         (Self::mix(self.0) >> 11) as f64 / (1u64 << 53) as f64
     }
@@ -129,7 +202,13 @@ impl Scene {
             lights,
             sky,
             curtain: None,
+            floor: None,
+            grains: vec![],
+            cloths: vec![],
+            relief: None,
             clips: vec![],
+            beam: None,
+            targets: vec![],
             shadowing: Shadowing::Joint,
             bvh,
         }
@@ -141,11 +220,47 @@ impl Scene {
         self.lattices.push(Lattice { low, pitch, count, parts: [first, parts.len() as u32] });
     }
     pub fn hit(&self, ray: &Ray, least: f64, most: f64) -> Option<Hit> {
-        let clear = |m: u32| matches!(self.matters[m as usize], Matter::Glass { .. });
-        self.bvh.nearest(ray, &self.solids, &self.holes, &self.lattices, &self.clips, (least, most), clear)
+        self.search(ray, (least, most), (None, Sight::Eye))
     }
-    /// Distance to a lamp along a ray, if its bright side is met.
-    fn lamp(l: &Light, ray: &Ray) -> Option<(f64, f64)> {
+    /// Below a film: the plain things that are not made of `without`.
+    pub fn hit_without(&self, ray: &Ray, least: f64, most: f64, without: Option<u32>) -> Option<Hit> {
+        self.search(ray, (least, most), (without, Sight::All))
+    }
+    /// What light meets that has bounced, or is on its way from a lamp.
+    fn hit_bounced(&self, ray: &Ray, least: f64, most: f64) -> Option<Hit> {
+        self.search(ray, (least, most), (None, Sight::Bounced))
+    }
+    fn search(&self, ray: &Ray, ends: (f64, f64), what: (Option<u32>, Sight)) -> Option<Hit> {
+        let within = |m: u32| match self.matters[m as usize] {
+            Matter::Glass { .. } => Within::Clear,
+            _ => Within::Free,
+        };
+        let (all, relief) = (&self.solids, self.relief.as_deref());
+        self.bvh.nearest(ray, all, &self.holes, &self.lattices, &self.clips, ends, within, relief, what)
+    }
+    /// Metres of solid between a place inside it and the open, along `out`: everything behind the first face that is
+    /// met from `far` away counts as filled. None if there is no way out.
+    pub(crate) fn way_out(&self, at: Vec3, out: Vec3, far: f64) -> Option<f64> {
+        let ray = Ray { from: at, along: scale(out, -1.0) };
+        let (all, relief) = (&self.solids, self.relief.as_deref());
+        let what = (None, Sight::Bounced);
+        self.bvh
+            .nearest(
+                &ray,
+                all,
+                &self.holes,
+                &self.lattices,
+                &self.clips,
+                (-far, 0.0),
+                |_| Within::Shut,
+                relief,
+                what,
+            )
+            .filter(|h| !h.inside)
+            .map(|h| -h.t)
+    }
+    /// Distance to a lamp along a ray, if its bright side is met, the cosine there and the share of its radiance.
+    fn lamp(l: &Light, ray: &Ray) -> Option<(f64, f64, f64)> {
         let n = cross(l.u, l.v);
         let c = -dot(ray.along, n) / norm(n);
         if c <= 0.0 {
@@ -154,52 +269,65 @@ impl Scene {
         let t = dot(sub(l.at, ray.from), n) / dot(ray.along, n);
         let q = sub(ray.at(t), l.at);
         let (a, b) = (dot(q, l.u) / dot(l.u, l.u), dot(q, l.v) / dot(l.v, l.v));
-        (t > 0.0 && a.abs() <= 1.0 && b.abs() <= 1.0).then_some((t, c))
+        (t > 0.0 && a.abs() <= 1.0 && b.abs() <= 1.0).then(|| (t, c, l.share(a, b)))
     }
-    /// What a mask shows through its skin: the matter just below. On its own edge it shows only itself.
-    fn below(&self, m: &Matter, at: Vec3, normal: Vec3) -> Matter {
-        let Matter::Mask { tint, index, rough, deep } = m else { return m.clone() };
-        let down = Ray { from: at, along: scale(normal, -1.0) };
-        let under = (normal[2].abs() > 0.5).then(|| self.hit(&down, 1e-3 * deep, *deep)).flatten();
-        let base = match under.map(|h| &self.matters[self.solids[h.solid as usize].matter as usize]) {
-            Some(Matter::Conductor { eta, k, .. }) => {
-                [0, 1, 2].map(|c| crate::matter::fresnel_metal(1.0, eta[c], k[c]))
-            }
-            Some(Matter::Diffuse { colour } | Matter::Coated { colour, .. }) => *colour,
-            _ => [0.5; 3],
-        };
-        Matter::Coated { colour: [0, 1, 2].map(|c| base[c] * tint[c]), index: *index, rough: *rough }
-    }
-    fn light(&self, mut ray: Ray, dice: &mut Dice) -> Rgb {
+    /// `pixel` is the width of a pixel at a distance of one.
+    fn light(&self, mut ray: Ray, dice: &mut Dice, pixel: f64) -> Rgb {
         let mut out = [0.0; 3];
         let mut left = [1.0; 3];
         // Density of the last choice of direction; none after a smooth surface.
         let mut last: Option<f64> = None;
         let mut least = 0.0;
         for bounce in 0..BOUNCES {
-            let hit = self.hit(&ray, least, f64::INFINITY);
-            let far = hit.map_or(f64::INFINITY, |h| h.t);
+            let mut hit = if bounce == 0 {
+                self.hit(&ray, least, f64::INFINITY)
+            } else {
+                self.hit_bounced(&ray, least, f64::INFINITY)
+            };
+            let mut table = None;
+            if let Some(f) = self.floor
+                && ray.along[2] < 0.0
+                && ray.from[2] > f.z
+            {
+                let t = (f.z - ray.from[2]) / ray.along[2];
+                if hit.is_none_or(|h| t < h.t) && (bounce > 0 || f.share >= 1.0 || dice.roll() < f.share) {
+                    (table, hit) = (Some((t, f.matter)), None);
+                }
+            }
+            let far = table.map(|t| t.0).or(hit.map(|h| h.t)).unwrap_or(f64::INFINITY);
             let lamp = self
                 .lights
                 .iter()
-                .filter_map(|l| Self::lamp(l, &ray).map(|(t, c)| (t, c, l)))
-                .filter(|x| x.0 < far)
-                .min_by(|a, b| a.0.total_cmp(&b.0));
-            if let Some((t, c, l)) = lamp {
+                .filter_map(|l| Self::lamp(l, &ray).map(|x| (x, l)))
+                .filter(|x| x.0.0 < far)
+                .min_by(|a, b| a.0.0.total_cmp(&b.0.0));
+            if let Some(((t, c, share), l)) = lamp {
                 let area = 4.0 * norm(cross(l.u, l.v));
                 let direct = t * t / (c * area);
                 let w =
                     if bounce == 0 { 1.0 } else { last.map_or(1.0, |p| p * p / (p * p + direct * direct)) };
-                return [0, 1, 2].map(|k| out[k] + left[k] * l.radiance[k] * w);
+                return [0, 1, 2].map(|k| out[k] + left[k] * l.radiance[k] * share * w);
             }
-            let Some(h) = hit else {
-                // The eye sees the curtain, everything else the room.
-                let s = self.curtain.filter(|_| bounce == 0).unwrap_or_else(|| self.sky.at(ray.along));
+            // The eye sees details down to its pixels, light that has bounced sees none.
+            let spread = if bounce == 0 { far * pixel } else { 1.0 };
+            let at = ray.at(far);
+            let (matter, normal, own, h) = if let Some((t, k)) = table {
+                let up = [0.0, 0.0, 1.0];
+                let (matter, normal) = self.finish(k, &Solid::default(), at, up, false, spread);
+                let normal = facing(normal, up, ray.along);
+                let h =
+                    Hit { t, normal: up, shade: up, solid: u32::MAX, cut: false, inside: false, cell: None };
+                (matter, normal, up, h)
+            } else if let Some(h) = hit {
+                let f = self.face(&h, at, ray.along, spread);
+                (f.matter, f.normal, h.normal, h)
+            } else {
+                let s = match self.curtain.filter(|_| bounce == 0) {
+                    Some(c) => c.at(ray.along),
+                    None => self.sky.at(ray.along),
+                };
                 return [0, 1, 2].map(|k| out[k] + left[k] * s[k]);
             };
-            let at = ray.at(h.t);
-            let solid = &self.solids[h.solid as usize];
-            let matter = self.below(&self.matters[solid.matter as usize], at, h.normal);
             let away = scale(ray.along, -1.0);
             least = 1e-9 * (1.0 + h.t);
             if let Matter::Glass { index, absorb } = matter {
@@ -220,34 +348,37 @@ impl Scene {
                 (ray, last) = (Ray { from: at, along: unit(d) }, None);
                 continue;
             }
-            let axes = Axes::new(h.normal);
+            let axes = Axes::new(normal);
             let o = axes.inward(away);
             if o[2] <= 0.0 {
                 break;
             }
             for l in &self.lights {
-                let p =
-                    add(l.at, add(scale(l.u, 2.0 * dice.roll() - 1.0), scale(l.v, 2.0 * dice.roll() - 1.0)));
+                let (x, y) = (2.0 * dice.roll() - 1.0, 2.0 * dice.roll() - 1.0);
+                let p = add(l.at, add(scale(l.u, x), scale(l.v, y)));
                 let to = sub(p, at);
                 let t = norm(to);
                 let d = scale(to, 1.0 / t);
                 let n = cross(l.u, l.v);
                 let c = -dot(d, n) / norm(n);
                 let i = axes.inward(d);
-                if c <= 0.0 || i[2] <= 0.0 {
+                if c <= 0.0 || i[2] <= 0.0 || dot(d, own) <= 0.0 {
                     continue;
                 }
                 let direct = t * t / (c * 4.0 * norm(n));
                 let by_chance = matter.density(i, o, self.shadowing);
                 let w = direct * direct / (direct * direct + by_chance * by_chance);
                 let f = matter.value(i, o, self.shadowing);
-                if self.hit(&Ray { from: at, along: d }, least, t * (1.0 - 1e-9)).is_none() {
-                    (0..3).for_each(|k| out[k] += left[k] * f[k] * l.radiance[k] * w / direct);
+                if self.hit_bounced(&Ray { from: at, along: d }, least, t * (1.0 - 1e-9)).is_none() {
+                    (0..3)
+                        .for_each(|k| out[k] += left[k] * f[k] * l.radiance[k] * l.share(x, y) * w / direct);
                 }
             }
             let i = matter.choose(o, [dice.roll(), dice.roll(), dice.roll()], self.shadowing);
             let p = matter.density(i, o, self.shadowing);
-            if i[2] <= 0.0 || p <= 0.0 {
+            let along = unit(axes.outward(i));
+            // A bump may send light into the solid. It is lost, as in other renderers.
+            if i[2] <= 0.0 || p <= 0.0 || dot(along, own) <= 0.0 {
                 break;
             }
             let f = matter.value(i, o, self.shadowing);
@@ -259,7 +390,7 @@ impl Scene {
                 }
                 left = left.map(|l| l / stay);
             }
-            (ray, last) = (Ray { from: at, along: unit(axes.outward(i)) }, Some(p));
+            (ray, last) = (Ray { from: at, along }, Some(p));
         }
         out
     }
@@ -302,7 +433,14 @@ impl Scene {
         for _ in 0..samples {
             let u = 2.0 * (x as f64 + dice.roll()) / w as f64 - 1.0;
             let v = 1.0 - 2.0 * (y as f64 + dice.roll()) / h as f64;
-            let l = self.light(c.ray(u, v), &mut dice);
+            let ray = match c.lens {
+                Some(_) => c.through(u, v, [0; 4].map(|_| dice.roll())),
+                None => c.ray(u, v),
+            };
+            let l = match &self.beam {
+                Some(b) => [self.signal(ray, &mut dice, b, 2.0 * norm(c.right) / w as f64); 3],
+                None => self.light(ray, &mut dice, 2.0 * norm(c.right) / w as f64),
+            };
             (0..3).for_each(|k| {
                 sum[k] += l[k];
                 square[k] += l[k] * l[k];
@@ -319,7 +457,7 @@ mod tests {
     use super::*;
     use crate::Kind;
     fn solid(kind: Kind, centre: Vec3, half: Vec3, matter: u32) -> Solid {
-        Solid { kind, centre, half, turn: 0.0, holes: [0, 0], matter, id: 0 }
+        Solid { kind, centre, half, matter, ..Default::default() }
     }
     fn mean(i: &Image) -> f64 {
         i.mean.iter().map(|p| p[1]).sum::<f64>() / i.mean.len() as f64
@@ -348,6 +486,44 @@ mod tests {
         }
     }
     #[test]
+    fn a_film_without_grain_can_be_cut_and_seen() {
+        let film = Matter::Film { absorb: [1e4; 3], index: 1.5, rough: 0.1, deep: 0.2 };
+        let boxes = vec![
+            solid(Kind::Box, [0.0, 0.0, 0.05], [1.0, 1.0, 0.05], 0),
+            solid(Kind::Box, [0.0, 0.0, -0.5], [1.0, 1.0, 0.5], 1),
+        ];
+        let matters = vec![film, Matter::Diffuse { colour: [0.5; 3] }];
+        let mut s = Scene::new(boxes, vec![], matters, vec![], Sky::even(1.0));
+        s.clips = vec![Clip { at: [0.0; 3], normal: [0.0, -1.0, 0.0] }];
+        let c = Camera::look([0.0, -4.0, 1.0], [0.0; 3], [0.0, 0.0, 1.0], 0.2, 1.0);
+        let got = mean(&s.picture(&c, 24, 24, 16, 1));
+        assert!(got > 0.05 && got < 1.0, "{got}");
+    }
+    #[test]
+    fn a_lens_is_sharp_in_its_plane_and_nowhere_else() {
+        let plain = Camera::look([0.0, -0.2, 0.1], [0.0; 3], [0.0, 0.0, 1.0], 0.2, 1.6);
+        let (at, u) = ([0.001, 0.002, 0.0], [[0.0, 0.0], [0.3, 0.1], [0.9, 0.45], [1.0, 0.8]]);
+        // Square to the view, and tilted so that it lies along a cut.
+        for normal in [unit(plain.into), [0.0, 1.0, 0.0], unit([0.3, 1.0, 0.2])] {
+            let c = Camera { lens: Some(Lens { radius: 0.003, at, normal, soft: 0.0 }), ..plain };
+            for (x, y) in [(0.0, 0.0), (0.7, -0.4), (-1.0, 1.0)] {
+                let middle = plain.ray(x, y);
+                let t = dot(sub(at, middle.from), normal) / dot(middle.along, normal);
+                let sharp = middle.at(t);
+                for [a, b] in u {
+                    let r = c.through(x, y, [a, b, 0.5, 0.5]);
+                    let far = dot(sub(sharp, r.from), r.along);
+                    assert!(norm(sub(r.at(far), sharp)) < 1e-12);
+                    let off = norm(sub(r.from, plain.eye));
+                    assert!((off - 0.003 * a.sqrt()).abs() < 1e-12);
+                    // Behind the plane by a tenth of its distance the picture is blurred by a tenth of the pupil.
+                    let blur = norm(sub(r.at(far * 1.1), middle.at(t * 1.1)));
+                    assert!(blur <= 0.1 * off + 1e-5 && blur >= 0.04 * off, "{blur} {off}");
+                }
+            }
+        }
+    }
+    #[test]
     fn a_lamp_lights_a_floor_by_the_square_of_its_distance() {
         let floor = solid(Kind::Box, [0.0, 0.0, -0.5], [5.0, 5.0, 0.5], 0);
         let lit = |height: f64| {
@@ -356,6 +532,7 @@ mod tests {
                 u: [0.0, 0.01, 0.0],
                 v: [0.01, 0.0, 0.0],
                 radiance: [1e4; 3],
+                fall: 0.0,
             };
             let s = Scene::new(
                 vec![floor],
@@ -546,7 +723,7 @@ mod tests {
             let slow = s
                 .solids
                 .iter()
-                .filter_map(|x| x.meet(&ray, &[], &[], 0.0, false))
+                .filter_map(|x| x.meet(&ray, &[], &[], 0.0, Within::Free, None))
                 .map(|h| h.t)
                 .fold(f64::MAX, f64::min);
             let quick = s.hit(&ray, 0.0, 1e9).map_or(f64::MAX, |h| h.t);

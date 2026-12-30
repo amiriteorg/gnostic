@@ -10,7 +10,8 @@ struct Show {
     warm: vec4f,                    // their place on the heat scale, 0 to 1
     count: vec2u, row: u32, near: u32,
     volts: vec4f,                   // of the open row: cell holding one, cell holding zero, their bit lines
-    word: f32, together: u32, fade: f32, p2: u32,
+    word: f32, together: u32, fade: f32,
+    electron: f32,                  // radiance of one electron in a pixel, 0 for light
 }
 @group(0) @binding(0) var<uniform> show: Show;
 @group(0) @binding(1) var<storage, read> light: array<vec4f>;
@@ -48,6 +49,17 @@ fn heat(x: f32) -> vec3f {
 // nothing changes in brightness when a coarser level takes over.
 fn charge(x: f32) -> vec3f {
     return mix(vec3f(0.030, 0.045, 0.090), vec3f(0.52, 0.93, 0.70), clamp(x, 0.0, 1.0));
+}
+fn hash(v: u32) -> u32 {
+    var x = v * 747796405u + 2891336453u;
+    x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u;
+    return (x >> 22u) ^ x;
+}
+// A normal random number for each pixel of the target, always the same one.
+fn chance(at: vec2u) -> f32 {
+    let a = hash(at.x ^ hash(at.y ^ hash(5u)));
+    let u = (vec2f(f32(a >> 8u), f32(hash(a) >> 8u)) + 0.5) / 16777216.0;
+    return sqrt(-2.0 * log(u.x)) * cos(6.2831853 * u.y);
 }
 struct Level { width: u32, first: u32 }
 // Voltage of a cell, from the finest page that is here, `from` a level on, and the level of that page. Negative when
@@ -132,7 +144,13 @@ fn paint(@builtin(position) at: vec4f) -> @location(0) vec4f {
         c += a * light[j].xyz;
         w += a;
     }
-    c *= show.exposure / w;
+    c /= w;
+    // Electrons are counted one by one: a mean of n strays by the root of n.
+    if show.electron > 0.0 {
+        let mean = max(c.y, 0.0);
+        c = vec3f(max(mean + chance(vec2u(at.xy)) * sqrt(mean * show.electron), 0.0));
+    }
+    c *= show.exposure;
     let s = seen[k];
     if s.x < 0.0 { return vec4f(tone(c), 1.0); }
     let id = own & 0x3fffffffu;

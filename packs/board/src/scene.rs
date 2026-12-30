@@ -6,10 +6,16 @@ use crate::{
     shape::{P, Shape, apart},
 };
 use gnostic_frames::Vec3;
-use gnostic_reference::{Hole, Kind, Matter, Solid};
-use serde::Serialize;
+use gnostic_reference::{Hole, Kind, Layered, Matter, Solid};
+use serde::{Deserialize, Serialize};
+use std::sync::{Arc, OnceLock};
 
 const MM: f64 = 1e-3;
+
+/// n and k of metals, one of each per channel.
+const GOLD: [[f64; 3]; 2] = [[0.048, 0.475, 1.747], [3.403, 2.231, 1.831]];
+const COPPER: [[f64; 3]; 2] = [[0.418, 1.776, 1.708], [3.373, 2.596, 1.775]];
+const TIN: [[f64; 3]; 2] = [[2.160; 3], [6.350; 3]];
 
 /// What a picked solid is. `id` in the drawing is its place in the list plus one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -42,24 +48,35 @@ pub enum Stuff {
     Film,
     Rod,
     Tungsten,
+    /// From here on for the eye only.
+    Gold,
+    /// Copper as it grew on a drilled wall, and gold over such copper.
+    Wall,
+    Lining,
+    Ink,
+    Mark,
+    Table,
+    /// The die's face as light sees it: oxide on silicon, and the memory array below oxide.
+    Face,
+    Cells,
 }
-/// Copper has measured optical constants. All other colours are chosen to look plausible and carry no evidence.
+/// How they look. `look::CARDS` says where each number comes from.
 pub fn matters() -> Vec<Matter> {
-    let coated = |colour, rough| Matter::Coated { colour, index: 1.5, rough };
+    let coated = |colour, rough| Matter::Coated { colour, index: 1.5, rough, veil: [0.0; 3] };
     vec![
-        Matter::Mask { tint: [0.10, 0.62, 0.22], index: 1.5, rough: 0.12, deep: 60e-6 },
-        coated([0.60, 0.50, 0.24], 0.35),
-        coated([0.72, 0.64, 0.38], 0.35),
-        coated([0.16, 0.30, 0.17], 0.35),
-        coated([0.022, 0.022, 0.024], 0.45),
-        // Silicon at 630, 532 and 465 nm.
+        Matter::Film { absorb: [60e3, 10.5e3, 25e3], index: 1.52, rough: 0.03, deep: 90e-6 },
+        coated([0.40, 0.31, 0.14], 0.22),
+        coated([0.40, 0.31, 0.14], 0.22),
+        coated([0.20, 0.23, 0.12], 0.42),
+        coated([0.0075, 0.0072, 0.007], 0.42),
+        // Silicon at about 630, 532 and 460 nm.
         Matter::Conductor { eta: [3.88, 4.15, 4.58], k: [0.019, 0.044, 0.13], rough: 0.08 },
         coated([0.035, 0.05, 0.075], 0.10),
-        coated([0.42, 0.31, 0.20], 0.4),
-        Matter::Conductor { eta: [2.0, 1.7, 1.4], k: [5.2, 4.8, 4.2], rough: 0.3 },
-        Matter::Conductor { eta: [2.0, 1.7, 1.4], k: [5.2, 4.8, 4.2], rough: 0.18 },
-        // Copper, Johnson and Christy 1972, as three channels.
-        Matter::Conductor { eta: [0.2004, 0.9240, 1.1022], k: [3.9129, 2.4528, 2.1422], rough: 0.16 },
+        coated([0.36, 0.235, 0.135], 0.30),
+        Matter::Conductor { eta: TIN[0], k: TIN[1], rough: 0.13 },
+        Matter::Conductor { eta: TIN[0], k: TIN[1], rough: 0.05 },
+        // Copper under 10 nm of its oxide; `bench/E05/look/metals.py` has the sources of all four metals.
+        Matter::Conductor { eta: COPPER[0], k: COPPER[1], rough: 0.11 },
         // From here on everything is smaller than a wavelength. These colours tell the parts apart and nothing more.
         coated([0.16, 0.20, 0.42], 0.3),
         coated([0.20, 0.42, 0.62], 0.3),
@@ -68,7 +85,54 @@ pub fn matters() -> Vec<Matter> {
         coated([0.78, 0.80, 0.86], 0.25),
         Matter::Conductor { eta: [1.05, 1.15, 1.55], k: [2.6, 1.75, 1.35], rough: 0.2 },
         Matter::Conductor { eta: [3.6, 3.5, 3.3], k: [2.9, 2.73, 2.5], rough: 0.25 },
+        Matter::Conductor { eta: GOLD[0], k: GOLD[1], rough: 0.20 },
+        Matter::Conductor { eta: COPPER[0], k: COPPER[1], rough: 0.34 },
+        Matter::Conductor { eta: GOLD[0], k: GOLD[1], rough: 0.17 },
+        coated([0.80, 0.80, 0.77], 0.38),
+        coated([0.135, 0.127, 0.113], 0.60),
+        coated([0.33, 0.33, 0.325], 0.42),
+        Matter::Layered { table: die().plain.clone(), thick: 1.0, rough: 0.004 },
+        Matter::Layered { table: die().array.clone(), thick: 1.0, rough: 0.004 },
     ]
+}
+/// What `bench/E05/look/die.py` worked out for the die's face, wavelength by wavelength.
+pub struct Colours {
+    pub plain: Arc<Layered>,
+    pub array: Arc<Layered>,
+    /// What the table of the plain face was made from: wavelengths, the index of the oxide, and n and k of silicon.
+    pub nanometres: Vec<f64>,
+    pub silica: Vec<f64>,
+    pub silicon: Vec<[f64; 2]>,
+}
+pub fn die() -> &'static Colours {
+    #[derive(Deserialize)]
+    struct File {
+        cosines: usize,
+        shares: Vec<f64>,
+        plain: Vec<[f32; 3]>,
+        array: Vec<[f32; 3]>,
+        nanometres: Vec<f64>,
+        silica: Vec<f64>,
+        silicon: Vec<[f64; 2]>,
+    }
+    static ALL: OnceLock<Colours> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let f: File =
+            serde_json::from_str(include_str!("die.json")).expect("the file is part of the program");
+        let size = [f.cosines, f.shares.len()];
+        let span = f.shares[size[1] - 1] - 1.0;
+        let table = |values: Vec<[f32; 3]>| {
+            assert_eq!(values.len(), size[0] * size[1], "die.json has a table of another size");
+            Arc::new(Layered { size, span, values })
+        };
+        Colours {
+            plain: table(f.plain),
+            array: table(f.array),
+            nanometres: f.nanometres,
+            silica: f.silica,
+            silicon: f.silicon,
+        }
+    })
 }
 
 #[derive(Clone, Debug, Default)]
@@ -102,7 +166,16 @@ impl Model {
         id: u32,
     ) {
         let holes = self.holes(holes);
-        self.solids.push(Solid { kind, centre, half, turn, holes, matter: s as u32, id });
+        self.solids.push(Solid {
+            kind,
+            centre,
+            half,
+            turn,
+            holes,
+            matter: s as u32,
+            id,
+            ..Default::default()
+        });
     }
     /// A plate with openings, cut into tiles so that no ray has to look at many of them.
     fn plate(&mut self, [a, b]: [P; 2], [low, high]: [f64; 2], holes: Vec<Hole>, s: Stuff, id: u32) {
@@ -190,7 +263,7 @@ pub fn openings(b: &Board, net: &str, corners: &[P]) -> Result<([P; 2], Vec<Hole
 }
 
 /// Body length, width, height and terminal length in millimetres of the chip capacitors, by the size in their value.
-fn body(value: &str) -> Option<[f64; 4]> {
+pub(crate) fn body(value: &str) -> Option<[f64; 4]> {
     match value.rsplit('-').next()? {
         "0603" => Some([1.6, 0.8, 0.8, 0.35]),
         "1206" => Some([3.2, 1.6, 1.6, 0.5]),

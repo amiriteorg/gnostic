@@ -5,6 +5,7 @@ use super::{
     ui::{readings, status},
 };
 use egui::PointerButton;
+use gnostic_experiments::stage::stops::{ARRAY, BOARD, CELL, CONTACT, SUPPLY};
 use gnostic_frames::{Vec3, dot, sub};
 use gnostic_navigation::Orbit;
 use gnostic_workers::Stop;
@@ -85,7 +86,7 @@ fn honest(d: &Desk) -> (bool, usize) {
     (same, n)
 }
 /// Mean linear luminance of blocks of `n` by `n` pixels in a picture of three bytes a pixel.
-fn luminance(rgb: &[u8], w: usize, n: usize, blocks: &[[usize; 2]]) -> Vec<f64> {
+pub fn luminance(rgb: &[u8], w: usize, n: usize, blocks: &[[usize; 2]]) -> Vec<f64> {
     let linear = |b: u8| {
         let v = b as f64 / 255.0;
         if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
@@ -110,13 +111,13 @@ pub fn verify(h: &mut dyn Hands) -> Done<(Vec<Trip>, Vec<Gate>)> {
     let before = values(d);
     let digest = d.run().done.digest;
     let pad = d.stage.model.find("J1.1 barrel").ok_or("no J1.1")?;
-    let axis = d.stops()[1].orbit.focus;
+    let axis = d.stops()[SUPPLY].orbit.focus;
     let barrel = d.stage.model.solids.iter().find(|s| s.id == pad).ok_or("no barrel")?;
     let (hole, low) =
         (d.stage.model.holes[barrel.holes[0] as usize].half[0], barrel.centre[2] - barrel.half[2]);
-    let cell = d.stops()[6].cell.ok_or("no cell")?;
-    let cell_spot = d.cell_spot(6).ok_or("no storage rod")?;
-    d.go(1);
+    let cell = d.stops()[CELL].cell.ok_or("no cell")?;
+    let cell_spot = d.cell_spot(CELL).ok_or("no storage rod")?;
+    d.go(SUPPLY);
     d.land();
     h.settle(2)?;
 
@@ -152,7 +153,8 @@ pub fn verify(h: &mut dyn Hands) -> Done<(Vec<Trip>, Vec<Gate>)> {
         h.click(at)?;
         let picked = h.desk().picked.ok_or("nothing picked")?;
         let to = place(h, at);
-        let zoom = 10f64.powf(1.5 + 1.5 * ((trip * 37) % 100) as f64 / 99.0);
+        // As close as 8.5 mm are after 32 to 1000 times, however far away the stop stands.
+        let zoom = home.distance / 8.5e-3 * 10f64.powf(1.5 + 1.5 * ((trip * 37) % 100) as f64 / 99.0);
         let wheel = |h: &mut dyn Hands, sign: f64, frames: &mut usize, slowest: &mut f64| -> Done {
             let points = sign * zoom.ln() / 0.0028;
             let clock = Instant::now();
@@ -174,13 +176,13 @@ pub fn verify(h: &mut dyn Hands) -> Done<(Vec<Trip>, Vec<Gate>)> {
             && (eye[0] - axis[0]).hypot(eye[1] - axis[1]) < hole
             && (low..0.0).contains(&eye[2])) as usize;
         // On to the cell, sometimes caught on the way by the hand and sent off again.
-        h.desk().go(6);
+        h.desk().go(CELL);
         if trip % 5 == 4 {
             for _ in 0..6 {
                 h.frame(0.1, vec![])?;
             }
             h.drag([400.0, 500.0], [30.0, 12.0], PointerButton::Primary)?;
-            h.desk().go(6);
+            h.desk().go(CELL);
             frames += 22;
         }
         frames += fly(h, 0.12)?;
@@ -238,8 +240,8 @@ pub fn verify(h: &mut dyn Hands) -> Done<(Vec<Trip>, Vec<Gate>)> {
             process_mb: megabytes(),
         });
     }
-    let whole =
-        format!("{TRIPS} trips from the pad to a cell and back, {:.1e} times closer", 8.5e-3 / 4.2e-6);
+    let closer = home.distance / h.desk().stops()[CELL].orbit.distance;
+    let whole = format!("{TRIPS} trips from the pad to a cell and back, {closer:.1e} times closer");
     gates.push(Gate::at_most(CASE, "drift of the picked point, back outside", "px", DRIFT, far, &whole));
     gates.push(Gate::at_most(
         CASE,
@@ -313,14 +315,14 @@ fn off(a: &Orbit, b: &Orbit) -> f64 {
 /// Leave before the bricks have come.
 fn cancel(h: &mut dyn Hands, gates: &mut Vec<Gate>) -> Done {
     let d = h.desk();
-    d.go(6);
+    d.go(CELL);
     d.land();
     d.look = Look::Cells;
     d.bricks.forget(|_| true);
     let before = d.bricks.counts;
     d.stream();
     let (asked, wanted) = (d.bricks.pending(), d.visible.clone());
-    d.go(0);
+    d.go(BOARD);
     d.land();
     d.stream();
     let given_up = d.bricks.counts.cancelled - before.cancelled;
@@ -346,7 +348,7 @@ fn cancel(h: &mut dyn Hands, gates: &mut Vec<Gate>) -> Done {
         0.0,
         "asked for at the cell, looked for at the board",
     ));
-    d.go(6);
+    d.go(CELL);
     d.land();
     h.settle(1)?;
     let d = h.desk();
@@ -364,7 +366,7 @@ fn cancel(h: &mut dyn Hands, gates: &mut Vec<Gate>) -> Done {
 fn evict(h: &mut dyn Hands, before: &[u64], gates: &mut Vec<Gate>) -> Done {
     const SMALL: usize = 512 << 10;
     let d = h.desk();
-    d.go(6);
+    d.go(CELL);
     d.land();
     d.orbit = Orbit { distance: 30e-6, ..d.orbit };
     let start = d.orbit;
@@ -437,9 +439,9 @@ fn evict(h: &mut dyn Hands, before: &[u64], gates: &mut Vec<Gate>) -> Done {
 /// A view kept as text and read again.
 fn keep(h: &mut dyn Hands, gates: &mut Vec<Gate>) -> Done {
     let d = h.desk();
-    d.go(4);
+    d.go(CONTACT);
     d.land();
-    d.pick_stop(4);
+    d.pick_stop(CONTACT);
     d.look = Look::Net;
     d.section(false);
     d.seek(12.5e6);
@@ -447,7 +449,7 @@ fn keep(h: &mut dyn Hands, gates: &mut Vec<Gate>) -> Done {
     let k = d.bookmarks.len() - 1;
     let text = serde_json::to_string(&d.bookmarks[k]).map_err(|e| e.to_string())?;
     let want = (d.orbit, d.cut, d.picked, d.clock, d.look, readings(d));
-    d.go(0);
+    d.go(BOARD);
     d.land();
     (d.picked, d.look, d.cut) = (None, Look::Plain, None);
     d.seek(0.0);
@@ -467,9 +469,9 @@ fn resize(h: &mut dyn Hands, cell: [u32; 2], spot: Vec3, gates: &mut Vec<Gate>) 
     let (home, _) = h.size();
     let d = h.desk();
     d.look = Look::Cells;
-    d.go(6);
+    d.go(CELL);
     d.land();
-    d.pick_stop(6);
+    d.pick_stop(CELL);
     let (picked, orbit) = (d.picked, d.orbit);
     let (mut drift, mut lost, mut round) = (0f64, 0, 0f64);
     let sizes = [[900, 1200], [2200, 700], [640, 400], [1920, 1080], home];
@@ -515,7 +517,7 @@ fn levels(h: &mut dyn Hands, gates: &mut Vec<Gate>) -> Done {
     h.resize(SIZE)?;
     let d = h.desk();
     (d.look, d.picked, d.cut) = (Look::Cells, None, None);
-    d.go(5);
+    d.go(ARRAY);
     d.land();
     d.orbit.distance = 40e-6;
     d.stream();

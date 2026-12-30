@@ -26,10 +26,19 @@ pub enum Matter {
         index: f64,
         absorb: Rgb,
     },
-    /// A diffuse body under a clear rough skin.
+    /// A diffuse body under a clear rough skin. `veil` is what the skin's thickness takes away straight through, as an
+    /// exponent; light on a slant and light thrown back inside goes a longer way.
     Coated {
         colour: Rgb,
         index: f64,
+        rough: f64,
+        veil: Rgb,
+    },
+    /// A smooth face under films so thin that light in them interferes. The table is worked out from the whole
+    /// spectrum; `thick` is the films' thickness here over the one the table is centred on.
+    Layered {
+        table: Arc<Layered>,
+        thick: f64,
         rough: f64,
     },
     /// Tabulated reflectance. `rough`, a core and a haze, only guides where to look for light.
@@ -37,9 +46,10 @@ pub enum Matter {
         table: Arc<Measured>,
         rough: [f64; 2],
     },
-    /// Solder mask: a tinted skin over whatever lies up to `deep` below it.
-    Mask {
-        tint: Rgb,
+    /// A clear tinted film such as solder mask, over whatever lies up to `deep` below it. A metre inside takes away
+    /// `absorb`, as an exponent.
+    Film {
+        absorb: Rgb,
         index: f64,
         rough: f64,
         deep: f64,
@@ -84,6 +94,31 @@ impl Measured {
     }
 }
 
+/// Colour that a layered face reflects: over the cosine of the angle, from 0 to 1, and over the thickness.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layered {
+    /// Cosines and thicknesses.
+    pub size: [usize; 2],
+    /// The thicknesses run from 1 - `span` to 1 + `span`.
+    pub span: f64,
+    pub values: Vec<[f32; 3]>,
+}
+impl Layered {
+    pub fn at(&self, cosine: f64, thick: f64) -> Rgb {
+        let x = [cosine, 0.5 + 0.5 * (thick - 1.0) / self.span];
+        let [(i, u), (j, v)] = [0, 1].map(|k| {
+            let p = x[k].clamp(0.0, 1.0) * (self.size[k] - 1) as f64;
+            let low = (p as usize).min(self.size[k] - 2);
+            (low, p - low as f64)
+        });
+        let get = |i: usize, j: usize, c: usize| self.values[j * self.size[0] + i][c] as f64;
+        [0, 1, 2].map(|c| {
+            (1.0 - v) * ((1.0 - u) * get(i, j, c) + u * get(i + 1, j, c))
+                + v * ((1.0 - u) * get(i, j + 1, c) + u * get(i + 1, j + 1, c))
+        })
+    }
+}
+
 pub fn unit(v: Vec3) -> Vec3 {
     scale(v, 1.0 / norm(v))
 }
@@ -111,13 +146,40 @@ pub fn fresnel_clear(c: f64, index: f64) -> (f64, f64) {
 }
 /// Share of diffuse light that a skin of this index throws back inside, by integration over the hemisphere.
 pub fn kept_inside(index: f64) -> f64 {
+    // Asked for at every step of every path, nearly always for the same index.
+    thread_local!(static LAST: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, 0.0)) });
+    let (known, kept) = LAST.get();
+    if known == index {
+        return kept;
+    }
     let n = 2000;
-    (0..n)
+    let kept = (0..n)
         .map(|k| {
             let c = (k as f64 + 0.5) / n as f64;
             fresnel_clear(c, 1.0 / index).0 * 2.0 * c / n as f64
         })
-        .sum()
+        .sum();
+    LAST.set((index, kept));
+    kept
+}
+
+/// Fitted to the integral of F(c) exp(-2 veil / c) 2c dc over the hemisphere, for indices from 1.45 to 1.6: k(0) times
+/// exp(-(a v + b v^2) / (1 + c v)). At most 0.0014 off. Rows: index, a, b, c.
+pub const VEILED: [[f64; 4]; 4] = [
+    [1.45, 4.98872, 9.31208, 2.97593],
+    [1.50, 4.85741, 8.94094, 2.92707],
+    [1.55, 4.74783, 8.63330, 2.88536],
+    [1.60, 4.65510, 8.37437, 2.84934],
+];
+pub fn veiled(index: f64) -> [f64; 3] {
+    let x = ((index - 1.45) / 0.05).clamp(0.0, 3.0);
+    let k = (x as usize).min(2);
+    [1, 2, 3].map(|c| VEILED[k][c] + (VEILED[k + 1][c] - VEILED[k][c]) * (x - k as f64))
+}
+/// Share of diffuse light that comes back to the body under a skin that also absorbs.
+pub fn kept_under(index: f64, veil: f64) -> f64 {
+    let [a, b, c] = veiled(index);
+    kept_inside(index) * (-(a + b * veil) * veil / (1.0 + c * veil)).exp()
 }
 
 pub(crate) struct Ggx(pub f64, pub Shadowing);
@@ -180,27 +242,32 @@ impl Matter {
                 let v = Ggx(*rough, s).value(i, o, h);
                 [0, 1, 2].map(|c| v * fresnel_metal(dot(i, h), eta[c], k[c]))
             }
-            Self::Coated { colour, index, rough } => {
+            Self::Layered { table, thick, rough } => {
+                let v = Ggx(*rough, s).value(i, o, h);
+                table.at(dot(i, h), *thick).map(|c| v * c)
+            }
+            Self::Coated { colour, index, rough, veil } => {
                 let skin = Ggx(*rough, s).value(i, o, h) * fresnel_clear(dot(i, h), *index).0;
-                let (a, b) = (fresnel_clear(i[2], *index).0, fresnel_clear(o[2], *index).0);
-                let kept = kept_inside(*index);
-                colour.map(|c| {
-                    skin + (1.0 - a) * (1.0 - b) * c * i[2] / (PI * index * index * (1.0 - c * kept))
+                let ((a, p), (b, q)) = (fresnel_clear(i[2], *index), fresnel_clear(o[2], *index));
+                [0, 1, 2].map(|k| {
+                    let c = colour[k] * (-veil[k] * (1.0 / p + 1.0 / q)).exp();
+                    let kept = colour[k] * kept_under(*index, veil[k]);
+                    skin + (1.0 - a) * (1.0 - b) * c * i[2] / (PI * index * index * (1.0 - kept))
                 })
             }
             Self::Measured { table, .. } => table.at(i, o).map(|v| v * i[2]),
-            Self::Glass { .. } | Self::Mask { .. } => [0.0; 3],
+            Self::Glass { .. } | Self::Film { .. } => [0.0; 3],
         }
     }
     /// How the choice of a new direction is split between two skins, each a share and a roughness, and the body.
     fn skins(&self, o: Vec3) -> [(f64, f64); 2] {
         const NONE: (f64, f64) = (0.0, 1.0);
         match self {
-            Self::Diffuse { .. } | Self::Glass { .. } | Self::Mask { .. } => [NONE; 2],
-            Self::Conductor { rough, .. } => [(1.0, *rough), NONE],
+            Self::Diffuse { .. } | Self::Glass { .. } | Self::Film { .. } => [NONE; 2],
+            Self::Conductor { rough, .. } | Self::Layered { rough, .. } => [(1.0, *rough), NONE],
             Self::Coated { index, rough, .. } => {
                 let f = fresnel_clear(o[2], *index).0;
-                [(0.1 + 0.8 * f, *rough), NONE]
+                [(0.58 + 0.4 * f, *rough), NONE]
             }
             Self::Measured { rough, .. } => [(0.4, rough[0]), (0.4, rough[1])],
         }
@@ -257,8 +324,18 @@ mod tests {
             for s in [Shadowing::Separate, Shadowing::Joint] {
                 let d = whole(&Matter::Diffuse { colour: white }, o, s);
                 assert!((d - 1.0).abs() < 1e-4, "{d}");
-                let coated = whole(&Matter::Coated { colour: white, index: 1.5, rough: 0.3 }, o, s);
+                let coated =
+                    whole(&Matter::Coated { colour: white, index: 1.5, rough: 0.3, veil: [0.0; 3] }, o, s);
                 assert!(coated < 1.005 && coated > 0.85, "{coated}");
+                // Seen from above, next to nothing may get lost on the way into the coat and out of it. Renderers that
+                // follow single bounces off a rough face lose a third here: `bench/E05/r02/coat.csv`.
+                if c == 1.0 {
+                    for rough in [0.05, 0.15, 0.38] {
+                        let m = Matter::Coated { colour: white, index: 1.5, rough, veil: [0.0; 3] };
+                        let all = whole(&m, o, s);
+                        assert!((all - 1.0).abs() < 0.01, "{all} at a roughness of {rough}");
+                    }
+                }
                 // A rough mirror loses what its facets hide, and what they send below the horizon: at normal
                 // incidence and 0.3 that alone is 0.3^2 / (1 + 0.3^2) = 8%.
                 let metal = whole(&Matter::Conductor { eta: [0.0; 3], k: white, rough: 0.3 }, o, s);
@@ -281,13 +358,29 @@ mod tests {
         assert!((kept_inside(1.5) - 0.5963).abs() < 1e-3, "{}", kept_inside(1.5));
     }
     #[test]
+    fn an_absorbing_skin_keeps_what_the_integral_says() {
+        for index in [1.45, 1.5, 1.52, 1.6] {
+            for veil in [0.0, 0.1, 0.5, 1.5] {
+                let n = 4000;
+                let want: f64 = (0..n)
+                    .map(|k| {
+                        let c = (k as f64 + 0.5) / n as f64;
+                        fresnel_clear(c, 1.0 / index).0 * (-2.0 * veil / c).exp() * 2.0 * c / n as f64
+                    })
+                    .sum();
+                let got = kept_under(index, veil);
+                assert!((got - want).abs() < 2e-3, "{index} {veil}: {got} {want}");
+            }
+        }
+    }
+    #[test]
     fn densities_describe_the_choices() {
         // The mean of value / density must be the hemisphere's integral.
         let o = [0.6, 0.0, 0.8];
         let s = Shadowing::Joint;
         for m in [
             Matter::Conductor { eta: [0.0; 3], k: [1.0; 3], rough: 0.4 },
-            Matter::Coated { colour: [0.5; 3], index: 1.5, rough: 0.4 },
+            Matter::Coated { colour: [0.5; 3], index: 1.5, rough: 0.4, veil: [0.2; 3] },
         ] {
             let n = 400;
             let mut sum = 0.0;

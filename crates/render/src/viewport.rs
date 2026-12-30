@@ -34,7 +34,8 @@ struct Show {
     word: f32,
     together: u32,
     fade: f32,
-    pad: u32,
+    /// Radiance of one electron in a pixel, 0 for light.
+    electron: f32,
 }
 /// What is laid over the picture. None of it changes the light.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,6 +48,11 @@ pub struct Overlay {
     /// scale from 0 to 1.
     pub heat: Option<([f64; 2], [f32; 4], [f32; 4])>,
     pub cells: Option<Cells>,
+    /// For a picture made with electrons at rest: how many of them hit each pixel of the target. They come one by one,
+    /// so the picture is grainy, as a real one is. 0 leaves that out.
+    pub dose: f32,
+    /// Radiance for each electron that comes out for one that goes in.
+    pub gain: f32,
     /// Where on the target the picture goes, in pixels.
     pub corner: [f32; 2],
     pub out: [f32; 2],
@@ -73,13 +79,52 @@ struct Params {
     samples: u32,
     step: u32,
     together: u32,
-    pad: [u32; 3],
+    /// Whether the filter starts from a picture that was carried along.
+    prior: u32,
+    /// Side of the blocks in which one pixel is new, 0 if none is.
+    side: u32,
+    between: u32,
+    /// Of the plane where the lens is sharp: one over its depth in the middle of the picture, and how that changes
+    /// across and up. Then the pupil's radius times the pixels per radian, 0 without a lens.
+    sharp: [f32; 4],
+    /// Half the picture's width and height at depth 1.
+    span: [f32; 4],
+    into: [f32; 4],
+    right: [f32; 4],
+    up: [f32; 4],
+    /// The eye of the past, counted from the eye of now, and where it looked.
+    old: [[f32; 4]; 4],
+    new_one: [u32; 2],
+    old_size: [u32; 2],
+    old_samples: u32,
+    most: f32,
+    pad2: [u32; 2],
+}
+fn wide(v: [f64; 3]) -> [f32; 4] {
+    [v[0] as f32, v[1] as f32, v[2] as f32, 0.0]
+}
+/// `sharp` and `span` of [`Params`].
+fn blur(c: &Camera, wide: u32) -> ([f32; 4], [f32; 4]) {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let [x, y] = [c.right, c.up].map(|v| dot(v, v).sqrt());
+    let sharp = c.lens.map_or([0.0; 4], |l| {
+        let far = dot([0, 1, 2].map(|k| l.at[k] - c.eye[k]), l.normal);
+        let [m, r, u] = [c.into, c.right, c.up].map(|v| (dot(v, l.normal) / far) as f32);
+        [m, r, u, (l.radius * wide as f64 / (2.0 * x)) as f32]
+    });
+    (sharp, [x as f32, y as f32, 0.0, 0.0])
 }
 
 /// One picture: its samples, and what the filter made of them.
 struct Picture {
     canvas: Canvas,
     light: [wgpu::Buffer; 2],
+    /// Light carried along from picture to picture, the newest first, and the names that the older one had.
+    carried: [wgpu::Buffer; 2],
+    was: wgpu::Buffer,
+    /// Something was carried into the first, and the samples behind `light`.
+    started: bool,
+    behind: u32,
     params: Vec<wgpu::Buffer>,
     /// The eye the samples were taken with.
     camera: Camera,
@@ -98,10 +143,21 @@ impl Picture {
         let bytes = 16 * size[0] as u64 * size[1] as u64;
         let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
         let light = [0, 1].map(|_| make("light", bytes, usage));
+        let carried = [0, 1].map(|_| make("carried", bytes, usage));
+        let was = make("was", bytes, usage);
         let usage = wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST;
-        let params = (0..PASSES).map(|_| make("params", size_of::<Params>() as u64, usage)).collect();
-        Self { canvas: Canvas::new(gpu, size), light, params, camera, origin: [0.0; 3] }
+        let params = (0..PASSES + 3).map(|_| make("params", size_of::<Params>() as u64, usage)).collect();
+        let canvas = Canvas::new(gpu, size);
+        Self { canvas, light, carried, was, started: false, behind: 0, params, camera, origin: [0.0; 3] }
     }
+}
+/// A picture whose light is carried on: its light and names, size, eye, and the samples behind it if all have the same.
+struct Past {
+    light: wgpu::Buffer,
+    seen: wgpu::Buffer,
+    size: [u32; 2],
+    camera: Camera,
+    samples: u32,
 }
 /// Two marks on the graphics card's own clock, read back a few frames later.
 struct Clock {
@@ -182,10 +238,12 @@ pub struct Work {
     pub budget: f32,
     /// A whole pass now, or whatever part of one fits.
     pub whole: bool,
+    /// For exports: from [`SETTLED`] samples on show their mean as it is.
+    pub exact: bool,
 }
 pub struct View {
     pub tracer: Tracer,
-    filter: [wgpu::ComputePipeline; 2],
+    filter: [wgpu::ComputePipeline; 6],
     filter_group: wgpu::BindGroupLayout,
     display: wgpu::RenderPipeline,
     display_group: wgpu::BindGroupLayout,
@@ -193,6 +251,8 @@ pub struct View {
     /// One for an eye that moves and one for an eye at rest, and which of them is on the screen.
     pictures: [Option<Picture>; 2],
     shown: usize,
+    /// Frames in motion so far.
+    turn: u32,
     clock: Option<Clock>,
     timed: Option<usize>,
     /// Bits of the milliseconds a million samples took, as last measured: in motion and at rest.
@@ -203,9 +263,22 @@ pub struct View {
 }
 /// More than this and the picture counts as finished.
 pub const ENOUGH: u32 = 1024;
-/// From here on the mean is shown as it is.
+/// From here on an exported picture is the mean and nothing else.
 pub const SETTLED: u32 = 384;
 const PASSES: usize = 5;
+/// The most samples a pixel remembers while the eye moves. More would be smoother, and lag behind the light.
+const MEMORY: f32 = 14.0;
+/// While the eye moves one pixel in a block of this side is lit in each frame.
+const SIDE: u32 = 2;
+/// The order in which they take turns.
+const TURNS: [[u32; 2]; 4] = [[0, 0], [1, 1], [1, 0], [0, 1]];
+/// Places in [`View::filter`].
+const CARRY: usize = 0;
+const GATHER: usize = 1;
+const BEGIN: usize = 2;
+const SMOOTHEN: usize = 3;
+const RENEW: usize = 4;
+const NEWS: usize = 5;
 
 impl View {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
@@ -229,7 +302,7 @@ impl View {
             let entries: Vec<_> = kinds.iter().enumerate().map(|(k, t)| entry(k as u32, stage, *t)).collect();
             d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries })
         };
-        let filter_group = group(wgpu::ShaderStages::COMPUTE, &[uniform, read, read, read, write]);
+        let filter_group = group(wgpu::ShaderStages::COMPUTE, &[uniform, read, read, read, write, read]);
         let display_group = group(wgpu::ShaderStages::FRAGMENT, &[uniform, read, read, read, read, read]);
         let layout = |g| {
             d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -239,7 +312,7 @@ impl View {
             })
         };
         let module = shader("filter", include_str!("filter.wgsl"));
-        let filter = ["begin", "smoothen"].map(|name| {
+        let filter = ["carry", "gather", "begin", "smoothen", "renew", "news"].map(|name| {
             d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(name),
                 layout: Some(&layout(&filter_group)),
@@ -286,6 +359,7 @@ impl View {
             show,
             pictures: [None, None],
             shown: 0,
+            turn: 0,
             clock: Clock::new(gpu),
             timed: None,
             cost: [12f32; 2].map(|x| Arc::new(AtomicU32::new(x.to_bits()))),
@@ -314,7 +388,13 @@ impl View {
     pub fn restart(&mut self) {
         self.pictures.iter_mut().flatten().for_each(|p| p.canvas.restart());
     }
-    /// Take samples, and smooth what is still noise once a pass is done. `together`: cells are smaller than pixels.
+    /// Begin anew without anything of the last picture, as when light gives way to electrons.
+    pub fn forget(&mut self) {
+        self.restart();
+        self.pictures.iter_mut().flatten().for_each(|p| (p.behind, p.started) = (0, false));
+    }
+    /// Take samples, and smooth what is still noise once a pass is done. `together`: cells are smaller than pixels,
+    /// and this entity between them counts as part of them, 0 for none.
     /// Returns the samples taken, in millions, for [`View::time`].
     #[allow(clippy::too_many_arguments)]
     pub fn trace(
@@ -325,14 +405,35 @@ impl View {
         origin: [f64; 3],
         shot: &Shot,
         work: Work,
-        together: bool,
+        together: Option<u32>,
     ) -> f32 {
         let k = !work.whole as usize;
         let size = work.size;
+        // What the last frame knew: the picture on the screen, or the last one in motion.
+        let past = match (&self.pictures, self.shown) {
+            (&[_, Some(ref p)], 1) if p.behind > 0 => Some(Past {
+                light: p.light[0].clone(),
+                seen: p.canvas.seen.clone(),
+                size: p.canvas.size,
+                camera: p.camera,
+                // Few samples of its own rest on the picture before it.
+                samples: p.behind.max(MEMORY as u32),
+            }),
+            // The next frame in motion goes on from the samples themselves, a picture at rest from what was on the screen.
+            (&[Some(ref p), _], 0) if p.behind > 0 => Some(Past {
+                light: if work.whole { &p.carried[0] } else { &p.light[0] }.clone(),
+                seen: p.canvas.seen.clone(),
+                size: p.canvas.size,
+                camera: p.camera,
+                samples: if work.whole { 0 } else { MEMORY as u32 },
+            }),
+            _ => None,
+        };
         if self.pictures[k].as_ref().is_none_or(|p| p.canvas.size != size) {
             self.pictures[k] = Some(Picture::new(gpu, size, shot.camera));
         }
         let cost = self.cost()[k];
+        let turn = self.turn;
         let Some(p) = &mut self.pictures[k] else { return 0.0 };
         if p.camera != shot.camera {
             p.canvas.restart();
@@ -344,7 +445,15 @@ impl View {
         }
         let area = size[0] as f32 * size[1] as f32 * 1e-6;
         let (samples, rows) = if work.whole {
-            (((work.budget / (cost * area)) as u32).clamp(1, 4), size[1])
+            // The names of the last frame are needed once more, and so is the light that was carried to it.
+            std::mem::swap(&mut p.canvas.seen, &mut p.was);
+            p.carried.swap(0, 1);
+            p.canvas.restart();
+            p.canvas.guess = true;
+            p.canvas.lattice =
+                if past.is_some() { (SIDE, TURNS[turn as usize % TURNS.len()]) } else { (1, [0; 2]) };
+            self.turn = turn.wrapping_add(1);
+            (1, size[1])
         } else {
             let passes = work.budget / (cost * area);
             // Whole passes when they fit, a part of one otherwise.
@@ -366,6 +475,8 @@ impl View {
         self.timed = free.map(|f| f.0);
         let before = p.canvas.samples;
         let times = free.map(|f| marks(f.1, Some(0), Some(1)));
+        // Every frame in motion throws its own dice, or the same specks would stay.
+        let shot = &Shot { seed: if work.whole { shot.seed.wrapping_add(turn) } else { shot.seed }, ..*shot };
         let done = self.tracer.add(gpu, encoder, s, origin, shot, &mut p.canvas, samples, rows, times);
         if let (Some((i, set)), Some(c)) = (free, &self.clock) {
             encoder.resolve_query_set(set, 0..2, &c.on_card, 0);
@@ -375,23 +486,93 @@ impl View {
         if !done {
             return taken;
         }
-        self.shown = k;
-        let passes = if before + samples >= SETTLED { 1 } else { PASSES };
+        let (sharp, span) = blur(&shot.camera, size[0]);
+        let mut raw = Params {
+            size,
+            samples: p.canvas.samples,
+            step: 0,
+            together: together.is_some() as u32,
+            prior: 0,
+            side: if work.whole { p.canvas.lattice.0 } else { 0 },
+            between: together.unwrap_or(0),
+            sharp,
+            span,
+            into: wide(shot.camera.into),
+            right: wide(shot.camera.right),
+            up: wide(shot.camera.up),
+            old: [[0.0; 4]; 4],
+            new_one: p.canvas.lattice.1,
+            old_size: [0; 2],
+            old_samples: 0,
+            most: MEMORY,
+            pad2: [0; 2],
+        };
+        let group = &self.filter_group;
+        let run = |encoder: &mut wgpu::CommandEncoder,
+                   which: usize,
+                   raw: &Params,
+                   n: usize,
+                   all: &[&wgpu::Buffer]| {
+            gpu.queue.write_buffer(&p.params[n], 0, bytemuck::bytes_of(raw));
+            let bound = bind(gpu, group, all);
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(&self.filter[which]);
+            pass.set_bind_group(0, &bound, &[]);
+            // `news` looks at one pixel of every block.
+            let side = if which == NEWS { 8 * raw.side.max(1) } else { 8 };
+            pass.dispatch_workgroups(size[0].div_ceil(side), size[1].div_ceil(side), 1);
+        };
+        // At rest only the first pass takes something over: the picture that the eye came to rest with.
+        let start = if work.whole {
+            true
+        } else if before == 0 {
+            past.as_ref().is_some_and(|o| self.shown == 0 && o.camera == shot.camera)
+        } else {
+            false
+        };
+        if start {
+            let (light, seen) = match &past {
+                Some(o) => {
+                    let eye = [0, 1, 2].map(|k| o.camera.eye[k] - shot.camera.eye[k]);
+                    raw.old = [eye, o.camera.into, o.camera.right, o.camera.up].map(wide);
+                    (raw.old_size, raw.old_samples) = (o.size, o.samples);
+                    (&o.light, &o.seen)
+                }
+                None => (&p.carried[1], &p.was),
+            };
+            // In motion the new samples come in on the way from `light` to `carried`.
+            let to = if work.whole { &p.light[1] } else { &p.carried[0] };
+            let all = [&p.params[PASSES], &p.canvas.sum, &p.canvas.seen, light, to, seen];
+            run(encoder, CARRY, &raw, PASSES, &all);
+            if work.whole {
+                let all = [&p.params[PASSES + 1], &p.canvas.sum, &p.canvas.seen, to, &p.light[0], seen];
+                run(encoder, NEWS, &raw, PASSES + 1, &all);
+                let all =
+                    [&p.params[PASSES + 2], &p.canvas.sum, &p.canvas.seen, to, &p.carried[0], &p.light[0]];
+                run(encoder, RENEW, &raw, PASSES + 2, &all);
+            }
+        }
+        let started = start || (before > 0 && p.started);
+        raw.prior = (started && !work.whole) as u32;
+        let passes = if work.exact && before + samples >= SETTLED { 1 } else { PASSES };
         for n in 0..passes {
             // Wide steps first would smear small things, so they come last.
-            let step = if n == 0 { 0 } else { 1 << (n - 1) };
-            let samples = p.canvas.samples;
-            let raw = Params { size, samples, step, together: together as u32, pad: [0; 3] };
-            gpu.queue.write_buffer(&p.params[n], 0, bytemuck::bytes_of(&raw));
+            raw.step = if n == 0 { 0 } else { 1 << (n - 1) };
             // The last pass must end in light 0.
-            let (from, to) = (&p.light[(n + 1) % 2], &p.light[n % 2]);
-            let all = [&p.params[n], &p.canvas.sum, &p.canvas.seen, from, to];
-            let bound = bind(gpu, &self.filter_group, &all);
-            let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&self.filter[(n > 0) as usize]);
-            pass.set_bind_group(0, &bound, &[]);
-            pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
+            let (mut from, to) = (&p.light[(n + 1) % 2], &p.light[n % 2]);
+            let which = match (n, work.whole) {
+                (0, true) => GATHER,
+                (0, false) => BEGIN,
+                _ => SMOOTHEN,
+            };
+            if n == 0 {
+                from = &p.carried[0];
+            }
+            let all = [&p.params[n], &p.canvas.sum, &p.canvas.seen, from, to, &p.was];
+            run(encoder, which, &raw, n, &all);
         }
+        (p.started, p.behind) = (started, p.canvas.samples);
+        self.shown = k;
         taken
     }
     /// Time a frame that was just submitted, `work` being what [`View::trace`] returned.
@@ -442,6 +623,7 @@ impl View {
             cell: o.copy.map_or(u32::MAX, |[i, j]| i << 16 | j),
             out: o.out,
             corner: o.corner,
+            electron: if o.dose > 0.0 { o.gain / o.dose } else { 0.0 },
             ..Default::default()
         };
         if let Some((chip, rings, warm)) = o.heat {

@@ -1,0 +1,553 @@
+//! Where the look of every surface comes from: what was measured, what a data sheet or a standard gives, what was
+//! calculated, and what was chosen by eye.
+use crate::scene::Stuff;
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Level {
+    /// Published measurements of the material itself.
+    Measured,
+    /// A data sheet, a standard or a maker's guide.
+    Sheet,
+    /// Worked out from other values in this list with a published formula.
+    Calculated,
+    /// Chosen by eye, L0.
+    Chosen,
+}
+impl Level {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Measured => "measured",
+            Self::Sheet => "from a data sheet",
+            Self::Calculated => "calculated",
+            Self::Chosen => "chosen",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Card {
+    pub surface: &'static str,
+    #[serde(skip)]
+    pub of: &'static [Stuff],
+    pub what: &'static str,
+    pub value: &'static str,
+    pub level: Level,
+    /// It counts where the picture is made with electrons, not with light.
+    pub electrons: bool,
+    /// Who measured or published it, or what it was matched to.
+    pub source: &'static str,
+    pub link: &'static str,
+}
+use Level::{Calculated, Chosen, Measured, Sheet};
+use Stuff::*;
+
+const DATABASE: &str = "https://refractiveindex.info";
+const PHOTOGRAPHS: &str = "matched by eye to photographs of boards";
+const SECTIONS: &str = "matched by eye to photographs of polished sections";
+
+const fn card(
+    surface: &'static str,
+    of: &'static [Stuff],
+    what: &'static str,
+    value: &'static str,
+    level: Level,
+    [source, link]: [&'static str; 2],
+) -> Card {
+    Card { surface, of, what, value, level, electrons: false, source, link }
+}
+const fn beam(
+    surface: &'static str,
+    of: &'static [Stuff],
+    what: &'static str,
+    value: &'static str,
+    level: Level,
+    [source, link]: [&'static str; 2],
+) -> Card {
+    Card { surface, of, what, value, level, electrons: true, source, link }
+}
+const TABLE: [&str; 2] =
+    ["Lin and Joy 2005, table 1, from all measurements of each element", "https://doi.org/10.1002/sia.2107"];
+const COLLECTION: &str = "https://www.classe.cornell.edu/~critten/cesrta/ecloud/doc/DCJoy_database_04_02.doc";
+const INSULATORS: [&str; 2] = [
+    "the lower end of 10 to 20 nm for insulators after Seiler",
+    "https://www.globalsino.com/EM/page4799.html",
+];
+const RESINS: &[Stuff] = &[Mask, Prepreg, Core, Substrate, Mould, Ink, Mark, Table];
+
+const FR4: &[Stuff] = &[Prepreg, Core];
+const BARE: &[Stuff] = &[Copper, Wall];
+const PLATED: &[Stuff] = &[Gold, Lining];
+const JOINED: &[Stuff] = &[Solder, Tin];
+const DIE: &[Stuff] = &[Face, Cells];
+
+/// Every surface, property by property.
+pub static CARDS: &[Card] = &[
+    card(
+        "Solder mask",
+        &[Mask],
+        "colour",
+        "absorbs 60, 10.5 and 25 per mm of red, green and blue",
+        Chosen,
+        [PHOTOGRAPHS, ""],
+    ),
+    card(
+        "Solder mask",
+        &[Mask],
+        "gloss",
+        "index 1.52, roughness 0.03",
+        Chosen,
+        ["usual for a cured epoxy", ""],
+    ),
+    card(
+        "Solder mask",
+        &[Mask],
+        "height",
+        "30 µm over laminate, evened out over 42 µm, a check of 0.35 µm over the cloth, waves of 0.5 µm over 2.6 mm, sunk into closed vias by a third of their radius",
+        Chosen,
+        ["matched by eye to photographs of boards; no measurement of the waves was found", ""],
+    ),
+    card(
+        "Dust",
+        &[Mask],
+        "all",
+        "grey specks 40 to 160 µm wide on a tenth of the places where one could lie",
+        Chosen,
+        ["what settles on a board in an ordinary room", ""],
+    ),
+    card(
+        "Laminate",
+        FR4,
+        "glass cloth",
+        "style 2116, 60 by 58 yarns per inch, 94 µm; style 7628, 44 by 31 yarns per inch, 173 µm",
+        Sheet,
+        [
+            "Isola, Glass Fabric, April 2022",
+            "https://www.isola-group.com/wp-content/uploads/Isola-Glass-Fabric-04_2022.pdf",
+        ],
+    ),
+    card(
+        "Laminate",
+        FR4,
+        "glass filaments",
+        "7 µm in 2116, 9 µm in 7628",
+        Sheet,
+        [
+            "ASTM D578, filament letters E and G",
+            "https://cdn.standards.iteh.ai/samples/2823/c55d8d4af2ff42d88dfeedebc004524c/ASTM-D578-00.pdf",
+        ],
+    ),
+    card("Laminate", FR4, "colours, yarn shape", "yarns fill 0.90 of their pitch", Chosen, [SECTIONS, ""]),
+    card(
+        "Copper",
+        BARE,
+        "colour",
+        "refractive index of copper",
+        Measured,
+        ["Johnson and Christy 1972", DATABASE],
+    ),
+    card(
+        "Copper",
+        BARE,
+        "colour of its oxide",
+        "refractive index of cuprous oxide",
+        Measured,
+        ["Querry 1985", DATABASE],
+    ),
+    card("Copper", BARE, "oxide thickness", "10 nm", Chosen, ["days in air", ""]),
+    card(
+        "Copper",
+        BARE,
+        "sloped sides",
+        "etch factor 3.3",
+        Sheet,
+        [
+            "JLCPCB, etch factor 2.5 to 3.5",
+            "https://jlcpcb.com/blog/how-etch-factor-controls-pcb-trace-width",
+        ],
+    ),
+    card(
+        "Copper",
+        BARE,
+        "toothed edges",
+        "waves of 1.5 µm over 31 µm and 1.3 µm over 5 µm",
+        Chosen,
+        [
+            "sized after foil with Rz of 3 to 4 µm, JX JTCS",
+            "https://insulectro.com/wp-content/uploads/2023/08/JX-JTCS-P1-Grade-3-foil-TDS.pdf",
+        ],
+    ),
+    card(
+        "Copper",
+        BARE,
+        "gloss, grain, line between foil and plating",
+        "roughness 0.11 where polished, 0.34 in a drilled hole; line 0.55 µm wide, half way up",
+        Chosen,
+        [SECTIONS, ""],
+    ),
+    card(
+        "Pad finish",
+        PLATED,
+        "colour",
+        "refractive index of gold",
+        Measured,
+        ["Johnson and Christy 1972", DATABASE],
+    ),
+    card(
+        "Pad finish",
+        PLATED,
+        "layers",
+        "ENIG: 3 to 6 µm of nickel under at least 0.05 µm of gold",
+        Sheet,
+        ["IPC-4552", "https://webstore.ansi.org/preview-pages/IPC/preview_IPC-4552A.pdf"],
+    ),
+    card(
+        "Pad finish",
+        PLATED,
+        "grain and waves",
+        "roughness 0.20, in the hole 0.17",
+        Chosen,
+        [PHOTOGRAPHS, ""],
+    ),
+    card("Legend", &[Ink], "all", "white, 14 µm thick, rim 12 µm wide", Chosen, [PHOTOGRAPHS, ""]),
+    card(
+        "Solder and tin",
+        JOINED,
+        "colour",
+        "refractive index of tin, continued from 730 nm into visible light",
+        Chosen,
+        ["Golovashkin and Motulevich 1964 measured from 730 nm on", DATABASE],
+    ),
+    card(
+        "Solder and tin",
+        JOINED,
+        "fillets, grain and gloss",
+        "concave, roughness 0.05; tin ends 0.13, rounded by 120 µm on a 0.8 mm body",
+        Chosen,
+        [PHOTOGRAPHS, ""],
+    ),
+    card(
+        "Solder and tin",
+        &[Solder],
+        "dots and grey seam on a cut face",
+        "dots 3.6 µm apart where the solder froze last, a seam of copper and tin 3 µm thick at the pads",
+        Chosen,
+        [
+            "matched by eye to figure 5b of Daszki and Gourlay 2020",
+            "https://doi.org/10.1007/s11664-020-08508-w",
+        ],
+    ),
+    card(
+        "Capacitor body",
+        &[Ceramic],
+        "all",
+        "brown ceramic, corners rounded by 68 µm on a 0.8 mm body",
+        Chosen,
+        [PHOTOGRAPHS, ""],
+    ),
+    card(
+        "Moulding compound",
+        &[Mould, Mark],
+        "filler grain",
+        "5 to 30 µm",
+        Sheet,
+        [
+            "Momentive, spherical silica",
+            "https://www.momentivetech.com/products/ceramics/ceramic-powders-solids/ceramic-powders/spherical-oxide-powders/spherical-silica",
+        ],
+    ),
+    card(
+        "Moulding compound",
+        &[Mould, Mark],
+        "colour, laser marks",
+        "reflects 0.75 % below its skin, marks 13 %, roughness 0.42 and 0.60",
+        Chosen,
+        [PHOTOGRAPHS, ""],
+    ),
+    card(
+        "Moulding compound",
+        &[Mould],
+        "filler on a cut face",
+        "balls of silica up to 60 µm wide on about four tenths of the face; real compounds hold more, much of it finer",
+        Chosen,
+        ["matched by eye to photographs of cut packages", ""],
+    ),
+    card(
+        "Package substrate",
+        &[Substrate],
+        "glass cloth",
+        "three layers of style 1080, 60 by 47 yarns per inch, 64 µm, filaments of 5 µm; which style is in this package is assumed",
+        Sheet,
+        [
+            "Isola, Glass Fabric, April 2022",
+            "https://www.isola-group.com/wp-content/uploads/Isola-Glass-Fabric-04_2022.pdf",
+        ],
+    ),
+    card(
+        "Package substrate",
+        &[Substrate],
+        "colours",
+        "dark green outside, the resin and glass of the board on a cut face",
+        Chosen,
+        [PHOTOGRAPHS, ""],
+    ),
+    card(
+        "Silicon",
+        &[Silicon],
+        "colour",
+        "refractive index of silicon at about 630, 532 and 460 nm",
+        Measured,
+        ["Aspnes and Studna 1983", "https://doi.org/10.1103/PhysRevB.27.985"],
+    ),
+    card(
+        "Silicon",
+        &[Silicon],
+        "gloss",
+        "roughness 0.08",
+        Chosen,
+        ["a polished wafer that was sawn and handled", ""],
+    ),
+    card(
+        "Oxide on a cut face",
+        &[Oxide],
+        "all",
+        "dark blue",
+        Chosen,
+        ["only its upper face is calculated; a layer of 1.8 µm hardly shows from the side", ""],
+    ),
+    card(
+        "Die surface",
+        DIE,
+        "colour",
+        "calculated for every angle and wavelength from the thickness and the refractive indices of the layers",
+        Calculated,
+        [
+            "Airy's formula for a clear film; Born and Wolf, Principles of Optics, section 7.6",
+            "https://doi.org/10.1017/CBO9781139644181",
+        ],
+    ),
+    card(
+        "Die surface",
+        DIE,
+        "refractive index of the oxide",
+        "1.47 at 460 nm to 1.46 at 630 nm",
+        Measured,
+        ["Malitson 1965", "https://doi.org/10.1364/JOSA.55.001205"],
+    ),
+    card(
+        "Die surface",
+        DIE,
+        "refractive index of the silicon",
+        "table from 380 to 780 nm",
+        Measured,
+        ["Green 2008", "https://doi.org/10.1016/j.solmat.2008.06.009"],
+    ),
+    card(
+        "Die surface",
+        DIE,
+        "thickness of the oxide",
+        "1.8 µm as in the layout's list of layers, up to about 2 % more or less from place to place",
+        Chosen,
+        ["assumed; it decides the colours", ""],
+    ),
+    card(
+        "Memory array",
+        &[Cells],
+        "colour",
+        "calculated by solving the light wave in one cell of the layout, repeated without end; light that the rows bend aside is left out",
+        Calculated,
+        [
+            "Moharam and others 1995, rigorous coupled-wave analysis",
+            "https://doi.org/10.1364/JOSAA.12.001068",
+        ],
+    ),
+    card(
+        "Memory array",
+        &[Cells],
+        "refractive index of titanium nitride",
+        "table from 380 to 780 nm",
+        Measured,
+        ["Pflüger and others 1984", "https://doi.org/10.1103/PhysRevB.30.1155"],
+    ),
+    card(
+        "Memory array",
+        &[Cells],
+        "refractive index of tungsten",
+        "table from 380 to 780 nm",
+        Measured,
+        ["Werner and others 2009", "https://doi.org/10.1063/1.3243762"],
+    ),
+    card(
+        "Memory array",
+        &[Cells],
+        "refractive index of the zirconium oxide",
+        "2.15",
+        Chosen,
+        ["usual for thin films; 6 nm of it change little", ""],
+    ),
+    card(
+        "Metal lands on the die",
+        &[],
+        "thickness",
+        "1 µm of copper in the oxide below each post",
+        Chosen,
+        ["the layout file has their outline only", ""],
+    ),
+    beam(
+        "Silicon under electrons",
+        &[Silicon, Channel, Doped],
+        "yield, escape depth",
+        "0.44 electrons out for one of 2 keV; 2.7 nm. Others measured 0.27 to 1.58",
+        Measured,
+        TABLE,
+    ),
+    beam(
+        "Tungsten under electrons",
+        &[Tungsten],
+        "yield, escape depth",
+        "0.71 at 2 keV, 0.2 nm, from a fit over all energies. Measured at 2 keV itself: 0.75 to 0.82",
+        Measured,
+        TABLE,
+    ),
+    beam(
+        "Titanium nitride under electrons",
+        &[Rod, Plate],
+        "yield",
+        "1.25 at 2 keV",
+        Measured,
+        ["Hilleret and others 2000, in Joy's collection", COLLECTION],
+    ),
+    beam(
+        "Titanium nitride under electrons",
+        &[Rod, Plate],
+        "escape depth",
+        "0.5 nm, as for titanium",
+        Chosen,
+        ["Lin and Joy 2005 have the metal only", "https://doi.org/10.1002/sia.2107"],
+    ),
+    beam(
+        "Silicon oxide under electrons",
+        &[Oxide, GateOxide, Face],
+        "yield",
+        "0.85 at 2 keV, without the charge that such a beam leaves in glass",
+        Measured,
+        ["Joy and Joy 1996, in Joy's collection", COLLECTION],
+    ),
+    beam(
+        "Silicon oxide under electrons",
+        &[Oxide, GateOxide, Face, Cells],
+        "escape depth",
+        "10 nm",
+        Chosen,
+        INSULATORS,
+    ),
+    beam(
+        "Zirconium oxide under electrons",
+        &[Film],
+        "yield, escape depth",
+        "1.0 and 10 nm",
+        Chosen,
+        ["no measurement was found; between its neighbours titanium nitride and silicon oxide", ""],
+    ),
+    beam(
+        "Other metals under electrons",
+        &[Copper, Wall, Gold, Lining, Tin, Solder],
+        "yield, escape depth",
+        "copper 0.83, gold 0.94, tin 0.77 at 2 keV; 0.6, 0.5 and 1.0 nm. Others measured 0.59 to 1.12 for copper, 0.71 to 1.24 for gold",
+        Measured,
+        TABLE,
+    ),
+    beam(
+        "Resins and ceramic under electrons",
+        RESINS,
+        "yield, escape depth",
+        "1.0 and 10 nm",
+        Chosen,
+        [
+            "between acrylic glass, 1.44 at 2 keV, and polystyrene, 0.6 at 1.4 keV, in Joy's collection",
+            COLLECTION,
+        ],
+    ),
+    beam(
+        "Ceramic under electrons",
+        &[Ceramic],
+        "yield, escape depth",
+        "1.0 and 10 nm",
+        Chosen,
+        ["no measurement was found", ""],
+    ),
+    beam(
+        "Electron microscope",
+        &[],
+        "beam",
+        "2 keV, 0.8 nm wide",
+        Sheet,
+        [
+            "ZEISS, GeminiSEM 560: 0.8 nm at 1 kV",
+            "https://asset-downloads.zeiss.com/catalogs/download/mic/f41dcfa7-1fb5-4aab-9c67-104d381241a7/EN_product-flyer_GeminiSEM_560.pdf",
+        ],
+    ),
+    beam(
+        "Electron microscope",
+        &[],
+        "way of the beam",
+        "straight for the transport mean free path (tungsten 1.4 nm, silicon 34 nm), then scattered as far as a third of its range (6 and 34 nm)",
+        Calculated,
+        [
+            "formulas of Rutherford with screening after Joy 1995, and of Kanaya and Okayama 1972",
+            "https://doi.org/10.1088/0022-3727/5/1/308",
+        ],
+    ),
+    beam(
+        "Electron microscope",
+        &[],
+        "share of the scattered beam",
+        "each electron that comes back out knocks loose 2.5 times as many as one on its way in",
+        Chosen,
+        ["Reimer gives 2 to 3", "https://doi.org/10.1007/978-3-540-38967-5"],
+    ),
+    beam(
+        "Electron microscope",
+        &[],
+        "detector, dose",
+        "stands above the picture, a little to the left, and gets 1.6 times as much of what starts towards it and 0.4 times of what starts away; 1500 electrons a pixel",
+        Chosen,
+        ["usual for a detector beside the sample", ""],
+    ),
+    beam(
+        "Electron microscope",
+        &[],
+        "sample",
+        "cut with ions, the oxide between the parts then etched back by 80 nm; edges stray by up to 1.6 nm, metal has crystals of 24 nm; no charge",
+        Chosen,
+        ["usual for micrographs of memory cells", ""],
+    ),
+    card("Table", &[Table], "all", "grey, slightly rough", Chosen, ["a neutral background", ""]),
+];
+
+/// What is known about one matter, in light or under electrons.
+pub fn of(matter: u32, electrons: bool) -> impl Iterator<Item = &'static Card> {
+    CARDS.iter().filter(move |c| c.electrons == electrons && c.of.iter().any(|s| *s as u32 == matter))
+}
+/// How many values were measured, come from data sheets, were calculated, and were chosen.
+pub fn count() -> [usize; 4] {
+    [Measured, Sheet, Calculated, Chosen].map(|l| CARDS.iter().filter(|c| c.level == l).count())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_surface_has_a_source() {
+        for m in 0..crate::scene::matters().len() as u32 {
+            assert!(of(m, true).next().is_some(), "matter {m} has no card for electrons");
+            // Parts of a memory cell are smaller than light can show.
+            let small = (Channel as u32..=Tungsten as u32).contains(&m);
+            assert!(small || of(m, false).next().is_some(), "matter {m} has no card");
+        }
+        for c in CARDS {
+            assert!(!c.source.is_empty());
+            assert!(c.level == Chosen || c.link.starts_with("https://"), "{} {}", c.surface, c.what);
+        }
+    }
+}

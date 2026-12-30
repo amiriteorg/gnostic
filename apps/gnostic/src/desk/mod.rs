@@ -6,6 +6,7 @@ pub mod hands;
 pub mod journey;
 
 pub mod measure;
+pub mod motion;
 pub mod paint;
 pub mod shell;
 pub mod trips;
@@ -15,13 +16,13 @@ use gnostic_coupler::Recording;
 use gnostic_dram::design::TICK_S;
 use gnostic_experiments::{
     runs::{self, Comparison, Finished, Origin},
-    stage::{Anchor, Cut, SoftBox, Stage, Studio, camera},
+    stage::{Anchor, Cut, SoftBox, Stage, Studio, beam, by_electrons, camera, photograph},
     states::{Cells, LEVELS, OPEN, Pattern, fade, level},
     timeline::Moment,
 };
 use gnostic_frames::{Vec3, add, dot, scale, sub};
 use gnostic_navigation::Orbit;
-use gnostic_reference::{Camera, Clip, Scene};
+use gnostic_reference::{Camera, Clip, Kind, Scene, Solid};
 use gnostic_store::Fixtures;
 use gnostic_workers::{Bricks, Key};
 use serde::{Deserialize, Serialize};
@@ -130,6 +131,8 @@ pub enum Look {
     Net,
     Heat,
     Cells,
+    /// The parts of a memory cell, told apart by colour.
+    Parts,
 }
 /// A place and an instant to come back to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -158,6 +161,8 @@ pub struct Job {
 pub struct Desk {
     pub stage: Stage,
     pub scene: Scene,
+    /// The other one of two: what light shows, and what electrons do.
+    spare: Option<Scene>,
     pub root: PathBuf,
     pub runs: Vec<Run>,
     /// Which of them is shown.
@@ -178,6 +183,8 @@ pub struct Desk {
     pub notice: Option<String>,
     /// Point held under the pointer while it scrolls, and seconds since the last step.
     held: Option<(Vec3, [f64; 2], f64)>,
+    /// Where the lens is sharp just now. It is pulled to what is picked, or to the point the eye turns around.
+    sharp: Vec3,
     /// Aspect ratio and width in physical pixels of the last frame.
     pub aspect: f64,
     pub width: f64,
@@ -203,7 +210,7 @@ fn mix_box(a: &SoftBox, b: &SoftBox, s: f64) -> SoftBox {
     SoftBox {
         turn: a.turn + turn * s,
         height: m(a.height, b.height),
-        half: m(a.half, b.half),
+        half: a.half * (b.half / a.half).powf(s),
         power: m(a.power, b.power),
     }
 }
@@ -217,7 +224,8 @@ impl Desk {
         }
         let first = stage.anchors[0].clone();
         let studio = Studio::around(&first.orbit, first.cut);
-        let scene = stage.scene(&studio, first.cut);
+        let scene = stage.dressed(&first.orbit, &studio, first.cut);
+        let spare = Some(stage.electrons(&first.orbit, &studio, first.cut));
         let cells: Arc<RwLock<HashMap<u64, Arc<Cells>>>> = Arc::default();
         let known = cells.clone();
         let make = Arc::new(move |k: Key, stop: &gnostic_workers::Stop| {
@@ -227,6 +235,7 @@ impl Desk {
         let mut desk = Self {
             root: root.into(),
             scene,
+            spare,
             runs: vec![],
             shown: 0,
             comparison: None,
@@ -251,6 +260,7 @@ impl Desk {
             bookmarks: vec![],
             notice: None,
             held: None,
+            sharp: first.orbit.focus,
             aspect: 1.6,
             width: 1280.0,
             cells,
@@ -336,8 +346,26 @@ impl Desk {
         let low = all().flat_map(|w| w[1..].to_vec()).fold(f64::MAX, f64::min).floor();
         [low, all().map(|w| w[1]).fold(low + 1.0, f64::max).ceil()]
     }
+    /// As it looks, through a lens. Values that are painted on stay sharp everywhere.
     pub fn camera(&self) -> Camera {
-        camera(&self.orbit, self.aspect)
+        match self.look {
+            Look::Plain => photograph(&self.orbit, self.cut, Some(self.focus(0.0)), self.aspect),
+            _ => camera(&self.orbit, self.aspect),
+        }
+    }
+    /// Where the lens is sharp once `dt` more seconds have gone by.
+    fn focus(&self, dt: f64) -> Vec3 {
+        let pinhole = camera(&self.orbit, 1.0);
+        let on_screen = |p: Vec3| {
+            let d = sub(p, pinhole.eye);
+            let z = dot(d, pinhole.into);
+            let off = |v: Vec3| dot(d, v).abs() / (dot(v, v) * z);
+            z > 0.0 && off(pinhole.right) < 1.0 && off(pinhole.up) < 1.0
+        };
+        let goal = self.picked.map(|p| p.at).filter(|p| on_screen(*p)).unwrap_or(self.orbit.focus);
+        let off = sub(self.sharp, goal);
+        let far = dot(off, off).sqrt() / self.orbit.distance;
+        if !(1e-4..=0.3).contains(&far) { goal } else { add(goal, scale(off, (-dt / 0.12).exp())) }
     }
 
     // The eye.
@@ -368,11 +396,28 @@ impl Desk {
         let a = &self.stage.anchors[stop];
         let Some(entity) = self.stage.model.find(&a.entity) else { return };
         let cell = a.cell;
+        // Some stops look at more than the part they are named after. Then the middle of the part counts, on the cut.
+        let near = |s: &&Solid| s.id == entity && s.kind != Kind::Lattice;
+        let apart = |s: &Solid| {
+            let d = sub(s.centre, a.orbit.focus);
+            dot(d, d)
+        };
+        let part = self.stage.model.solids.iter().filter(near).min_by(|p, q| apart(p).total_cmp(&apart(q)));
+        let mut at = a.orbit.focus;
+        if let Some(s) = part.filter(|s| {
+            let (low, high) = s.bounds();
+            (0..3).any(|k| at[k] < low[k] - 1e-6 || at[k] > high[k] + 1e-6)
+        }) {
+            at = s.centre;
+            if let Some(c) = a.cut {
+                at = add(at, scale(c.normal, dot(sub(c.at, at), c.normal)));
+            }
+        }
         self.picked = Some(Pick {
             entity,
             copy: cell.map(|c| self.stage.array.address(c)),
             cell,
-            at: a.orbit.focus,
+            at,
             on_cut: a.cut.is_some(),
         });
     }
@@ -384,6 +429,8 @@ impl Desk {
         if let Some(f) = self.flight.take() {
             (self.orbit, self.cut, self.studio) = f.to;
         }
+        self.sharp = self.orbit.focus;
+        self.sharp = self.focus(f64::MAX);
         self.dress();
     }
     /// Where a ray through a point of the picture ends, from -1 to 1 right and up. In double precision.
@@ -580,6 +627,9 @@ impl Desk {
                 key: mix_box(&f.from.2.key, &f.to.2.key, s),
                 fill: mix_box(&f.from.2.fill, &f.to.2.fill, s),
                 glow: f.from.2.glow + (f.to.2.glow - f.from.2.glow) * s,
+                aim: [0, 1, 2].map(|k| f.from.2.aim[k] + (f.to.2.aim[k] - f.from.2.aim[k]) * s),
+                // By equal shares, since it goes from half a metre to a centimetre.
+                far: f.from.2.far * (f.to.2.far / f.from.2.far).powf(s),
             };
             if f.gone >= f.takes {
                 self.land();
@@ -603,12 +653,30 @@ impl Desk {
                 }
             }
         }
+        let sharp = self.focus(dt);
+        moving |= self.look == Look::Plain && sharp != self.sharp;
+        self.sharp = sharp;
         self.hear();
         self.dress();
         moving || self.clock.playing || self.job.is_some()
     }
-    /// Lamps and cuts of the scene as they stand now.
+    /// Whether the picture is made with electrons.
+    pub fn by_electrons(&self) -> bool {
+        self.scene.beam.is_some()
+    }
+    /// Lamps and cuts of the scene as they stand now. Close up, electrons take the place of light from one frame to the
+    /// next: nothing in between would be true.
     fn dress(&mut self) {
+        let close = by_electrons(&self.orbit);
+        if close != self.by_electrons()
+            && let Some(other) = &mut self.spare
+        {
+            std::mem::swap(&mut self.scene, other);
+        }
+        if close {
+            let cut = self.flight.as_ref().map_or(self.cut, |f| f.to.1);
+            self.scene.beam = Some(beam(&self.orbit, cut));
+        }
         (self.scene.lights, self.scene.sky) = self.stage.lights(&self.studio);
         let clip = |c: Cut, out: f64| Clip { at: add(c.at, scale(c.normal, out)), normal: c.normal };
         self.scene.clips = match &self.flight {
@@ -626,6 +694,7 @@ impl Desk {
                 old.into_iter().chain(new).collect()
             }
         };
+        self.stage.furnish(&mut self.scene, &self.orbit);
     }
 
     // Interventions.

@@ -5,6 +5,7 @@ use super::{
     shell::Live,
 };
 use egui::{Event, PointerButton, pos2};
+use gnostic_experiments::stage::stops::{ARRAY, CELL};
 use serde::Serialize;
 use std::{
     fmt::Write,
@@ -49,10 +50,13 @@ pub struct Row {
     /// Pixels traced for the picture: least, median and most while measured, and those of the window.
     pub drawn: [[u32; 2]; 3],
     pub window: [u32; 2],
-    /// Samples behind every pixel at the end.
+    /// Samples behind every pixel at the end, and after so many seconds at rest.
     pub samples: u32,
+    pub reached: Vec<(f64, u32)>,
 }
 
+/// Seconds at rest after which the samples are counted.
+const LOOKS: [f64; 3] = [1.0, 3.0, 10.0];
 /// Turn the view as a hand would, by dragging, for `seconds`.
 fn turn(h: &mut Live, seconds: f64) -> Done {
     let ([w, high], ratio) = h.size();
@@ -90,6 +94,7 @@ fn row(h: &mut Live, stop: &str, moving: bool, seconds: f64, refresh: f64) -> Ro
         drawn: [size(0), size(sizes.len() / 2), size(sizes.len().saturating_sub(1))],
         window: h.size().0,
         samples: h.painter().samples(),
+        reached: vec![],
     }
 }
 /// Every stop: get there, turn, let go. `refresh` is the time between two refreshes of the screen in milliseconds.
@@ -111,7 +116,7 @@ pub fn stops(h: &mut Live, only: Option<usize>, moving: f64, still: f64, refresh
     };
     // The memory is measured with its voltages painted on as well, which costs more.
     let plain = (0..h.desk().stops().len()).map(|k| (k, Look::Plain));
-    let all = plain.chain([(5, Look::Cells), (6, Look::Cells)]);
+    let all = plain.chain([(ARRAY, Look::Cells), (CELL, Look::Cells)]);
     for (k, look) in all.filter(|(k, _)| only.is_none_or(|o| o == *k)) {
         let name = h.desk().stops()[k].name;
         let name = if look == Look::Cells { format!("{name}, volts") } else { name.to_string() };
@@ -131,10 +136,14 @@ pub fn stops(h: &mut Live, only: Option<usize>, moving: f64, still: f64, refresh
         }
         forget(h);
         let clock = Instant::now();
+        let mut reached = vec![];
         while clock.elapsed().as_secs_f64() < still {
             h.step(vec![])?;
+            if let Some(t) = LOOKS.get(reached.len()).filter(|t| clock.elapsed().as_secs_f64() >= **t) {
+                reached.push((*t, h.painter().samples()));
+            }
         }
-        out.push(row(h, &name, false, still, refresh));
+        out.push(Row { reached, ..row(h, &name, false, still, refresh) });
     }
     on.store(false, Relaxed);
     _ = watcher.join();
@@ -142,14 +151,14 @@ pub fn stops(h: &mut Live, only: Option<usize>, moving: f64, still: f64, refresh
 }
 pub fn table(rows: &[Row]) -> String {
     let mut out = String::from(
-        "| Stop | Eye | Frame, median / 95 % / 99 % ms | Refreshes missed | Until the card is done, median / 95 % ms | Own work, 95 % ms | Pixels traced | Samples at the end |\n|---|---|---|---|---|---|---|---|\n",
+        "| Stop | Eye | Frame, median / 95 % / 99 % ms | Refreshes missed | Until the card is done, median / 95 % ms | Own work, 95 % ms | Pixels traced | Samples at the end | After 1, 3, 10 s |\n|---|---|---|---|---|---|---|---|---|\n",
     );
     for r in rows {
         let [a, m, b] = r.drawn.map(|d| format!("{}x{}", d[0], d[1]));
         let drawn = if a == b { a } else { format!("{m} ({a} to {b})") };
         _ = writeln!(
             out,
-            "| {} | {} | {:.1} / {:.1} / {:.1} | {:.1} % | {:.1} / {:.1} | {:.1} | {drawn} | {} |",
+            "| {} | {} | {:.1} / {:.1} / {:.1} | {:.1} % | {:.1} / {:.1} | {:.1} | {drawn} | {} | {} |",
             r.stop,
             if r.moving { "moving" } else { "at rest" },
             r.between.p50,
@@ -159,7 +168,8 @@ pub fn table(rows: &[Row]) -> String {
             r.card.p50,
             r.card.p95,
             r.work.p95,
-            r.samples
+            r.samples,
+            r.reached.iter().map(|x| x.1.to_string()).collect::<Vec<_>>().join(", ")
         );
     }
     out

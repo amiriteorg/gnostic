@@ -1,0 +1,16 @@
+{
+ "planes_mm2": {
+  "In1.Cu GND": 4630.9816,
+  "In2.Cu VDD": 3004.9822,
+  "B.Cu GND": 4630.9816
+ },
+ "labelled_pieces": [
+  "GND",
+  "TDR",
+  "VDD"
+ ],
+ "all_pieces": 3,
+ "holes": 36
+}
+ 
+same as bench/E03/copper/found.json: 8 numbers, largest difference 0.0e+00 of the value

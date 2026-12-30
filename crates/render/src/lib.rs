@@ -17,3 +17,4 @@ pub fn wait() -> wgpu::PollType {
 }
 pub use tracer::{Canvas, Seen, Shot, Tracer};
 pub use viewport::{Cells, ENOUGH, Overlay, PAGE, SETTLED, States, View, Work, levels};
+pub use wgpu::TextureFormat;

@@ -12,9 +12,10 @@ mod native {
         BUDGET, Desk,
         film::Film,
         hands::Hands,
-        journey, measure,
+        journey, measure, motion,
         shell::{Live, Shell},
         trips,
+        ui::LOOKS,
     };
     use gnostic_experiments::report;
     use gnostic_world::Gate;
@@ -26,7 +27,10 @@ mod native {
     const HELP: &str = "\
 gnostic open <run> [<other run>] [--offline] [--cache MIB]   look at a finished run; make one with gnostic-cli run
 gnostic open rings [RECEIPT.json]                            Newton's rings, the calibration case
-gnostic shots <run> <folder> [--stop K]                      draw every stop into a file, without a window
+gnostic shots <run> <folder> [--stop K] [--look NAME] [--zoom F]
+                                                             draw every stop into a file, without a window;
+                                                             --zoom 2 stands at half the distance
+gnostic motion <run> --out DIR [--stop K]                    E05: pictures in motion against pictures at rest
 gnostic trips <run> --out DIR                                E06: a hundred trips there and back, with gates
 gnostic journey <run> --out DIR [--window]                   E09: the whole journey, with gates and pictures
 gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
@@ -58,11 +62,21 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
             s.parse::<usize>().map(|m| m << 20).map_err(|_| "--cache needs whole mebibytes".to_string())
         })?;
         let only = value("--stop")?
-            .map(|s| s.parse::<usize>().map_err(|_| "--stop needs a number from 0 to 6".to_string()))
+            .map(|s| s.parse::<usize>().map_err(|_| "--stop needs a number from 0 to 7".to_string()))
             .transpose()?;
         let size = value("--size")?.map_or(Ok([1440, 900]), |s| {
             let two = s.split_once('x').and_then(|(a, b)| Some([a.parse().ok()?, b.parse().ok()?]));
             two.ok_or_else(|| "--size needs something like 1440x900".to_string())
+        })?;
+        let look = value("--look")?
+            .map(|n| {
+                let of = LOOKS.iter().find(|l| l.1.eq_ignore_ascii_case(&n)).map(|l| l.0);
+                of.ok_or_else(|| format!("--look: {n} is not one of the looks"))
+            })
+            .transpose()?;
+        let zoom = value("--zoom")?.map_or(Ok(1.0), |s| match s.parse::<f64>() {
+            Ok(f) if f > 0.0 && f.is_finite() => Ok(f),
+            _ => Err("--zoom needs a number above zero".to_string()),
         })?;
         let report = value("--report")?;
         let out = value("--out")?;
@@ -79,10 +93,17 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
             ["open", "rings", receipt] => rings(Some(Path::new(receipt))),
             ["shots", a, out] => {
                 let desk = Desk::open(&root(), &[a.into()], cache)?;
+                std::fs::create_dir_all(out).map_err(|e| format!("{out}: {e}"))?;
                 let mut f = Film::new(desk, [1600, 1000], 1.0)?;
                 for k in (0..f.desk.stops().len()).filter(|k| only.is_none_or(|o| o == *k)) {
                     f.desk.go(k);
                     f.desk.pick_stop(k);
+                    if zoom != 1.0 {
+                        // The flight there ends first.
+                        f.settle(1)?;
+                        f.desk.orbit.distance /= zoom;
+                    }
+                    f.desk.look = look.unwrap_or(f.desk.look);
                     let clock = std::time::Instant::now();
                     f.settle(64)?;
                     println!(
@@ -96,6 +117,15 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
                 Ok(())
             }
             ["measure", a] => measure(Desk::open(&root(), &[a.into()], cache)?, (size, free), only, report),
+            ["motion", a] => {
+                let out = PathBuf::from(out.ok_or("--out is missing")?);
+                std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+                let clock = std::time::Instant::now();
+                let mut h = Film::new(Desk::open(&root(), &[a.into()], cache)?, size, 1.0)?;
+                let (rows, gates) = motion::verify(&mut h, &out, only)?;
+                let rows = serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?;
+                finish(&out, "motion", clock, &gates, rows)
+            }
             ["trips", a] => {
                 let out = out.ok_or("--out is missing")?;
                 let clock = std::time::Instant::now();
@@ -146,7 +176,7 @@ gnostic measure <run> [--stop K] [--size 1440x900] [--free] [--report FILE]
     ) -> Result<(), String> {
         let mut h = Live::new(desk, size, free)?;
         let refresh = h.shell.refresh().ok_or("the screen does not say how often it refreshes")?;
-        let rows = measure::stops(&mut h, only, 6.0, 4.0, refresh)?;
+        let rows = measure::stops(&mut h, only, 6.0, 10.1, refresh)?;
         let card = h.painter().gpu.report();
         let pace = if free { "not waiting for the screen" } else { "with the screen" };
         let head = format!("{} through {}, screen every {refresh:.2} ms, {pace}", card.name, card.api);

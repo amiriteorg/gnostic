@@ -7,7 +7,7 @@
       "source": "tools/make-board.py"
     },
     "board-read-01/board-slot.kicad_pcb": {
-      "sha256": "96d0222fef3e1710afc2910de48b80000b570854914c421956c7aa13987bdac7",
+      "sha256": "72e8abe575e60e9e741f66d513804f0040fa6b82c4ddd4738efb334350e791a0",
       "licence": "MIT",
       "source": "tools/make-board.py"
     },
@@ -17,12 +17,12 @@
       "source": "tools/make-board.py"
     },
     "board-read-01/board.kicad_pcb": {
-      "sha256": "9faf99ca865cfa767f38a76bf7b86140f646246041845801e5e3d665082bc968",
+      "sha256": "8ece783520f9f7be51fa7e1ef3c0d1b9b60502a48d46d174b19e95654300750f",
       "licence": "MIT",
       "source": "tools/make-board.py"
     },
     "board-read-01/derived.json": {
-      "sha256": "aafb6123f218f1d4882511e85f5362876f1825a7302de01b4f25bcb42a63c071",
+      "sha256": "ab58d87111aa7bd33a4930a2357c9f33484b0b9cd22b83cc0287fedd2b6f178d",
       "licence": "MIT",
       "source": "gnostic-cli derive --write"
     },
@@ -41,6 +41,11 @@
       "licence": "MIT",
       "source": "tools/make-die.py"
     },
+    "board-read-01/marking.json": {
+      "sha256": "630dc518c56917a51e533eb01605afad4da7dccf0856263dbd7a718e2d013123",
+      "licence": "MIT",
+      "source": "tools/make-board.py"
+    },
     "board-read-01/memory-16.json": {
       "sha256": "b1d52063c0779b3ebc6606bc76e0c9e29fea306620291a340b9a3d1924051ba6",
       "licence": "MIT",
@@ -56,8 +61,13 @@
       "licence": "CC0-1.0",
       "source": "bench/E05/r02/render.py table, from ilm_l3_37_metallic_rgb.bsdf of the RGL material database (EPFL), sha256 5a6a5ed609d718f4fd752038fa091644c13d23816994a0bfbd6fad505e7c2fa6"
     },
+    "r02/oxide.json": {
+      "sha256": "d8dcf99a1bd4d205b1e0751d115c1df6895793c4821059e4a3bd82539dfaa761",
+      "licence": "MIT",
+      "source": "bench/E05/look/die.py, from the refractive indices in bench/E05/look/nk (CC0-1.0)"
+    },
     "r02/scenes.json": {
-      "sha256": "23bdb7c1904fb993a8b3d956bbaddd4f1b9cde72a3de23582b7d3288010635ff",
+      "sha256": "51f6f8b71a8052929c1f51726450bc6269bbcb8a9b88be7c01b1d0ffd422925d",
       "licence": "MIT",
       "source": "written by hand for R02"
     }

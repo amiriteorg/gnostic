@@ -2,14 +2,20 @@
 use super::{
     Desk, Look, Span,
     charts::{Chart, Line, Moved, SERIES},
-    paint::{charge, heat},
+    paint::{PARTS, charge, heat},
 };
 use crate::style::{AMBER, DIM, PANEL, RAISED, RULE, TEXT, medium, regular};
 use egui::{
     Align2, Area, Button, Color32, Frame, Id, Key, Label, Margin, Order, Rect, Response, RichText, Sense,
     Slider, Stroke, Ui, UiBuilder, pos2, vec2,
 };
+use gnostic_board::{
+    dress::{note, note_electrons},
+    look::{self, Level},
+    scan::KEV,
+};
 use gnostic_dram::design::TICK_S;
+use gnostic_experiments::stage::Optics;
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,11 +37,20 @@ pub const TOOLS: [(Tool, &str); 7] = [
     (Tool::Export, "Export"),
     (Tool::About, "About"),
 ];
-const LOOKS: [(Look, &str, &str); 4] = [
-    (Look::Plain, "As it looks", "Light from the lamps, traced through the solids. Nothing is painted on."),
+pub const LOOKS: [(Look, &str, &str); 5] = [
+    (
+        Look::Plain,
+        "As it looks",
+        "Light from the lamps, traced through the solids. Where the picture is narrower than 0.29 mm, what an electron microscope would show. Nothing is painted on.",
+    ),
     (Look::Net, "Net", "Tints every part of the selected net."),
     (Look::Heat, "Heat", "Paints the temperature of six bodies: die, package and four rings of board."),
     (Look::Cells, "Volts", "Paints the voltage of storage cells, bit lines and the word line."),
+    (
+        Look::Parts,
+        "Parts",
+        "Adds a colour to each part of a memory cell. Nothing there has a colour of its own.",
+    ),
 ];
 
 /// What must be known to read any picture of the desk. Shown at the edges, written beside every export.
@@ -81,19 +96,64 @@ fn pace(ratio: f64) -> String {
     let there = if ps >= 1000.0 { format!("{:.1} ns", ps / 1000.0) } else { format!("{ps:.0} ps") };
     format!("1 s here is {there} there, {n:.*} {word} times slower", (n < 10.0) as usize)
 }
+/// What the picture is taken with.
+fn lens(d: &Desk) -> String {
+    if d.by_electrons() {
+        return format!("computed electron microscope, {KEV:.0} keV beam, detector beside the sample");
+    }
+    let of = Optics::of(&d.orbit, d.cut);
+    if of.lens(&d.orbit, d.cut, d.orbit.focus).is_none() {
+        return "drawn without a lens".into();
+    }
+    if of.focal > 0.0 {
+        return format!("{:.0} mm macro lens at f/{:.0}", of.focal * 1e3, of.stop);
+    }
+    "stereo microscope".into()
+}
+/// How well the look of what was picked is known. The sources are under "About".
+fn surface(d: &Desk, p: &super::Pick) -> Option<String> {
+    let all = d.stage.matters_of(p.entity, d.by_electrons());
+    // A cut along the die's face leaves its skin there.
+    let die = d.stage.entity(p.entity).is_some_and(|e| matches!(e.kind, "cell" | "insulator"));
+    let matter = if p.on_cut && !die { all.last() } else { all.first() }?;
+    let mut out = String::new();
+    for level in [Level::Measured, Level::Sheet, Level::Calculated, Level::Chosen] {
+        let of = look::of(*matter, d.by_electrons()).filter(|c| c.level == level);
+        let mut what: Vec<_> =
+            of.map(|c| if c.what == "all" { "colour and gloss" } else { c.what }).collect();
+        // The array shares the die's surface, and both have a colour.
+        let mut told = vec![];
+        what.retain(|w| {
+            !told.contains(w) && {
+                told.push(*w);
+                true
+            }
+        });
+        if !what.is_empty() {
+            out += &format!(" {}: {}.", sentence(level.words()), what.join(", "));
+        }
+    }
+    Some(format!("{}.{out}", look::of(*matter, d.by_electrons()).next()?.surface))
+}
 pub fn status(d: &Desk) -> Status {
     let observation = match (d.look, d.cut) {
-        (Look::Plain, None) => "Outside view",
-        (Look::Plain, Some(_)) => "Section, cut open for viewing only",
-        (Look::Net, _) => "Parts of one net, tinted",
-        (Look::Heat, _) => "Temperature, painted on",
-        (Look::Cells, _) => "Voltage, painted on",
+        (Look::Plain, None) => format!("Outside view, {}", lens(d)),
+        (Look::Plain, Some(_)) => format!("Section, cut open for viewing only, {}", lens(d)),
+        (Look::Parts, _) if d.by_electrons() => format!("Colour added by part, over a {}", lens(d)),
+        (Look::Parts, _) => "Colour added by part".into(),
+        (Look::Net, _) => "Parts of one net, tinted".into(),
+        (Look::Heat, _) => "Temperature, painted on".into(),
+        (Look::Cells, _) => "Voltage, painted on".into(),
     };
+    let [measured, sheet, calculated, chosen] = look::count();
+    let surfaces = format!(
+        "L1 shapes. Surfaces: {measured} measured, {sheet} from data sheets, {calculated} calculated, {chosen} \
+         chosen, L0"
+    );
     let (source, evidence) = match (d.look, d.clock.span) {
-        (Look::Plain | Look::Net, _) => (
-            "Static drawings: board file, package table, layout file",
-            "L1, dimensioned geometry; most surface colours are chosen, L0",
-        ),
+        (Look::Plain | Look::Net | Look::Parts, _) => {
+            ("Static drawings: board file, package table, layout file", surfaces.as_str())
+        }
         (Look::Heat, Span::Warming) => {
             ("Recorded run, reduced model between full reads", "L2, awaiting an independent review")
         }
@@ -107,7 +167,7 @@ pub fn status(d: &Desk) -> Status {
     Status {
         run: r.name.clone(),
         run_digest: r.done.digest.to_string(),
-        observation: observation.into(),
+        observation,
         source: source.into(),
         evidence: evidence.into(),
         time: d.instant(),
@@ -242,7 +302,8 @@ impl Controls {
                 d.zoom(z, 0.0, 0.0);
             }
         }
-        let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7];
+        let numbers =
+            [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8];
         for (k, key) in numbers.into_iter().enumerate() {
             if hit(key) {
                 d.go(k);
@@ -294,9 +355,8 @@ impl Controls {
                 });
             });
         });
-        if d.look == Look::Heat || d.look == Look::Cells {
-            legend(ui, d, area);
-        }
+        // Below the panel, however many lines it has.
+        legend(ui, d, area, shown.response.rect.bottom() + 6.0);
         self.places.push(("Header".into(), shown.response.rect));
         shown.response.rect.bottom()
     }
@@ -356,6 +416,19 @@ impl Controls {
                 text += " Seen on the cut face.";
             }
             ui.add(Label::new(RichText::new(text).font(regular(12.5)).color(DIM)).wrap());
+            if let Some(why) = seen_as(d, e.kind, &e.name, p.on_cut) {
+                ui.add(Label::new(RichText::new(why).font(regular(12.5)).color(DIM)).wrap());
+            }
+            if d.look == Look::Plain {
+                let extra = if d.by_electrons() { note_electrons(e.kind) } else { note(e.kind, &e.name) };
+                if let Some(extra) = extra {
+                    let text = format!("For the eye only: {extra}. No solver reads it.");
+                    ui.add(Label::new(RichText::new(text).font(regular(12.5)).color(DIM)).wrap());
+                }
+                if let Some(text) = surface(d, &p) {
+                    ui.add(Label::new(RichText::new(text).font(regular(12.0)).color(DIM)).wrap());
+                }
+            }
             for (name, value, source) in readings(d) {
                 ui.add_space(2.0);
                 ui.horizontal(|ui| {
@@ -738,7 +811,7 @@ impl Controls {
             };
             set(ui, "Around", &mut lamp.turn, -180.0..=180.0, 180.0 / full, "°");
             set(ui, "Height", &mut lamp.height, -85.0..=85.0, 180.0 / full, "°");
-            set(ui, "Strength", &mut lamp.power, 0.0..=10.0, 1.0, "");
+            set(ui, "Strength", &mut lamp.power, 0.0..=60.0, 1.0, "");
         }
         ui.horizontal(|ui| {
             ui.add_sized([70.0, 20.0], Label::new(RichText::new("Room").color(DIM)));
@@ -764,8 +837,14 @@ impl Controls {
             }
         });
         if let Some(c) = d.cut {
-            let axis = c.normal.iter().position(|n| *n != 0.0).unwrap_or(2);
-            row(ui, &format!("Plane at {}", ["x", "y", "z"][axis]), &metres(c.at[axis]));
+            if c.normal[0] * c.normal[1] != 0.0 {
+                // Between the two axes of the board: how far its line is turned from the x axis.
+                let turned = (-c.normal[0] / c.normal[1]).atan().to_degrees();
+                row(ui, "Plane", &format!("upright, turned by {turned:.0}° from x"));
+            } else {
+                let axis = c.normal.iter().position(|n| *n != 0.0).unwrap_or(2);
+                row(ui, &format!("Plane at {}", ["x", "y", "z"][axis]), &metres(c.at[axis]));
+            }
             let step = d.orbit.distance * 0.02;
             ui.horizontal(|ui| {
                 if self.button(ui, "Deeper").clicked() {
@@ -779,7 +858,7 @@ impl Controls {
         }
         para(
             ui,
-            "The cut goes through the selected point and is only a way of looking: the run was solved with everything whole. Proportions are real. The insulation between the memory cells is left out so that they can be seen.",
+            "The cut goes through the selected point and is only a way of looking: the run was solved with everything whole. Proportions are real. In the electron picture the oxide between the memory cells is etched back by 80 nm, as is usual, so that they can be seen.",
         );
     }
     fn export(&mut self, ui: &mut Ui, d: &mut Desk) {
@@ -817,6 +896,26 @@ impl Controls {
     }
 }
 
+/// What a view shows, why it looks as it does, and what in it is assumed.
+fn seen_as(d: &Desk, kind: &str, name: &str, on_cut: bool) -> Option<&'static str> {
+    const PACKAGE: [&str; 5] = ["solder", "bump", "via", "trace", "package"];
+    let die = matches!(kind, "cell" | "insulator");
+    Some(if d.by_electrons() && die && d.cut.is_some() {
+        "These parts are smaller than a wavelength of light, 550 nm, so light cannot show them, however strong the lens. This is computed instead: what a microscope would record that scans the section with electrons. The section is as a beam of ions would cut it. Bright means that many electrons come out: from heavy or conducting material, from slopes and from edges. Gaps are dark because electrons get caught in them."
+    } else if d.by_electrons() && die {
+        "These parts are smaller than a wavelength of light, 550 nm, so light cannot show them, however strong the lens. This is computed instead: what a microscope would record that scans the surface with electrons. Bright means that many electrons come out: from slopes and edges above all."
+    } else if d.by_electrons() {
+        return None;
+    } else if die {
+        "The wiring side of the bare chip. Nothing here is coloured: some light comes back from the top of the clear oxide, some from the silicon or the memory cells below it, and the two cancel in some colours and add up in others. Which ones depends on the thickness and on the angle, so the colours change as you turn it. They are calculated; the thickness, 1.8 µm, is assumed. A finished chip has more layers of wiring on top."
+    } else if on_cut && PACKAGE.contains(&kind) && !name.ends_with("joint") {
+        "The package cut open and polished, as under a light microscope: from the middle of a solder ball to the middle of the post that it feeds. Current comes up through the ball and the via, runs along a trace that lies mostly beside the cut, and enters the chip through the post. Assumed are the glass cloth in the substrate, the grey balls of silica in the black compound, and the grain of the solder. Between package and board there is only air: the package file has no filling there."
+    } else if on_cut && name == "plane In1.Cu" {
+        "The sheet of copper that carries the current back, seen from below. All that lies under it is taken away for this view. The round gaps let vias of other nets pass without touching it."
+    } else {
+        return None;
+    })
+}
 fn other(d: &Desk) -> &super::Run {
     &d.runs[(d.shown + 1) % d.runs.len()]
 }
@@ -925,10 +1024,6 @@ fn about(ui: &mut Ui, d: &Desk) {
         ui,
         "The board is a made-up reference design. Its copper, vias and layers come from a board file, the package from a table of positions, the cells from a layout file. The memory device stands for no product.",
     );
-    para(
-        ui,
-        "Copper has measured optical constants. The other colours, the capacitor bodies and the solder shapes are chosen to look right.",
-    );
     let r = &d.run().done.receipt;
     row(ui, "Receipt", d.run().done.digest.short().as_str());
     row(ui, "Source", r.source.short().as_str());
@@ -936,11 +1031,44 @@ fn about(ui: &mut Ui, d: &Desk) {
     row(ui, "Evidence", "L2");
     para(ui, &r.evidence);
     para(ui, "No network is used.");
+    head(ui, "Where the look comes from");
+    para(
+        ui,
+        "Solder fillets, ink, laser marks, glass cloth, grain and rounded edges are drawn for the eye. The solvers use the plain shapes of the files.",
+    );
+    let mut last = "";
+    for c in look::CARDS {
+        if c.surface != last {
+            ui.add_space(4.0);
+            ui.label(RichText::new(c.surface).font(medium(13.0)).color(TEXT));
+            last = c.surface;
+        }
+        let what = if c.what == "all" { String::new() } else { format!("{}: ", sentence(c.what)) };
+        para(ui, &format!("{what}{}. {}: {}.", c.value, sentence(c.level.words()), c.source));
+    }
 }
-fn legend(ui: &Ui, d: &Desk, area: Rect) {
+fn legend(ui: &Ui, d: &Desk, area: Rect, top: f32) {
     let p = ui.painter();
     let wide = 190.0;
-    let at = pos2(area.right() - 14.0 - wide - 14.0, area.top() + 150.0);
+    let at = pos2(area.right() - 14.0 - wide - 14.0, top);
+    match d.look {
+        Look::Plain | Look::Net => return,
+        Look::Parts => {
+            p.rect_filled(
+                Rect::from_min_size(at, vec2(wide + 14.0, 32.0 + 20.0 * PARTS.len() as f32)),
+                4.0,
+                BACK,
+            );
+            p.text(at + vec2(7.0, 6.0), Align2::LEFT_TOP, "Added colour", regular(12.5), DIM);
+            for (k, (name, colour)) in PARTS.iter().enumerate() {
+                let y = 28.0 + 20.0 * k as f32;
+                p.rect_filled(Rect::from_min_size(at + vec2(7.0, y + 2.0), vec2(12.0, 12.0)), 2.0, *colour);
+                p.text(at + vec2(27.0, y), Align2::LEFT_TOP, *name, regular(12.5), TEXT);
+            }
+            return;
+        }
+        Look::Heat | Look::Cells => {}
+    }
     let r = Rect::from_min_size(at, vec2(wide + 14.0, 50.0));
     p.rect_filled(r, 4.0, BACK);
     let strip = Rect::from_min_size(at + vec2(7.0, 9.0), vec2(wide, 9.0));
@@ -992,12 +1120,13 @@ fn caption(ui: &Ui, d: &Desk, area: Rect, samples: u32) {
     let lines = [
         format!("{}. {}. {}.", s.observation, s.source, s.evidence),
         format!(
-            "Run {} ({}), {}, {}. {} across at the focus, {samples} samples per pixel.",
+            "Run {} ({}), {}, {}. {} across at the focus, {}.",
             s.run,
             &s.run_digest[..12.min(s.run_digest.len())],
             s.time,
             s.playback,
-            metres(s.field_width_m)
+            metres(s.field_width_m),
+            if samples < 2 { "in motion, smoothed".into() } else { format!("{samples} samples per pixel") }
         ),
     ];
     let bar = Rect::from_min_max(pos2(area.left(), area.bottom() - 46.0), area.max);
@@ -1012,9 +1141,7 @@ fn caption(ui: &Ui, d: &Desk, area: Rect, samples: u32) {
         );
     }
     scale_bar(ui, d, pos2(area.left() + 20.0, bar.top() - 14.0));
-    if d.look == Look::Heat || d.look == Look::Cells {
-        legend(ui, d, area);
-    }
+    legend(ui, d, area, area.top() + 150.0);
 }
 
 #[derive(Clone, Copy)]

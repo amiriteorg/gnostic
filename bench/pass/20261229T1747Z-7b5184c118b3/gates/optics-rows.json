@@ -1,0 +1,1154 @@
+[
+  {
+    "scene": "copper-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 4,
+    "seconds": 0.006,
+    "rms": 0.4804320616063133,
+    "mean": 0.005162199544510138
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 16,
+    "seconds": 0.03,
+    "rms": 0.2399211055544359,
+    "mean": -0.002394419434549877
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 64,
+    "seconds": 0.123,
+    "rms": 0.12068159729021655,
+    "mean": -0.0007601380085795473
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 256,
+    "seconds": 0.488,
+    "rms": 0.061557760930589026,
+    "mean": -0.0007139557896642668
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4,
+    "seconds": 0.007624584,
+    "rms": 0.25446714850170826,
+    "mean": 0.00038168875862520935
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16,
+    "seconds": 0.002287541,
+    "rms": 0.12751993039841295,
+    "mean": -0.0014287224381179797
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 64,
+    "seconds": 0.008076,
+    "rms": 0.06397558456086465,
+    "mean": -0.00013007261100861367
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 256,
+    "seconds": 0.029350709,
+    "rms": 0.032225182751744096,
+    "mean": -0.00013104472187164262
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 1024,
+    "seconds": 0.098710875,
+    "rms": 0.016514741505025705,
+    "mean": -0.0001481813115455921
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4096,
+    "seconds": 0.364417458,
+    "rms": 0.0094376224555234,
+    "mean": -0.00004739954531662871
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16384,
+    "seconds": 1.3822860829999999,
+    "rms": 0.006277841305802392,
+    "mean": -0.000015146401447618807
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 16,
+    "seconds": 0.011795292,
+    "rms": 0.1291511843261492,
+    "mean": 0.00003381259260804015
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 64,
+    "seconds": 0.046774625,
+    "rms": 0.06419503003678849,
+    "mean": -0.0004128616591069223
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 256,
+    "seconds": 0.172238916,
+    "rms": 0.031761791790865315,
+    "mean": 0.00013362204557743063
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 1024,
+    "seconds": 0.667114834,
+    "rms": 0.016456753165450578,
+    "mean": 0.00010552668464391957
+  },
+  {
+    "scene": "copper-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 4096,
+    "seconds": 2.678976375,
+    "rms": 0.00919843114563485,
+    "mean": 0.00006043074514860969
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 4,
+    "seconds": 0.005,
+    "rms": 0.17123298934930323,
+    "mean": 0.0016169827815111226
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 16,
+    "seconds": 0.019,
+    "rms": 0.08351698446629231,
+    "mean": 0.00032289934997353775
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 64,
+    "seconds": 0.068,
+    "rms": 0.04239165137419002,
+    "mean": -0.00006674378812343562
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 256,
+    "seconds": 0.257,
+    "rms": 0.02151666906705375,
+    "mean": -0.00015451694292289986
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4,
+    "seconds": 0.005275416,
+    "rms": 0.10254247503420831,
+    "mean": 0.0009488643697126431
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16,
+    "seconds": 0.003708917,
+    "rms": 0.05264741618610292,
+    "mean": -0.0004017081232130515
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 64,
+    "seconds": 0.012082958,
+    "rms": 0.02613996121634259,
+    "mean": -0.00014648144384266093
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 256,
+    "seconds": 0.031754541,
+    "rms": 0.013133110441504588,
+    "mean": 0.000011439442239691289
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 1024,
+    "seconds": 0.079552291,
+    "rms": 0.0068934133483029465,
+    "mean": 0.00006076670995946998
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4096,
+    "seconds": 0.314313583,
+    "rms": 0.004190518951965512,
+    "mean": -2.2830425461251025e-6
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16384,
+    "seconds": 1.240574458,
+    "rms": 0.003141073104406984,
+    "mean": 0.000035542251123565904
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 16,
+    "seconds": 0.009300208,
+    "rms": 0.05194471758343546,
+    "mean": 0.00033048491142029235
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 64,
+    "seconds": 0.031840791,
+    "rms": 0.026453422179879123,
+    "mean": 0.00013522567321522239
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 256,
+    "seconds": 0.109938625,
+    "rms": 0.0133399343186592,
+    "mean": -0.00004460770819281201
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 1024,
+    "seconds": 0.439489708,
+    "rms": 0.0070627639005242425,
+    "mean": -0.00006974495127665126
+  },
+  {
+    "scene": "copper-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 4096,
+    "seconds": 1.816578916,
+    "rms": 0.004252681537927541,
+    "mean": 0.000026029282342410198
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 4,
+    "seconds": 0.016,
+    "rms": 0.6478793395638941,
+    "mean": 0.0074637980408969185
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 16,
+    "seconds": 0.06,
+    "rms": 0.32046180552954023,
+    "mean": 0.0036982452269078703
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 64,
+    "seconds": 0.252,
+    "rms": 0.15939961036045588,
+    "mean": -0.0006801014391899507
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 256,
+    "seconds": 1.087,
+    "rms": 0.08066482670668952,
+    "mean": 0.0004040944747851771
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4,
+    "seconds": 0.008528125,
+    "rms": 0.6448567391084881,
+    "mean": 0.0016001983050155655
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16,
+    "seconds": 0.012364416,
+    "rms": 0.3207733592660461,
+    "mean": -0.00263136399843944
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 64,
+    "seconds": 0.018128542,
+    "rms": 0.16297039521367815,
+    "mean": 0.0005094517291781564
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 256,
+    "seconds": 0.059039417,
+    "rms": 0.08152090487750799,
+    "mean": -0.0003408730103243718
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 1024,
+    "seconds": 0.230738916,
+    "rms": 0.040196357646737096,
+    "mean": -0.0003448260215694887
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4096,
+    "seconds": 0.950727875,
+    "rms": 0.020630659268644595,
+    "mean": -0.00010412729270181664
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16384,
+    "seconds": 3.8644905830000003,
+    "rms": 0.0112407831282946,
+    "mean": -0.00006159504566771723
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 16,
+    "seconds": 0.018237292,
+    "rms": 0.32273042906100474,
+    "mean": -0.0016353946742344583
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 64,
+    "seconds": 0.06504925,
+    "rms": 0.16004760820540756,
+    "mean": 0.0004033345369089947
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 256,
+    "seconds": 0.273020542,
+    "rms": 0.080310505247967,
+    "mean": 0.0005768274929132122
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 1024,
+    "seconds": 1.1104829999999999,
+    "rms": 0.04104895538833094,
+    "mean": -0.00006755130774371843
+  },
+  {
+    "scene": "glass-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 8192,
+    "seconds": 7.98447375,
+    "rms": 0.015007758270290855,
+    "mean": -0.00002243675142243884
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 4,
+    "seconds": 0.01,
+    "rms": 0.25849891746576875,
+    "mean": -0.0011338495380929237
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 16,
+    "seconds": 0.037,
+    "rms": 0.12673499354271545,
+    "mean": 0.0011838802077308586
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 64,
+    "seconds": 0.148,
+    "rms": 0.06507601460906054,
+    "mean": 0.00006624525968046413
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 256,
+    "seconds": 0.584,
+    "rms": 0.03180072935478993,
+    "mean": 0.00046440597186192534
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4,
+    "seconds": 0.004546125,
+    "rms": 0.2586420653528756,
+    "mean": -0.0005624202939094047
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16,
+    "seconds": 0.004642,
+    "rms": 0.12619972304122976,
+    "mean": -0.0006260516334503086
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 64,
+    "seconds": 0.016171917,
+    "rms": 0.0632839589911984,
+    "mean": -0.00024516869983293166
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 256,
+    "seconds": 0.04626,
+    "rms": 0.03210466981332417,
+    "mean": 0.0004919451859912716
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 1024,
+    "seconds": 0.175019709,
+    "rms": 0.016077127712337422,
+    "mean": 0.0001075867711173295
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4096,
+    "seconds": 0.763834292,
+    "rms": 0.009029190246366456,
+    "mean": -0.000021645965024852387
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16384,
+    "seconds": 2.917742208,
+    "rms": 0.005503554909723785,
+    "mean": -8.116526331258811e-6
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 16,
+    "seconds": 0.0073985,
+    "rms": 0.12426788642332934,
+    "mean": -0.0007521433046491222
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 64,
+    "seconds": 0.029127292,
+    "rms": 0.06448012769726919,
+    "mean": -0.000696050519481739
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 256,
+    "seconds": 0.115337292,
+    "rms": 0.03190277553329054,
+    "mean": 0.00021301466437662064
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 1024,
+    "seconds": 0.480158542,
+    "rms": 0.016293147158966157,
+    "mean": 0.000018013909770964176
+  },
+  {
+    "scene": "glass-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 8192,
+    "seconds": 6.247948833,
+    "rms": 0.006628670704873337,
+    "mean": -0.0000258337356514593
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 4,
+    "seconds": 0.013,
+    "rms": 0.39119361384489676,
+    "mean": -0.0011130764318882935
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 16,
+    "seconds": 0.051,
+    "rms": 0.2025031794424509,
+    "mean": 0.0002115393065389437
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 64,
+    "seconds": 0.203,
+    "rms": 0.1028080208284844,
+    "mean": -0.00008757438648054894
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 256,
+    "seconds": 0.82,
+    "rms": 0.0504212951727227,
+    "mean": -0.0004084469519909373
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4,
+    "seconds": 0.00620675,
+    "rms": 0.292655160899895,
+    "mean": 0.003443126121031481
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16,
+    "seconds": 0.008834542,
+    "rms": 0.14138763782445957,
+    "mean": 0.0019754472084791974
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 64,
+    "seconds": 0.0234895,
+    "rms": 0.07284927235143741,
+    "mean": 0.0023980429344943044
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 256,
+    "seconds": 0.044383084,
+    "rms": 0.036805685161994686,
+    "mean": 0.0017636245153593855
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 1024,
+    "seconds": 0.15453925,
+    "rms": 0.020203146613897667,
+    "mean": 0.0016792226713853164
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4096,
+    "seconds": 0.4798805,
+    "rms": 0.010822089664829407,
+    "mean": 0.001908217180289995
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16384,
+    "seconds": 2.014290083,
+    "rms": 0.007793170564176033,
+    "mean": 0.0018543760903906303
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 16,
+    "seconds": 0.016776958,
+    "rms": 0.13941757617593772,
+    "mean": 0.004591676340444328
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 64,
+    "seconds": 0.062594625,
+    "rms": 0.07429571694506563,
+    "mean": 0.001816499410140393
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 256,
+    "seconds": 0.270675583,
+    "rms": 0.03559112048282578,
+    "mean": 0.0017882350335747255
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 1024,
+    "seconds": 1.137220708,
+    "rms": 0.020841779743429906,
+    "mean": 0.002000008996419611
+  },
+  {
+    "scene": "measured-ball",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 4096,
+    "seconds": 4.707541375,
+    "rms": 0.010900847821687532,
+    "mean": 0.001833467352267082
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments",
+    "samples": 4,
+    "seconds": 0.005,
+    "rms": 1.5352845291433492,
+    "mean": 0.028293205826058543
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments",
+    "samples": 16,
+    "seconds": 0.024,
+    "rms": 0.7399471021218842,
+    "mean": -0.00022663840038350536
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments",
+    "samples": 64,
+    "seconds": 0.076,
+    "rms": 0.38018983268505874,
+    "mean": -0.0019074412498384374
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments",
+    "samples": 256,
+    "seconds": 0.317,
+    "rms": 0.18835028715690702,
+    "mean": 0.0022059765275244114
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4,
+    "seconds": 0.005352167,
+    "rms": 0.3207693622892425,
+    "mean": 0.00993353332287561
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16,
+    "seconds": 0.001570125,
+    "rms": 0.16057908641657226,
+    "mean": -0.00014679583394139328
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 64,
+    "seconds": 0.005789166,
+    "rms": 0.08183185323539768,
+    "mean": 0.000701917074823255
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 256,
+    "seconds": 0.017026083,
+    "rms": 0.03999645697486436,
+    "mean": 0.0017784977319876827
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 1024,
+    "seconds": 0.115976416,
+    "rms": 0.02043959158144185,
+    "mean": 0.0013516604814074462
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4096,
+    "seconds": 0.255048917,
+    "rms": 0.012014104994099346,
+    "mean": 0.0011670135175405605
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16384,
+    "seconds": 0.6886605,
+    "rms": 0.007940120227823432,
+    "mean": 0.0011102301682399673
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 16,
+    "seconds": 0.005316333,
+    "rms": 0.16010965610857789,
+    "mean": 0.0029765640365175816
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 64,
+    "seconds": 0.015659834,
+    "rms": 0.08102952709316669,
+    "mean": 0.0004801283567221759
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 256,
+    "seconds": 0.058876625,
+    "rms": 0.04066143804431395,
+    "mean": 0.0014869713101528514
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 1024,
+    "seconds": 0.263293833,
+    "rms": 0.021134624555670344,
+    "mean": 0.0011095261164257852
+  },
+  {
+    "scene": "film-normal",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 4096,
+    "seconds": 1.008551291,
+    "rms": 0.011755020075596723,
+    "mean": 0.000992050021952906
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments",
+    "samples": 4,
+    "seconds": 0.005,
+    "rms": 1.2014095429296157,
+    "mean": 0.03420237989135333
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments",
+    "samples": 16,
+    "seconds": 0.021,
+    "rms": 0.5912903740704571,
+    "mean": -0.010703541984362852
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments",
+    "samples": 64,
+    "seconds": 0.083,
+    "rms": 0.2940407990434409,
+    "mean": -0.007938531475350952
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments",
+    "samples": 256,
+    "seconds": 0.331,
+    "rms": 0.14765256784860573,
+    "mean": 0.0030634174328925123
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4,
+    "seconds": 0.003239375,
+    "rms": 0.38477226345177423,
+    "mean": -0.006866095519099669
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16,
+    "seconds": 0.002233334,
+    "rms": 0.1925945605202718,
+    "mean": -0.0004080079090282851
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 64,
+    "seconds": 0.006605542,
+    "rms": 0.10013915678784488,
+    "mean": -0.0016442285106903487
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 256,
+    "seconds": 0.025368542,
+    "rms": 0.051469697926569295,
+    "mean": -0.0007521922460723696
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 1024,
+    "seconds": 0.086210958,
+    "rms": 0.03076705151899087,
+    "mean": -0.0009502555632603382
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4096,
+    "seconds": 0.3050895,
+    "rms": 0.022801117319492727,
+    "mean": -0.001544102880769782
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16384,
+    "seconds": 0.890607542,
+    "rms": 0.020252750227144314,
+    "mean": -0.001346289246763721
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 16,
+    "seconds": 0.005822917,
+    "rms": 0.19047872034757782,
+    "mean": -0.00185648924183901
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 64,
+    "seconds": 0.016239708,
+    "rms": 0.09739097244786311,
+    "mean": -0.0023677881817932844
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 256,
+    "seconds": 0.061647584,
+    "rms": 0.051628522148709145,
+    "mean": -0.0007821932926604935
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 1024,
+    "seconds": 0.19942025,
+    "rms": 0.030840147869365408,
+    "mean": -0.0021073641916500296
+  },
+  {
+    "scene": "film-grazing",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 4096,
+    "seconds": 0.844161167,
+    "rms": 0.023188615340338486,
+    "mean": -0.0015096642467545829
+  },
+  {
+    "scene": "bumps",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 4,
+    "seconds": 0.008,
+    "rms": 0.44399900311797147,
+    "mean": 0.0025370399705415547
+  },
+  {
+    "scene": "bumps",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 16,
+    "seconds": 0.032,
+    "rms": 0.22458545519487733,
+    "mean": 0.0010831147016954201
+  },
+  {
+    "scene": "bumps",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 64,
+    "seconds": 0.126,
+    "rms": 0.11186367386419271,
+    "mean": -0.0009566451813998178
+  },
+  {
+    "scene": "bumps",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 256,
+    "seconds": 0.515,
+    "rms": 0.055965420769495254,
+    "mean": -0.000047549865278107006
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4,
+    "seconds": 0.002035292,
+    "rms": 0.2783877883688794,
+    "mean": 0.003531772756060203
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16,
+    "seconds": 0.002876417,
+    "rms": 0.14017736452223722,
+    "mean": 0.0008011715540057196
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 64,
+    "seconds": 0.010062792,
+    "rms": 0.07112713657900059,
+    "mean": 0.0009826176589931013
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 256,
+    "seconds": 0.0223905,
+    "rms": 0.03499593584785815,
+    "mean": 0.0010950305058941012
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 1024,
+    "seconds": 0.055636791,
+    "rms": 0.01825614589573933,
+    "mean": 0.0011458109089383939
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4096,
+    "seconds": 0.188044541,
+    "rms": 0.009934848553689563,
+    "mean": 0.0010923939171227914
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16384,
+    "seconds": 0.697429625,
+    "rms": 0.0062923123019106506,
+    "mean": 0.0011875281944542238
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 16,
+    "seconds": 0.011827625,
+    "rms": 0.13883706663803974,
+    "mean": 0.0013025353566857856
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 64,
+    "seconds": 0.044424292,
+    "rms": 0.07016488721979432,
+    "mean": 0.0012860607961546755
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 256,
+    "seconds": 0.17366125,
+    "rms": 0.03577326829097891,
+    "mean": 0.0011862557028405885
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 1024,
+    "seconds": 0.682375083,
+    "rms": 0.018260115147924767,
+    "mean": 0.0009223348578855095
+  },
+  {
+    "scene": "bumps",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 4096,
+    "seconds": 2.8538930000000002,
+    "rms": 0.0100019261609547,
+    "mean": 0.001117271375832063
+  },
+  {
+    "scene": "lens",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 4,
+    "seconds": 0.011,
+    "rms": 0.4284604159657597,
+    "mean": -0.004463182362937745
+  },
+  {
+    "scene": "lens",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 16,
+    "seconds": 0.041,
+    "rms": 0.2121544106326652,
+    "mean": 0.0013289940988554516
+  },
+  {
+    "scene": "lens",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 64,
+    "seconds": 0.164,
+    "rms": 0.10578296208235795,
+    "mean": 0.00026177825362427853
+  },
+  {
+    "scene": "lens",
+    "renderer": "Mitsuba 3.10.0, scalar_rgb, path integrator, 17 segments",
+    "samples": 256,
+    "seconds": 0.666,
+    "rms": 0.05390463681933267,
+    "mean": 0.0001939194615765416
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4,
+    "seconds": 0.004788375,
+    "rms": 0.3733223944269183,
+    "mean": -0.0009357793175280849
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16,
+    "seconds": 0.007972125,
+    "rms": 0.1820339623752597,
+    "mean": -0.0005531222927664947
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 64,
+    "seconds": 0.02645025,
+    "rms": 0.09347935063627726,
+    "mean": -0.000056414954063277456
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 256,
+    "seconds": 0.056464333,
+    "rms": 0.04675925811182213,
+    "mean": 0.0004191680092189287
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 1024,
+    "seconds": 0.20969375,
+    "rms": 0.02374407970636358,
+    "mean": 0.00007299218548517672
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 4096,
+    "seconds": 0.85591125,
+    "rms": 0.012049404699513374,
+    "mean": -8.329844492060978e-6
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, GPU, single precision",
+    "samples": 16384,
+    "seconds": 3.416730958,
+    "rms": 0.006944365075760126,
+    "mean": 0.000024536881783943087
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 16,
+    "seconds": 0.013511083,
+    "rms": 0.18432736271754296,
+    "mean": -0.00011241822236041088
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 64,
+    "seconds": 0.050386208,
+    "rms": 0.09193750051856411,
+    "mean": 0.00048265667794988865
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 256,
+    "seconds": 0.202832083,
+    "rms": 0.04642403337559588,
+    "mean": 0.0004954910428422998
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 1024,
+    "seconds": 0.839857916,
+    "rms": 0.023835860275621026,
+    "mean": 0.00003496316931017596
+  },
+  {
+    "scene": "lens",
+    "renderer": "gnostic, CPU, double precision",
+    "samples": 4096,
+    "seconds": 3.367206167,
+    "rms": 0.01198311286841768,
+    "mean": -0.000059690851243909826
+  }
+]

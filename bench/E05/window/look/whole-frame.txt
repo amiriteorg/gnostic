@@ -1,0 +1,29 @@
+gnostic-cli speed --moving, source 5e61a919, 2026-12-30. At each size: the samples alone, then the whole frame with the filter, median ms.
+Other programs used 2 to 10 % of the card, at the end of the repeats 34 %.
+
+Board                       480x256   1.5   2.2  960x512   2.4   4.1  1440x768   4.0   7.5  1920x1024   6.2  11.9
+Chip and capacitors         480x256   2.8   3.6  960x512   6.1   7.9  1440x768  10.7  14.5  1920x1024  17.6  23.9
+Supply pad                  480x256   2.0   2.6  960x512   5.5   9.0  1440x768  11.0  18.7  1920x1024  20.2  32.2
+Via                         480x256   1.6   2.5  960x512   4.3  10.5  1440x768   7.5  14.3  1920x1024   9.5  15.1
+Return plane from below     480x256   0.7   1.5  960x512   1.8   3.8  1440x768   4.7  10.6  1920x1024   5.9  12.4
+Package contact             480x256   3.4   4.8  960x512   5.6   7.6  1440x768  11.0  17.5  1920x1024  16.6  26.4
+Memory array                480x256   0.6   1.8  960x512   1.2   4.1  1440x768   2.7   9.4  1920x1024   3.9  10.7
+Memory cell                 480x256   1.1   2.5  960x512   2.9   5.2  1440x768   6.1  10.1  1920x1024   9.6  16.9
+
+Package contact, six more runs
+Package contact             480x256   2.1   3.0  960x512   4.5   6.3  1440x768   8.3  12.0  1920x1024  18.7  39.5
+Package contact             480x256   3.1   4.0  960x512   5.4   7.2  1440x768   8.9  12.0  1920x1024  14.6  22.4
+Package contact             480x256   3.3   4.5  960x512   6.2  10.2  1440x768  10.4  17.9  1920x1024  14.5  19.7
+Package contact             480x256   2.1   3.3  960x512   4.4   6.3  1440x768  11.4  17.7  1920x1024  15.2  24.6
+Package contact             480x256   2.1   2.9  960x512   4.4   6.3  1440x768   8.3  12.1  1920x1024  14.8  25.3
+Package contact             480x256   2.4   3.2  960x512   5.7   9.9  1440x768  10.0  17.8  1920x1024  15.1  26.9
+
+The same command before the features were split into pipelines of their own (2026-12-29, 21:49, no digest was kept; other programs were using the card)
+Board                       480x256   2.9   4.6  960x512   4.1   7.0  1440x768   5.8  12.6  1920x1024   8.4  21.2
+Chip and capacitors         480x256   4.6   6.6  960x512   8.5  11.9  1440x768  14.6  22.5  1920x1024  22.5  34.9
+Supply pad                  480x256   2.8   4.2  960x512   5.7   9.3  1440x768  10.2  18.8  1920x1024  17.7  30.1
+Via                         480x256   2.4   3.8  960x512   4.8   8.3  1440x768   9.2  17.2  1920x1024  15.0  28.1
+Return plane from below     480x256   1.6   3.0  960x512   2.9   6.3  1440x768   4.9  12.2  1920x1024   8.2  20.6
+Package contact             480x256   4.5   6.2  960x512   8.1  12.3  1440x768  14.0  21.6  1920x1024  22.3  34.6
+Memory array                480x256   0.5   1.9  960x512   1.5   5.2  1440x768   2.9   9.4  1920x1024   4.6  17.1
+Memory cell                 480x256   1.0   2.2  960x512   2.9   6.3  1440x768   6.1  13.5  1920x1024  10.5  23.1

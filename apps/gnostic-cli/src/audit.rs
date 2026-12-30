@@ -309,7 +309,7 @@ fn licences(root: &Path) -> Result<Vec<Gate>, String> {
     }
     let covered: BTreeSet<_> = reg.items.iter().flat_map(|i| &i.files).cloned().collect();
     let mut loose = vec![];
-    for dir in ["assets/fonts", "fixtures/browser/inputs"] {
+    for dir in ["assets/fonts", "fixtures/browser/inputs", "bench/E05/look/nk"] {
         for f in fs::read_dir(root.join(dir)).map_err(|e| format!("{dir}: {e}"))?.flatten() {
             let path = format!("{dir}/{}", f.file_name().to_string_lossy());
             if !path.ends_with(".DS_Store") && !covered.contains(&path) {

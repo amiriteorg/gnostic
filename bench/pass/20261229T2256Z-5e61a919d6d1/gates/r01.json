@@ -1,0 +1,395 @@
+{
+  "schema": 1,
+  "case": "r01",
+  "command": "verify r01 --refine 1 --report bench/pass/20261229T2256Z-5e61a919d6d1/gates --require-ledgers",
+  "refine": 1,
+  "source": "5e61a919d6d109400ef0627ae6f633c0eff09222a1720a29617fcd28bea9d29f",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 0.076074167,
+  "passed": 39,
+  "gates": [
+    {
+      "case": "1 A",
+      "name": "monolithic: largest temperature error",
+      "unit": "K",
+      "expected": 1e-6,
+      "actual": 4.0480261986886035e-7,
+      "rule": "AtMost",
+      "basis": "docket 03 table"
+    },
+    {
+      "case": "1 A",
+      "name": "monolithic against the closed form at 20 s",
+      "unit": "K",
+      "expected": 1e-9,
+      "actual": 6.821210263296962e-13,
+      "rule": "AtMost",
+      "basis": "closed form"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 100 ms windows: largest temperature error",
+      "unit": "K",
+      "expected": 0.00001,
+      "actual": 2.862736891984241e-7,
+      "rule": "AtMost",
+      "basis": "docket 03 table"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 100 ms windows: error falls with the window",
+      "unit": "K",
+      "expected": 1.7976931348623157e+308,
+      "actual": 1.1852893067043624e-7,
+      "rule": "AtMost",
+      "basis": "against the monolithic run"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 100 ms windows: supply work",
+      "unit": "J",
+      "expected": 213.6485891710565,
+      "actual": 213.64858917371444,
+      "rule": {
+        "Within": 0.0021364858917105652
+      },
+      "basis": "monolithic run"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 100 ms windows: energy out of balance",
+      "unit": "J",
+      "expected": 0.21364858917371446,
+      "actual": 1.2789769243681803e-12,
+      "rule": "AtMost",
+      "basis": "0.1% of the supply work"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 50 ms windows: largest temperature error",
+      "unit": "K",
+      "expected": 0.00001,
+      "actual": 3.751723625100567e-7,
+      "rule": "AtMost",
+      "basis": "docket 03 table"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 50 ms windows: error falls with the window",
+      "unit": "K",
+      "expected": 1.1852893067043624e-7,
+      "actual": 2.9630257358803647e-8,
+      "rule": "AtMost",
+      "basis": "against the monolithic run"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 50 ms windows: supply work",
+      "unit": "J",
+      "expected": 213.6485891710565,
+      "actual": 213.64858917171918,
+      "rule": {
+        "Within": 0.0021364858917105652
+      },
+      "basis": "monolithic run"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 50 ms windows: energy out of balance",
+      "unit": "J",
+      "expected": 0.2136485891717192,
+      "actual": 3.922195901395753e-12,
+      "rule": "AtMost",
+      "basis": "0.1% of the supply work"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 25 ms windows: largest temperature error",
+      "unit": "K",
+      "expected": 0.00001,
+      "actual": 3.973954676439462e-7,
+      "rule": "AtMost",
+      "basis": "docket 03 table"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 25 ms windows: error falls with the window",
+      "unit": "K",
+      "expected": 2.9630257358803647e-8,
+      "actual": 7.407152224914171e-9,
+      "rule": "AtMost",
+      "basis": "against the monolithic run"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 25 ms windows: supply work",
+      "unit": "J",
+      "expected": 213.6485891710565,
+      "actual": 213.64858917122976,
+      "rule": {
+        "Within": 0.0021364858917105652
+      },
+      "basis": "monolithic run"
+    },
+    {
+      "case": "1 A",
+      "name": "partitioned, 25 ms windows: energy out of balance",
+      "unit": "J",
+      "expected": 0.21364858917122975,
+      "actual": 8.640199666842818e-12,
+      "rule": "AtMost",
+      "basis": "0.1% of the supply work"
+    },
+    {
+      "case": "1 A",
+      "name": "windows rejected when one is forced at 1 s",
+      "unit": "1",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "13B"
+    },
+    {
+      "case": "1 A",
+      "name": "history after the forced rejection is identical",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "13B"
+    },
+    {
+      "case": "1 A",
+      "name": "power feedback has the right direction",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "13A"
+    },
+    {
+      "case": "1 A",
+      "name": "frozen feedback at 20 s",
+      "unit": "K",
+      "expected": 319.8652410600183,
+      "actual": 319.86524106001866,
+      "rule": {
+        "Within": 0.00001
+      },
+      "basis": "closed form"
+    },
+    {
+      "case": "1 A",
+      "name": "frozen feedback tends to 320 K (at 100 s)",
+      "unit": "K",
+      "expected": 320.0,
+      "actual": 319.9999999997222,
+      "rule": {
+        "Within": 0.00001
+      },
+      "basis": "13B"
+    },
+    {
+      "case": "1 A",
+      "name": "active feedback differs from the frozen control",
+      "unit": "K",
+      "expected": 1.0,
+      "actual": 1.6553712026399126,
+      "rule": "AtLeast",
+      "basis": "13B"
+    },
+    {
+      "case": "10 V",
+      "name": "monolithic: largest temperature error",
+      "unit": "K",
+      "expected": 1e-6,
+      "actual": 3.8520414591403096e-7,
+      "rule": "AtMost",
+      "basis": "docket 03 table"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 100 ms windows: largest temperature error",
+      "unit": "K",
+      "expected": 0.00001,
+      "actual": 4.331728860051953e-7,
+      "rule": "AtMost",
+      "basis": "docket 03 table"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 100 ms windows: error falls with the window",
+      "unit": "K",
+      "expected": 1.7976931348623157e+308,
+      "actual": 1.0691616125768633e-7,
+      "rule": "AtMost",
+      "basis": "against the monolithic run"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 100 ms windows: supply work",
+      "unit": "J",
+      "expected": 188.62354425349648,
+      "actual": 188.62354425584445,
+      "rule": {
+        "Within": 0.0018862354425349648
+      },
+      "basis": "monolithic run"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 100 ms windows: energy out of balance",
+      "unit": "J",
+      "expected": 0.18862354425584446,
+      "actual": 7.958078640513122e-13,
+      "rule": "AtMost",
+      "basis": "0.1% of the supply work"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 50 ms windows: largest temperature error",
+      "unit": "K",
+      "expected": 0.00001,
+      "actual": 3.8703484506186214e-7,
+      "rule": "AtMost",
+      "basis": "docket 03 table"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 50 ms windows: error falls with the window",
+      "unit": "K",
+      "expected": 1.0691616125768633e-7,
+      "actual": 2.6729821911430918e-8,
+      "rule": "AtMost",
+      "basis": "against the monolithic run"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 50 ms windows: supply work",
+      "unit": "J",
+      "expected": 188.62354425349648,
+      "actual": 188.62354425408512,
+      "rule": {
+        "Within": 0.0018862354425349648
+      },
+      "basis": "monolithic run"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 50 ms windows: energy out of balance",
+      "unit": "J",
+      "expected": 0.18862354425408512,
+      "actual": 2.8421709430404007e-12,
+      "rule": "AtMost",
+      "basis": "0.1% of the supply work"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 25 ms windows: largest temperature error",
+      "unit": "K",
+      "expected": 0.00001,
+      "actual": 3.856682155856106e-7,
+      "rule": "AtMost",
+      "basis": "docket 03 table"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 25 ms windows: error falls with the window",
+      "unit": "K",
+      "expected": 2.6729821911430918e-8,
+      "actual": 6.682626008114312e-9,
+      "rule": "AtMost",
+      "basis": "against the monolithic run"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 25 ms windows: supply work",
+      "unit": "J",
+      "expected": 188.62354425349648,
+      "actual": 188.62354425366595,
+      "rule": {
+        "Within": 0.0018862354425349648
+      },
+      "basis": "monolithic run"
+    },
+    {
+      "case": "10 V",
+      "name": "partitioned, 25 ms windows: energy out of balance",
+      "unit": "J",
+      "expected": 0.18862354425366595,
+      "actual": 2.6432189770275727e-12,
+      "rule": "AtMost",
+      "basis": "0.1% of the supply work"
+    },
+    {
+      "case": "10 V",
+      "name": "windows rejected when one is forced at 1 s",
+      "unit": "1",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "13B"
+    },
+    {
+      "case": "10 V",
+      "name": "history after the forced rejection is identical",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "13B"
+    },
+    {
+      "case": "10 V",
+      "name": "power feedback has the right direction",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "13A"
+    },
+    {
+      "case": "10 V",
+      "name": "frozen feedback at 20 s",
+      "unit": "K",
+      "expected": 319.8652410600183,
+      "actual": 319.86524106001866,
+      "rule": {
+        "Within": 0.00001
+      },
+      "basis": "closed form"
+    },
+    {
+      "case": "10 V",
+      "name": "frozen feedback tends to 320 K (at 100 s)",
+      "unit": "K",
+      "expected": 320.0,
+      "actual": 319.9999999997222,
+      "rule": {
+        "Within": 0.00001
+      },
+      "basis": "13B"
+    },
+    {
+      "case": "10 V",
+      "name": "active feedback differs from the frozen control",
+      "unit": "K",
+      "expected": 1.0,
+      "actual": 1.3394596729838213,
+      "rule": "AtLeast",
+      "basis": "13B"
+    }
+  ]
+}

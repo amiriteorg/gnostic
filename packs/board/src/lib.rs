@@ -1,10 +1,13 @@
 //! P10. The circuit board: its layers, its copper, and what current and heat meet on the way.
 pub mod copper;
+pub mod dress;
 pub mod grid;
 pub mod heat;
 pub mod kicad;
+pub mod look;
 pub mod package;
 pub mod power;
+pub mod scan;
 pub mod scene;
 pub mod section;
 pub mod sexpr;
@@ -22,6 +25,8 @@ pub struct Reference {
     pub board: kicad::Board,
     pub slotted: kicad::Board,
     pub package: package::Package,
+    /// For the eye only.
+    pub marking: package::Marking,
 }
 impl Reference {
     pub fn read(f: &Fixtures) -> Result<Self, String> {
@@ -30,6 +35,7 @@ impl Reference {
             board: board("board")?,
             slotted: board("board-slot")?,
             package: package::Package::read(&f.text("board-read-01/memory-16.json")?)?,
+            marking: package::Marking::read(&f.text("board-read-01/marking.json")?)?,
         })
     }
 }

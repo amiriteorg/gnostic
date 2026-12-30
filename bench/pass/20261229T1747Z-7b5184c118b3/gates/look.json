@@ -1,0 +1,515 @@
+{
+  "schema": 1,
+  "case": "look",
+  "command": "verify look --refine 1 --report bench/pass/20261229T1747Z-7b5184c118b3/gates",
+  "refine": 1,
+  "source": "7b5184c118b3e9623bcf921073dcb10252264b56ee9968b8b5509a03c1999d2b",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 439.851021208,
+  "passed": 50,
+  "gates": [
+    {
+      "case": "E05 solids",
+      "name": "volume of the balls",
+      "unit": "mm3",
+      "expected": 0.5707226654021458,
+      "actual": 0.5707226654021459,
+      "rule": {
+        "Within": 1e-9
+      },
+      "basis": "by hand"
+    },
+    {
+      "case": "E05 solids",
+      "name": "light in a closed hole under a sky of 1, on the graphics card",
+      "unit": "",
+      "expected": 0.0001,
+      "actual": 5.606358740806172e-6,
+      "rule": "AtMost",
+      "basis": "0 in double precision; single precision may lose a ray at a corner, far below the 2 % of docket 5"
+    },
+    {
+      "case": "E05 Board",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Board",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.001235271493207987,
+      "rule": "AtMost",
+      "basis": "single against double precision; 1 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Board",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.02758084404536524,
+      "rule": "AtMost",
+      "basis": "docket 5; 65536 and 32768 samples, own noise 1.8e-2 and 2.5e-2, no denoising"
+    },
+    {
+      "case": "E05 Board",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9997610113492694,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 65536 and 32768 samples, own noise 1.8e-2 and 2.5e-2, no denoising"
+    },
+    {
+      "case": "E05 Chip and capacitors",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.00001388888888888889,
+      "rule": "AtMost",
+      "basis": "2 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Chip and capacitors",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.0008083587566068021,
+      "rule": "AtMost",
+      "basis": "single against double precision; 0 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Chip and capacitors",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.017005382754087032,
+      "rule": "AtMost",
+      "basis": "docket 5; 65536 and 32768 samples, own noise 1.1e-2 and 1.5e-2, no denoising"
+    },
+    {
+      "case": "E05 Chip and capacitors",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0001415922699142,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 65536 and 32768 samples, own noise 1.1e-2 and 1.5e-2, no denoising"
+    },
+    {
+      "case": "E05 Supply pad",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.00002777777777777778,
+      "rule": "AtMost",
+      "basis": "4 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Supply pad",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.0014768221148585873,
+      "rule": "AtMost",
+      "basis": "single against double precision; 0 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Supply pad",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0144777446790234,
+      "rule": "AtMost",
+      "basis": "docket 5; 65536 and 32768 samples, own noise 8.3e-3 and 1.2e-2, no denoising"
+    },
+    {
+      "case": "E05 Supply pad",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0000172182858502,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 65536 and 32768 samples, own noise 8.3e-3 and 1.2e-2, no denoising"
+    },
+    {
+      "case": "E05 Via",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.000020833333333333333,
+      "rule": "AtMost",
+      "basis": "3 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Via",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.0017024591038675451,
+      "rule": "AtMost",
+      "basis": "single against double precision; 1 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Via",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.009767960288263128,
+      "rule": "AtMost",
+      "basis": "docket 5; 41696 and 20848 samples, own noise 5.6e-3 and 8.0e-3, no denoising"
+    },
+    {
+      "case": "E05 Via",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9996696609303255,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 41696 and 20848 samples, own noise 5.6e-3 and 8.0e-3, no denoising"
+    },
+    {
+      "case": "E05 Return plane from below",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.00001388888888888889,
+      "rule": "AtMost",
+      "basis": "2 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Return plane from below",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.00022121318688009918,
+      "rule": "AtMost",
+      "basis": "single against double precision; 0 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Return plane from below",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.009641451399337343,
+      "rule": "AtMost",
+      "basis": "docket 5; 13120 and 6560 samples, own noise 5.6e-3 and 8.0e-3, no denoising"
+    },
+    {
+      "case": "E05 Return plane from below",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9994003541865313,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 13120 and 6560 samples, own noise 5.6e-3 and 8.0e-3, no denoising"
+    },
+    {
+      "case": "E05 Package contact",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Package contact",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.00014738541906573902,
+      "rule": "AtMost",
+      "basis": "single against double precision; 0 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Package contact",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.008106340330755952,
+      "rule": "AtMost",
+      "basis": "docket 5; 57728 and 28864 samples, own noise 5.6e-3 and 7.9e-3, no denoising"
+    },
+    {
+      "case": "E05 Package contact",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0000917112336352,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 57728 and 28864 samples, own noise 5.6e-3 and 7.9e-3, no denoising"
+    },
+    {
+      "case": "E05 Memory array",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.00036805555555555555,
+      "rule": "AtMost",
+      "basis": "53 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Memory array",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.00015091436247503177,
+      "rule": "AtMost",
+      "basis": "single against double precision; 0 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Memory array",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.010891010342377971,
+      "rule": "AtMost",
+      "basis": "docket 5; 40960 and 20480 samples, own noise 5.6e-3 and 8.0e-3, no denoising"
+    },
+    {
+      "case": "E05 Memory array",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9982717625043835,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 40960 and 20480 samples, own noise 5.6e-3 and 8.0e-3, no denoising"
+    },
+    {
+      "case": "E05 Memory cell",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.00004861111111111111,
+      "rule": "AtMost",
+      "basis": "7 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Memory cell",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.00020289344234993397,
+      "rule": "AtMost",
+      "basis": "single against double precision; 0 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Memory cell",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.01028231624838623,
+      "rule": "AtMost",
+      "basis": "docket 5; 40352 and 20176 samples, own noise 5.7e-3 and 8.0e-3, no denoising"
+    },
+    {
+      "case": "E05 Memory cell",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9995363745174777,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 40352 and 20176 samples, own noise 5.7e-3 and 8.0e-3, no denoising"
+    },
+    {
+      "case": "E05 Inside the supply pad",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Inside the supply pad",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.0008707650697770701,
+      "rule": "AtMost",
+      "basis": "single against double precision; 0 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Inside the supply pad",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.1446545453600788,
+      "rule": "AtMost",
+      "basis": "docket 5; 65536 and 32768 samples, own noise 8.5e-2 and 1.2e-1, no denoising"
+    },
+    {
+      "case": "E05 Inside the supply pad",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9993058454478736,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 65536 and 32768 samples, own noise 8.5e-2 and 1.2e-1, no denoising"
+    },
+    {
+      "case": "E05 Chip and capacitors, as it looks",
+      "name": "pixels with a part farther than 45 um from its place in the plain solids",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 144000 pixels, {}; 192 show another part or place; ink, solder and capacitors are left out"
+    },
+    {
+      "case": "E05 Chip and capacitors, as it looks",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.000020833333333333333,
+      "rule": "AtMost",
+      "basis": "3 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Chip and capacitors, as it looks",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.004209511573027028,
+      "rule": "AtMost",
+      "basis": "single against double precision; 0 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Chip and capacitors, as it looks",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.01968527570038553,
+      "rule": "AtMost",
+      "basis": "docket 5; 65536 and 32768 samples, own noise 1.1e-2 and 1.6e-2, no denoising"
+    },
+    {
+      "case": "E05 Chip and capacitors, as it looks",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0007734639817156,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 65536 and 32768 samples, own noise 1.1e-2 and 1.6e-2, no denoising"
+    },
+    {
+      "case": "E05 Supply pad, as it looks",
+      "name": "pixels with a part farther than 45 um from its place in the plain solids",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 144000 pixels, {}; 470 show another part or place; ink, solder and capacitors are left out"
+    },
+    {
+      "case": "E05 Supply pad, as it looks",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.000041666666666666665,
+      "rule": "AtMost",
+      "basis": "6 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Supply pad, as it looks",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.00140190389645443,
+      "rule": "AtMost",
+      "basis": "single against double precision; 0 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Supply pad, as it looks",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.009671743750977077,
+      "rule": "AtMost",
+      "basis": "docket 5; 47872 and 23936 samples, own noise 5.7e-3 and 8.1e-3, no denoising"
+    },
+    {
+      "case": "E05 Supply pad, as it looks",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.000515994437951,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 47872 and 23936 samples, own noise 5.7e-3 and 8.1e-3, no denoising"
+    },
+    {
+      "case": "E05 Via, as it looks",
+      "name": "pixels with a part farther than 45 um from its place in the plain solids",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.00001388888888888889,
+      "rule": "AtMost",
+      "basis": "2 of 144000 pixels, {(\"track\", \"pad\"): 2}; 5094 show another part or place; ink, solder and capacitors are left out"
+    },
+    {
+      "case": "E05 Via, as it looks",
+      "name": "pixels where screen and reference name different things",
+      "unit": "",
+      "expected": 0.001,
+      "actual": 0.00003472222222222222,
+      "rule": "AtMost",
+      "basis": "5 of 144000 pixels, all on edges"
+    },
+    {
+      "case": "E05 Via, as it looks",
+      "name": "largest error in the place of a face",
+      "unit": "px",
+      "expected": 0.02,
+      "actual": 0.01604270953956717,
+      "rule": "AtMost",
+      "basis": "single against double precision; 2 pixels graze an edge of the part itself"
+    },
+    {
+      "case": "E05 Via, as it looks",
+      "name": "screen against the double-precision path reference, RMS radiance",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.03301069231447694,
+      "rule": "AtMost",
+      "basis": "docket 5; 28320 and 14160 samples, own noise 5.8e-3 and 8.1e-3, no denoising"
+    },
+    {
+      "case": "E05 Via, as it looks",
+      "name": "mean radiance, screen over reference",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9970801560906486,
+      "rule": {
+        "Within": 0.005
+      },
+      "basis": "docket 5; 28320 and 14160 samples, own noise 5.8e-3 and 8.1e-3, no denoising"
+    }
+  ]
+}

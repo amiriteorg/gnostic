@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "case": "r01",
-  "command": "verify r01 --refine 1 --report bench/pass/20261229T0955Z-042b5ef5b403/gates --require-ledgers",
+  "command": "verify r01 --refine 1 --report bench/pass/20261229T2357Z-1d46f7525ba5/gates --require-ledgers",
   "refine": 1,
-  "source": "042b5ef5b403f9ded1b435e7bd74710bcb2b86914430ac60b53c672f784a18c2",
+  "source": "1d46f7525ba5048a635a86c16218e3c61281b391c0a5a099c06ee203afa98f68",
   "machine": "macos aarch64 Apple M5 Pro 27.2.1",
-  "seconds": 0.073971167,
+  "seconds": 0.071007208,
   "passed": 39,
   "gates": [
     {

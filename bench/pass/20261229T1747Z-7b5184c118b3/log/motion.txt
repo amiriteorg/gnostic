@@ -1,0 +1,13 @@
+pass  E05 Chip and capacitors in motion luminance in motion over that at rest                      0.984164 , expected 1.000000 within 0.020000
+pass  E05 Chip and capacitors in motion flicker of blocks while the eye creeps, RMS                0.009980 , limit 0.020000
+pass  E05 Chip and capacitors in motion luminance while the eye turns over that at rest from the same place 0.998235 , expected 1.000000 within 0.020000
+pass  E05 Chip and capacitors in motion largest change of a block from frame to frame after the eye stopped 1.432387 L*, limit 5.000000
+pass  E05 Supply pad in motion luminance in motion over that at rest                      0.995646 , expected 1.000000 within 0.020000
+pass  E05 Supply pad in motion flicker of blocks while the eye creeps, RMS                0.006611 , limit 0.020000
+pass  E05 Supply pad in motion luminance while the eye turns over that at rest from the same place 1.004428 , expected 1.000000 within 0.020000
+pass  E05 Supply pad in motion largest change of a block from frame to frame after the eye stopped 0.569833 L*, limit 5.000000
+pass  E05 Via in motion luminance in motion over that at rest                      0.999655 , expected 1.000000 within 0.020000
+pass  E05 Via in motion flicker of blocks while the eye creeps, RMS                0.008560 , limit 0.020000
+pass  E05 Via in motion luminance while the eye turns over that at rest from the same place 1.005130 , expected 1.000000 within 0.020000
+pass  E05 Via in motion largest change of a block from frame to frame after the eye stopped 1.103621 L*, limit 5.000000
+12 of 12 gates passed. Source 7b5184c1

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Every gate of E01 to E09 on the source as it stands, in one recorded pass of about 12 minutes.
+# Every gate of E01 to E09 on the source as it stands, in one recorded pass of about a quarter of an hour.
 # Run from the workspace root: tools/pass.sh. Needs the outside tools in .tools; what is missing is recorded as not run.
 # BEFORE, if set, is a command run before each step, for example to wait for disk space.
 set -u
@@ -25,31 +25,46 @@ step E01 audit $CLI audit fixtures/browser --expect-stops 52
 step E02 format cargo fmt --all --check
 step E02 lint cargo clippy --workspace --all-targets --locked -j "$JOBS" -- -D warnings
 step E02 lint-web cargo clippy -p gnostic --lib --target wasm32-unknown-unknown --locked -j "$JOBS" -- -D warnings
-step E02 tests cargo test --workspace --locked --offline --no-fail-fast -j "$JOBS"
-gates E04 r01 1 --require-ledgers
-if [ -x .tools/prefix/bin/ngspice ]; then step E07 r04 bench/E07/r04/run.sh; fi
-if [ -d .tools/prefix/include/precice ]; then
-  step E04 precice bench/E04/r01/precice/run.sh
-  cp "$OUT/gates/r01.json" "$OUT/gates/r01-rows.json" bench/E04/r01/gates/
-  step E04 r01-table sh -c "cd bench/E04/r01 && python3 table.py"
-fi
-gates E07 line 2
-gates E07 dram 2
-gates E03 board 2
-step E03 copper $PY tools/same.py bench/E03/copper/found.json -- $PY bench/E03/copper/check.py fixtures/board-read-01/board.kicad_pcb
-step E03 section $PY tools/same.py bench/E03/line/found.txt -- $PY bench/E03/line/section.py
-gates E08 board-read-01 2 --require-ledgers
+
+# From here on whatever does not depend on something else runs at the same time, one group beside the next. Nothing
+# here measures time: frame times are taken apart from this, on a quiet machine, with `gnostic measure`.
 RUNS=target/pass-runs; rm -rf $RUNS
-step E08 run $CLI run board-read-01 --out $RUNS/base
-step E08 branch $CLI branch $RUNS/base --set heat.h_W_m2K=25 --out $RUNS/cooled
-step E08 compare $CLI compare $RUNS/base $RUNS/cooled --align physical-time
-step E08 field $PY bench/E08/heat/field.py $RUNS/base "$OUT/field.json"
-gates E05 optics 1
-gates E05 look 1
-step E06 registration bench/E06/r03/run.sh "$OUT/r03"
-step E06 trips ./target/release/gnostic trips $RUNS/base --out "$OUT/gates"
-step E09 journey ./target/release/gnostic journey $RUNS/base --out $RUNS/journey
-cp $RUNS/journey/journey.json $RUNS/journey/journey-rows.json "$OUT/gates/"
+( step E02 tests cargo test --workspace --locked --offline --no-fail-fast -j "$JOBS" ) &
+(
+  gates E04 r01 1 --require-ledgers
+  if [ -x .tools/prefix/bin/ngspice ]; then step E07 r04 bench/E07/r04/run.sh; fi
+  if [ -d .tools/prefix/include/precice ]; then
+    step E04 precice bench/E04/r01/precice/run.sh
+    cp "$OUT/gates/r01.json" "$OUT/gates/r01-rows.json" bench/E04/r01/gates/
+    step E04 r01-table sh -c "cd bench/E04/r01 && python3 table.py"
+  fi
+  gates E07 line 2
+  gates E07 dram 2
+  step E03 copper $PY tools/same.py bench/E03/copper/found.json -- $PY bench/E03/copper/check.py fixtures/board-read-01/board.kicad_pcb
+  step E03 section $PY tools/same.py bench/E03/line/found.txt -- $PY bench/E03/line/section.py
+  # These two need much memory, so one waits for the other.
+  gates E03 board 2
+  gates E08 board-read-01 2 --require-ledgers
+) &
+(
+  step E08 run $CLI run board-read-01 --out $RUNS/base
+  step E08 branch $CLI branch $RUNS/base --set heat.h_W_m2K=25 --out $RUNS/cooled
+  step E08 compare $CLI compare $RUNS/base $RUNS/cooled --align physical-time
+  step E08 field $PY bench/E08/heat/field.py $RUNS/base "$OUT/field.json" &
+  step E05 motion ./target/release/gnostic motion $RUNS/base --out $RUNS/motion --size 1920x1080 &
+  step E06 trips ./target/release/gnostic trips $RUNS/base --out "$OUT/gates" &
+  step E09 journey ./target/release/gnostic journey $RUNS/base --out $RUNS/journey &
+  wait
+  cp $RUNS/motion/motion.json $RUNS/motion/motion-rows.json "$OUT/gates/"
+  cp $RUNS/journey/journey.json $RUNS/journey/journey-rows.json "$OUT/gates/"
+) &
+(
+  gates E05 optics 1
+  step E05 die $PY bench/E05/look/die.py check
+  step E06 registration bench/E06/r03/run.sh "$OUT/r03"
+) &
+( gates E05 look 1 ) &
+wait
 rm -rf $RUNS
 [ "$($CLI source)" = "$SOURCE" ] || { echo "the source changed during the pass" | tee "$OUT/INVALID.txt"; exit 1; }
 date -u +%Y-%m-%dT%H:%M:%SZ > "$OUT/ended.txt"

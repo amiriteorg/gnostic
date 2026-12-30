@@ -1,0 +1,16 @@
+{
+ "renderer": "Mitsuba 3.10.0, scalar_rgb, volpathmis integrator, 100 segments",
+ "samples_per_half": 196608,
+ "size": [
+  80,
+  60
+ ],
+ "seconds": {
+  "196608 samples, seed 1": 221.183,
+  "196608 samples, seed 2": 236.481,
+  "4 samples, seed 54": 0.005,
+  "16 samples, seed 66": 0.023,
+  "64 samples, seed 114": 0.084,
+  "256 samples, seed 306": 0.312
+ }
+}

@@ -82,6 +82,58 @@
     0.05,
     0.3
    ]
+  },
+  "tint": {
+   "film": {
+    "absorb": [
+     30000.0,
+     5250.0,
+     12500.0
+    ],
+    "index": 1.52,
+    "rough": 0.05,
+    "deep": 0.0002
+   }
+  },
+  "dimpled-copper": {
+   "bumped": "copper",
+   "size": 0.0012,
+   "steep": 0.1
+  },
+  "varnish": {
+   "coat": {
+    "colour": [
+     0.16,
+     0.12,
+     0.08
+    ],
+    "index": 1.5,
+    "rough": 0.15
+   }
+  },
+  "dimpled-varnish": {
+   "bumped": "varnish",
+   "size": 0.002,
+   "steep": 0.05
+  },
+  "oxide": {
+   "sheet": {
+    "rough": 0.01,
+    "share": 1.0
+   }
+  },
+  "thinner-oxide": {
+   "sheet": {
+    "rough": 0.01,
+    "share": 0.985
+   }
+  },
+  "black": {
+   "diffuse": [
+    0.0,
+    0.0,
+    0.0
+   ]
   }
  },
  "studies": [
@@ -702,6 +754,725 @@
       11.4,
       10.2
      ]
+    }
+   ],
+   "sky": [
+    0.25,
+    0.28,
+    0.32
+   ],
+   "white": 1.0
+  },
+  {
+   "name": "film-normal",
+   "note": "Six paints under 60 micrometres of clear tinted film with a rough skin, and a lamp that is darker towards its edges, seen from straight above",
+   "camera": {
+    "eye": [
+     0.0,
+     -0.0,
+     0.047
+    ],
+    "at": [
+     0,
+     0,
+     -0.003
+    ],
+    "sky": [
+     0,
+     1,
+     0
+    ],
+    "wide": 0.45
+   },
+   "solids": [
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.505
+     ],
+     "half": [
+      0.04,
+      0.04,
+      0.5
+     ],
+     "matter": "grey"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      -0.012,
+      -0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch0"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.0,
+      -0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch1"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.012,
+      -0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch2"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      -0.012,
+      0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch3"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.0,
+      0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch4"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.012,
+      0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch5"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.0039705
+     ],
+     "half": [
+      0.018,
+      0.02,
+      3.05e-05
+     ],
+     "matter": "tint"
+    }
+   ],
+   "size": [
+    80,
+    60
+   ],
+   "lamps": [
+    {
+     "at": [
+      -0.03,
+      0.02,
+      0.06
+     ],
+     "u": [
+      0.05,
+      0,
+      0.02
+     ],
+     "v": [
+      0,
+      -0.05,
+      0
+     ],
+     "radiance": [
+      0.6,
+      0.57,
+      0.51
+     ],
+     "fall": 0.55
+    }
+   ],
+   "sky": [
+    0.25,
+    0.28,
+    0.32
+   ],
+   "white": 1.0
+  },
+  {
+   "name": "film-grazing",
+   "note": "The same film, seen 60 degrees from its normal, with the edge of a lamp mirrored in it",
+   "camera": {
+    "eye": [
+     0.0,
+     -0.04330127,
+     0.022
+    ],
+    "at": [
+     0,
+     0,
+     -0.003
+    ],
+    "sky": [
+     0,
+     0,
+     1
+    ],
+    "wide": 0.45
+   },
+   "solids": [
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.505
+     ],
+     "half": [
+      0.04,
+      0.04,
+      0.5
+     ],
+     "matter": "grey"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      -0.012,
+      -0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch0"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.0,
+      -0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch1"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.012,
+      -0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch2"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      -0.012,
+      0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch3"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.0,
+      0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch4"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.012,
+      0.01,
+      -0.0045
+     ],
+     "half": [
+      0.006,
+      0.01,
+      0.0005
+     ],
+     "matter": "patch5"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.0039705
+     ],
+     "half": [
+      0.018,
+      0.02,
+      3.05e-05
+     ],
+     "matter": "tint"
+    }
+   ],
+   "size": [
+    80,
+    60
+   ],
+   "lamps": [
+    {
+     "at": [
+      -0.03,
+      0.09,
+      0.049
+     ],
+     "u": [
+      0.03,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      -0.01,
+      0.03
+     ],
+     "radiance": [
+      1.5,
+      1.43,
+      1.28
+     ],
+     "fall": 0.55
+    }
+   ],
+   "sky": [
+    0.25,
+    0.28,
+    0.32
+   ],
+   "white": 1.0
+  },
+  {
+   "name": "bumps",
+   "note": "Copper and varnish with bumps, seen 45 degrees from their normal",
+   "camera": {
+    "eye": [
+     0.0,
+     -0.035355339,
+     0.032355339
+    ],
+    "at": [
+     0,
+     0,
+     -0.003
+    ],
+    "sky": [
+     0,
+     0,
+     1
+    ],
+    "wide": 0.45
+   },
+   "solids": [
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.505
+     ],
+     "half": [
+      0.04,
+      0.04,
+      0.5
+     ],
+     "matter": "grey"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      -0.012,
+      0,
+      -0.004
+     ],
+     "half": [
+      0.012,
+      0.03,
+      0.001
+     ],
+     "matter": "dimpled-copper"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.012,
+      0,
+      -0.004
+     ],
+     "half": [
+      0.012,
+      0.03,
+      0.001
+     ],
+     "matter": "dimpled-varnish"
+    }
+   ],
+   "size": [
+    160,
+    120
+   ],
+   "lamps": [
+    {
+     "at": [
+      -0.002,
+      0.045,
+      0.042
+     ],
+     "u": [
+      0.014,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      -0.008,
+      0.008
+     ],
+     "radiance": [
+      2.4,
+      2.28,
+      2.04
+     ],
+     "fall": 0.55
+    }
+   ],
+   "sky": [
+    0.25,
+    0.28,
+    0.32
+   ],
+   "white": 1.0
+  },
+  {
+   "name": "lens",
+   "note": "Painted blocks at six heights through a lens of 6 mm that is sharp at one of them",
+   "camera": {
+    "eye": [
+     0.0,
+     0.0,
+     0.047
+    ],
+    "at": [
+     0,
+     0,
+     -0.003
+    ],
+    "sky": [
+     0,
+     1,
+     0
+    ],
+    "wide": 0.45,
+    "lens": {
+     "radius": 0.003,
+     "focus": 0.047
+    }
+   },
+   "solids": [
+    {
+     "kind": "box",
+     "centre": [
+      0,
+      0,
+      -0.505
+     ],
+     "half": [
+      0.04,
+      0.04,
+      0.5
+     ],
+     "matter": "grey"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      -0.0062,
+      -0.0033,
+      -0.0045000000000000005
+     ],
+     "half": [
+      0.0024,
+      0.0026,
+      0.0005
+     ],
+     "matter": "patch0"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.0,
+      -0.0033,
+      -0.0025
+     ],
+     "half": [
+      0.0024,
+      0.0026,
+      0.0025
+     ],
+     "matter": "patch1"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.0062,
+      -0.0033,
+      0.0014999999999999996
+     ],
+     "half": [
+      0.0024,
+      0.0026,
+      0.0065
+     ],
+     "matter": "patch2"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      -0.0062,
+      0.0033,
+      -0.0005000000000000004
+     ],
+     "half": [
+      0.0024,
+      0.0026,
+      0.0045
+     ],
+     "matter": "patch3"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.0,
+      0.0033,
+      -0.0035
+     ],
+     "half": [
+      0.0024,
+      0.0026,
+      0.0015
+     ],
+     "matter": "patch4"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.0062,
+      0.0033,
+      0.003
+     ],
+     "half": [
+      0.0024,
+      0.0026,
+      0.008
+     ],
+     "matter": "patch5"
+    }
+   ],
+   "size": [
+    160,
+    120
+   ],
+   "lamps": [
+    {
+     "at": [
+      -0.03,
+      0.02,
+      0.06
+     ],
+     "u": [
+      0.05,
+      0,
+      0.02
+     ],
+     "v": [
+      0,
+      -0.05,
+      0
+     ],
+     "radiance": [
+      0.9,
+      0.85,
+      0.77
+     ],
+     "fall": 0.55
+    }
+   ],
+   "sky": [
+    0.25,
+    0.28,
+    0.32
+   ],
+   "white": 1.0
+  },
+  {
+   "name": "wafer",
+   "note": "Two polished pieces of silicon under 1.8 and 1.773 micrometres of clear oxide, seen 20 to 70 degrees from their normal, with two black blocks, a lamp and the sky mirrored in them",
+   "camera": {
+    "eye": [
+     0.0,
+     -0.035,
+     0.032
+    ],
+    "at": [
+     0,
+     0,
+     -0.003
+    ],
+    "sky": [
+     0,
+     0,
+     1
+    ],
+    "wide": 0.9
+   },
+   "solids": [
+    {
+     "kind": "box",
+     "centre": [
+      -0.1,
+      0.05,
+      -0.004
+     ],
+     "half": [
+      0.1,
+      0.2,
+      0.001
+     ],
+     "matter": "oxide"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.1,
+      0.05,
+      -0.004
+     ],
+     "half": [
+      0.1,
+      0.2,
+      0.001
+     ],
+     "matter": "thinner-oxide"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      -0.008,
+      0.012,
+      -0.0005
+     ],
+     "half": [
+      0.002,
+      0.002,
+      0.0025
+     ],
+     "matter": "black"
+    },
+    {
+     "kind": "box",
+     "centre": [
+      0.008,
+      0.012,
+      0.0005
+     ],
+     "half": [
+      0.002,
+      0.002,
+      0.0035
+     ],
+     "matter": "black"
+    }
+   ],
+   "size": [
+    160,
+    120
+   ],
+   "lamps": [
+    {
+     "at": [
+      -0.002,
+      0.075,
+      0.05
+     ],
+     "u": [
+      0.03,
+      0,
+      0
+     ],
+     "v": [
+      0,
+      -0.008,
+      0.012
+     ],
+     "radiance": [
+      1.8,
+      1.71,
+      1.53
+     ],
+     "fall": 0.55
     }
    ],
    "sky": [

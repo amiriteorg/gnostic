@@ -166,3 +166,31 @@ impl Assembly {
         Ok(out)
     }
 }
+
+/// What a laser wrote on the package, in millimetres from its centre. Nothing but the eye reads it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Marking {
+    pub schema: u32,
+    pub unit: String,
+    pub note: String,
+    pub width: f64,
+    /// From x, y to x, y.
+    pub strokes: Vec<[f64; 4]>,
+    pub dot: Dot,
+}
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dot {
+    pub at: [f64; 2],
+    pub diameter: f64,
+}
+impl Marking {
+    pub fn read(text: &str) -> Result<Self, String> {
+        let m: Self = serde_json::from_str(text).map_err(|e| format!("the marking: {e}"))?;
+        if m.schema != 1 || m.unit != "mm" {
+            return Err("the marking has another schema or unit".into());
+        }
+        Ok(m)
+    }
+}
