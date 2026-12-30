@@ -42,7 +42,7 @@ export function onward(scenes, s, i, go) {
 
 // ---- the first page --------------------------------------------------------------------------------------------
 export function welcome(scenes, s, go) {
-  shut(); $('title').textContent = 'Eight things, at their real size'; $('ask').replaceChildren();
+  shut(); $('title').textContent = 'Nine things, at their real size'; $('ask').replaceChildren();
   $('text').innerHTML = `<p>From a hydrogen atom to a black hole. Each scene is worked out live in your browser from the laws the thing obeys, or drawn from measurements of the thing itself.</p><p>Every part says what you are looking at and answers the questions it raises. Many answers have a button that changes the scene, so you can see for yourself. At the end of each is a note on what is real in the picture and what is not.</p><p>The motor on this page is one molecule, from a living cell.</p>`;
   const row = el('p', 'acts'), a = el('button', 'act first', 'Start from the smallest'), b = el('button', 'act', 'Look at this one'); a.type = b.type = 'button'; a.onclick = () => go(scenes[0].id); b.onclick = () => go(s.id); row.append(a, b); $('text').append(row);
 }

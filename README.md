@@ -4,9 +4,9 @@
 
 [Open the atlas](https://gnostic.sh) · Part of [Apostate Research](https://apostate.sh), an independent lab sponsored by [amiriteorg](https://github.com/amiriteorg) · MIT licensed
 
-Eight things drawn at their real size and in their real motion, from a hydrogen atom to a black hole. Every scene is computed from the governing equations or built from measured data, live in the browser. Every part says what you are looking at, then answers the questions it raises: why it happens, how we know, why it matters. Many answers have a button that changes the scene, so you can see for yourself. Click an atom, a branch or a patch of sky and it tells you what it is. Each scene ends with a section called "What is real in this picture" that says what was measured, what was computed, what was assumed and what is false.
+Nine things drawn at their real size and in their real motion, from a hydrogen atom to a black hole. Every scene is computed from the governing equations or built from measured data, live in the browser. Every part says what you are looking at, then answers the questions it raises: why it happens, how we know, why it matters. Many answers have a button that changes the scene, so you can see for yourself. Click an atom, a branch or a patch of sky and it tells you what it is. Each scene ends with a section called "What is real in this picture" that says what was measured, what was computed, what was assumed and what is false.
 
-![All eight scenes](stills/atlas.jpg)
+![All nine scenes](stills/atlas.jpg)
 
 | Scene | Field | What drives the picture |
 |---|---|---|
@@ -15,6 +15,7 @@ Eight things drawn at their real size and in their real motion, from a hydrogen 
 | ATP synthase | Biochemistry | Three cryo-electron microscopy structures, every atom, with motion between them |
 | Transistor | Electrical engineering | Poisson and drift–diffusion solver, plus one particle per conduction electron, in an atom-by-atom device |
 | Neuron | Neuroscience | A traced human cell; cable equation with sodium and potassium channels on 2,763 pieces |
+| A stream | Fluid mechanics | The equations of flow around a rod, solved live in 130,000 cells at real size and real speed |
 | The sky | Earth science | Light at eight wavelengths through an atmosphere of true thickness, scattered many times |
 | Black hole | Astrophysics | Light rays traced through the Kerr metric |
 | Curved space | Mathematics | Exact tilings of hyperbolic, flat and spherical space, seen from inside |
@@ -33,13 +34,13 @@ There is nothing to install or build. It needs a browser with WebGL2. Drag to tu
 - `js/main.js` is the page: routing, camera, controls, scale bar and the ruler.
 - `js/lessons.js` holds the words: every explanation, question and answer, what each answer's button does, and the short definitions. `js/guide.js` puts them on the page.
 - `js/scenes/` holds one file per scene, with its physics, its shaders and its note on what is real.
-- `js/device.js` and `js/swarm.js` are the transistor solver and its electrons. `js/fin.js` places its atoms, in background threads. `js/kerr.js` follows one ray of light past the black hole.
+- `js/device.js` and `js/swarm.js` are the transistor solver and its electrons. `js/fin.js` places its atoms, in background threads. `js/stream.js` holds the rules by which water moves, `js/kerr.js` follows one ray of light past the black hole.
 - `js/bodies.js` draws atoms, ions and nerve branches as exact spheres and cones. `js/post.js` does focus, sharpening over time, and tone. Scenes are drawn smaller than the screen and built up over several frames; `js/main.js` picks the size that keeps the motion smooth on each machine.
 - `data/` is what the scenes load. `tools/` holds the Python scripts that made it.
 
 ## What the tests check
 
-Normalisation and dipole moments of the hydrogen states; cell sizes and angles of the tilings; Rayleigh scattering and the air column; resting voltage, spike height, spike width and conduction speed of the neuron; slope, current and electron count of the transistor, from both the solver and the particles; the black hole's shadow, innermost orbit and conserved quantities; and the bending of light far from it. They also check the lessons: every part has its words, and every button and link leads somewhere.
+Normalisation and dipole moments of the hydrogen states; cell sizes and angles of the tilings; Rayleigh scattering and the air column; resting voltage, spike height, spike width and conduction speed of the neuron; slope, current and electron count of the transistor, from both the solver and the particles; how often the wake behind the rod swings, how hard the stream pushes on it, how long the still water behind it is, and that turning the rod stops the swinging; the black hole's shadow, innermost orbit and conserved quantities; and the bending of light far from it. They also check the lessons: every part has its words, and every button and link leads somewhere.
 
 ## Sources
 
