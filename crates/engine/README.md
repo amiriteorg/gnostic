@@ -29,7 +29,7 @@ Places are in millimetres; a third number is a height to fall from. `fixed` hold
    Bodies move by `motion.rs`, on the processor. `form.rs` takes corners, edges and round faces from the exact surfaces and finds where two bodies touch by Newton's method. Flight and spin are followed with the full equations of a rigid body, in steps of a millisecond or shorter up to the next impact. How much speed an impact gives back follows from stiffness, hardness, radius and mass ([Thornton 1997](https://doi.org/10.1115/1.2787319)). Contacts and friction are solved together for everything that hangs together, with a correction for how surfaces bend away from each other, so that rolling loses nothing by itself.
    Magnets, and what they do to iron and to all metals, are in `magnet.rs`; see below.
    What begins to melt loses its formula and becomes a form on a grid of cubes (`blob.rs`). `gpu/flow.wgsl` moves its surface as a level set and its liquid by the Navier-Stokes equations for a constant density, with speeds on the faces of the cubes, surface tension as a pressure step at the surface, and `gpu/press.wgsl` for the pressure. What is still solid is one rigid piece in it, which the liquid carries and pushes. `gpu/melt.wgsl` hands heat back and forth between those cubes and the boxes of the heat solver. Density, surface tension and viscosity of eleven molten metals are from Valencia and Quested (2008).
-3. **Instruments** (`gpu/eye.wgsl`). A spectral path tracer for visible light, the same tracer from 7.5 to 13.5 µm as a heat camera, and X-rays along straight lines. All of them look at the same temperatures and the same surfaces.
+3. **Instruments** (`gpu/eye.wgsl`). A spectral path tracer for visible light, the same tracer from 7.5 to 13.5 µm as a heat camera, X-rays along straight lines, and a laser that shows what swings. All of them look at the same temperatures and the same surfaces.
 
 `desk.rs` holds what a window needs: time, tools, view, and how much the card can do in a sixtieth of a second.
 
@@ -76,6 +76,8 @@ Places are in millimetres; a third number is a height to fall from. `fixed` hold
 | Tones of a free square plate, a hundredth as thick as wide ([Porter](https://people.maths.bris.ac.uk/~marp/abstracts/free-edge.pdf)) | within 1 %, lower as it is not quite thin |
 | Air pushed by a swinging ball, against its formula | within 4 %, mostly 1 % |
 | Energy of the tones after a blow | 10 to 40 % of what it brought, never more |
+| Still places of a bar 200 mm long, theory of beams | 22.43 and 77.55 % of its length for 22.42 and 77.58; 13.20, 49.98 and 86.78 % for 13.21, 50 and 86.79 |
+| Laser picture of a ringing block, cup, tube, lens and disc against every point worked out in double precision | 0.32 % rms for the block, 0.11 to 0.15 % for the others, worst point 1.6 % |
 
 ### Sound
 
@@ -89,6 +91,10 @@ Places are in millimetres; a third number is a height to fall from. `fixed` hold
 |---|---|
 | Five aluminium discs, 25 to 68 mm wide, 3,525 to 25,954 Hz ([Dong and Liu 2026](https://arxiv.org/abs/2610.29194)) | 0.01 to 0.93 % lower, nothing fitted |
 | Aluminium bar, 500 x 50.4 x 25.2 mm, five tones of bending ([2021](https://arxiv.org/abs/2104.14128)) | 1.4 to 2.0 % lower, as far off as the beam theory in that paper |
+
+### Laser
+
+A picture that gathers laser light for many swings has a place at `J₀²` of its full light, where `J₀` is taken of how far the phase of the light swings there ([Powell and Stetson 1965](https://doi.org/10.1364/JOSA.55.001593)). Several tones at once multiply. From one dark ring to the next, a place swings 133 nm farther to each side, for light of 532 nm that comes and goes the same way. A thing that moves as a whole while the picture is taken, 1/30 s, smears its own light. `choir.rs` says which six tones swing farthest, `chime.rs` gives each one's pattern, as polynomials or as a table over the slice, and `shine` in `eye.wgsl` puts them together. The grain is speckle: two patterns on top of each other, one for each direction in which light can swing.
 
 ### Magnets
 
@@ -140,5 +146,7 @@ Bounces: copper balls of 9.4 mm dropped on steel by [King, White, Maxwell and Me
 Magnets: iron keeps nothing when the magnet goes, and pulls the same whichever way it was magnetised before. A magnet weakens as a whole, by its mean temperature. No currents run in magnets and graphite, and the heat of all these currents is added up but does not warm anything (it would be some millionths of a kelvin). The field that currents make in one metal does not reach the next. Copper, titanium and glass are taken for not magnetic at all. The field of the Earth is not there, and a current in a wire makes none.
 
 Sound: no echo but the one from the bench, which makes no sound itself. The net around a body is coarse: blocks and discs are within a decibel of a finer one, but the main tone of a thin glass is 2 dB too quiet, and single high tones of it are up to 7 dB off. Bodies do not set each other ringing, and what goes into their tones is not taken from the bounce. The loss inside aluminium, copper, silver, iron and glass was measured, on other pieces than these; for all others it is assumed, and it does not grow with heat. A contact is taken to be a spring that never opens.
+
+Laser: everything is dusted white, and light goes from the laser to a thing to the camera, no farther. Six tones at most are followed. Each has the pattern of a body that hangs free, also when it lies on something.
 
 Bodies move as if they were rigid: they keep no dents and do not break. Air does not slow them down. Friction (0.35) and rolling resistance (0.001) are the same for all materials and were chosen. The hardness of the stone bench is an estimate. How readily a melt spreads is chosen, not measured: its edge creeps on above 140° and draws back below 115°, for every metal on every ground. What is still solid in it sinks upright and cannot tip. Melts do not mix where they meet, there are no currents by warmth in them, and they shine as the solid does. What has melted, and what holds it, cannot be carried. Thin sheets, wires, and what is heated by a current or held at a temperature keep their shape when they melt. Solids do not grow with heat; all of the growth comes in melting. What boils away is not missing afterwards. Flat undersides are perfectly flat, so things lie closer to the bench than most real ones. Warm air rising from one thing does not reach another. The bench takes up heat as far as 20 mm around the places where things started, not beyond. Only iron oxidises, in air and unless it has a `skin`; its oxide is taken for an even mixture of haematite and magnetite, never flakes off, takes nothing from the metal, and comes off where that melts. Air is a rule from experiments (about 15 %). The optical data of metals were measured at room temperature; only their free electrons are adjusted for heat, which makes the light of hot tungsten 6 to 18 % too bright. Resistances of nickel, titanium, chromium and platinum are derived from their heat conduction and can be off by 40 %. Silica glass uses the heat capacity of quartz. The bench has the heat data of Westerly granite, looks grey and is black to heat.

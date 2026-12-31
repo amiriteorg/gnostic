@@ -5,6 +5,7 @@ mod film;
 mod flow;
 mod glow;
 mod heat;
+mod laser;
 mod melt;
 
 pub use eye::*;
@@ -13,6 +14,7 @@ pub use film::*;
 pub use flow::*;
 pub use glow::*;
 pub use heat::*;
+pub use laser::*;
 pub use melt::*;
 
 /// The card. Copies stand for the same one.

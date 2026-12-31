@@ -2,7 +2,7 @@
 use gnostic_engine::{
     World,
     chime::Chime,
-    choir::{Choir, News},
+    choir::{Choir, Drive, News},
     motion::Motion,
     shape::Solid,
 };
@@ -161,4 +161,37 @@ fn what_is_known_stays_known() {
     assert_eq!(before, c.tones(0));
     c.again(&World::read(&BAR.replace("aluminium", "silver")).unwrap());
     assert!(c.work());
+}
+/// A bench on which nothing moves by itself, listened to for so many hundredths of a second.
+fn listen(w: &World, m: &mut Motion, c: &mut Choir, times: usize) {
+    for _ in 0..times {
+        m.time += 0.01;
+        c.hear(News::of(w, m, [0.0, -0.4, 0.25], [1.0, 0.0, 0.0], 1.0, |_| [293.15, 0.0]));
+        c.play(&mut [[0.0; 2]; 480]);
+    }
+}
+#[test]
+fn a_tap_wakes_the_wall_of_a_glass() {
+    let w = World::read("cup 70 x 90 x 1.5 mm glass fixed at 0 0 40").unwrap();
+    let (mut m, mut c) = (Motion::new(&w), Choir::new(&w, 48e3));
+    while c.work() {}
+    listen(&w, &mut m, &mut c, 20);
+    m.tap(0);
+    listen(&w, &mut m, &mut c, 100);
+    let now = c.swings(6);
+    println!("a second after the tap: {now:?}");
+    assert!(now.first().is_some_and(|s| c.tones(0)[s.tone].1 == 2));
+}
+#[test]
+fn another_tone_is_driven_alone() {
+    let w = World::read("block 160 x 160 x 2 mm aluminium fixed at 0 0 40").unwrap();
+    let (mut m, mut c) = (Motion::new(&w), Choir::new(&w, 48e3));
+    while c.work() {}
+    for tone in [2, 0] {
+        c.drive(Some(Drive { body: 0, tone, far: 5e-7 }));
+        listen(&w, &mut m, &mut c, 100);
+        let now = c.swings(6);
+        println!("driving {tone}: {now:?}");
+        assert!(now.len() == 1 && now[0].tone == tone);
+    }
 }

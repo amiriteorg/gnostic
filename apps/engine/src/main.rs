@@ -166,6 +166,7 @@ mod window {
                         Key::Character("1") => d.look_with(Band::Light),
                         Key::Character("2") => d.look_with(Band::Heat),
                         Key::Character("3") => d.look_with(Band::Xray(80.0)),
+                        Key::Character("4") => d.look_with(Band::Laser),
                         Key::Character("c" | "C") => {
                             self.cut = if self.cut.is_some() { None } else { Some(0.0) };
                             d.cut(self.cut);

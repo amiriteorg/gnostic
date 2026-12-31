@@ -52,6 +52,24 @@ impl Listener {
         self.choir.play(&mut self.out);
         self.out.iter().flatten().copied().collect()
     }
+    /// Another sound card.
+    pub fn rate(&mut self, rate: f64) {
+        self.choir.rate(rate);
+    }
+    /// Keep a tone of a body going, so that the place that moves most goes this many metres to each side; 0 lets it fade.
+    pub fn drive(&mut self, body: usize, tone: usize, far: f64) {
+        self.choir.drive((far > 0.0).then_some(Drive { body, tone, far }));
+    }
+    /// What swings farthest just now, for [`Engine::swing`]: six numbers for each tone.
+    pub fn swings(&mut self) -> Vec<f64> {
+        let one =
+            |s: Swing| [s.body as f64, s.tone as f64, s.ways[0][0], s.ways[0][1], s.ways[1][0], s.ways[1][1]];
+        self.choir.swings(TONES).into_iter().flat_map(one).collect()
+    }
+    /// How a tone of a body swings, for [`Engine::shape`].
+    pub fn shape(&self, body: usize, tone: usize) -> Vec<f32> {
+        self.choir.pattern(body, tone).unwrap_or_default().into_iter().flatten().collect()
+    }
     /// Pa of the loudest sound just now.
     pub fn loud(&self) -> f64 {
         self.choir.loud
@@ -159,6 +177,22 @@ impl Engine {
     }
     pub fn xray(&mut self, kev: f64) {
         self.desk.look_with(Band::Xray(kev.clamp(10.0, 1000.0)));
+    }
+    /// By the light of a laser, averaged over many swings.
+    pub fn laser(&mut self) {
+        self.desk.look_with(Band::Laser);
+    }
+    /// What a [`Listener`] says of what swings.
+    pub fn swing(&mut self, rows: &[f64]) {
+        let one = |r: &[f64; 6]| Swing {
+            body: r[0] as usize,
+            tone: r[1] as usize,
+            ways: [[r[2], r[3]], [r[4], r[5]]],
+        };
+        self.desk.swing(rows.as_chunks().0.iter().map(one).collect());
+    }
+    pub fn shape(&mut self, body: usize, tone: usize, rows: &[f32]) {
+        self.desk.shape(body, tone, rows.as_chunks().0.to_vec());
     }
     /// Share of the way from the middle to the nearest edge; anything that is not a number closes the bodies again.
     pub fn cut(&mut self, share: f64) {

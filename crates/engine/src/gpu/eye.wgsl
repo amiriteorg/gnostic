@@ -28,6 +28,8 @@ struct View {
 @group(0) @binding(8) var soft: sampler;
 // Magnetic viewing films: which way the field runs along each, and how much the flakes in it are still in disorder.
 @group(0) @binding(9) var films: texture_3d<f32>;
+// The laser, how bodies move, and what swings in which way: see `Laser` in laser.rs.
+@group(0) @binding(10) var<storage, read> laser: array<vec4f>;
 
 const WHOLE = false;
 // Whether there is any viewing film. What needs one is left out of the program otherwise: Windows' cards were up to a fifth
@@ -655,5 +657,137 @@ fn look(@builtin(global_invocation_id) id: vec3u) {
     }
   }
   fresh[at] = vec4f(light, square) / f32(V.samples);
+  seen[at] = vec4f(name.n.xy, name.t, select(f32((name.body << 1u) | u32(name.n.z >= 0.0)), -1.0, name.body == NONE));
+}
+
+// How one tone moves a place of its body, both halves of it, for the shape that begins at `at`.
+struct Moves { a: vec3f, b: vec3f }
+fn moves(at: u32, p: vec3f) -> Moves {
+  let head = laser[at];
+  let where_ = laser[at + 1u];
+  if (head.x > 0.5) {
+    // Round: a table of the slice, and waves around the axis.
+    let axis = u32(where_.x);
+    let q = select(select(p.xyz, p.zxy, axis == 1u), p.yzx, axis == 0u);
+    let r = length(q.xy);
+    let wide = u32(head.w);
+    let x = clamp(vec2f(r * where_.z, (q.z - where_.y) * where_.w), vec2f(0.0), vec2f(head.w - 1.001));
+    let i = vec2u(x);
+    let f = fract(x);
+    let k = at + 3u + i.x * wide + i.y;
+    let u = mix(mix(laser[k], laser[k + 1u], f.y), mix(laser[k + wide], laser[k + wide + 1u], f.y), f.x).xyz;
+    let out = select(vec2f(1.0, 0.0), q.xy / max(r, 1e-9), r > 1e-6);
+    let turn = head.z * atan2(out.y, out.x);
+    let c = cos(turn);
+    let s = select(sin(turn), 1.0, head.z < 0.5);
+    let one = vec3f(out * (u.x * c) + vec2f(-out.y, out.x) * (u.y * s), u.z * c);
+    let other = vec3f(out * (u.x * s) - vec2f(-out.y, out.x) * (u.y * c), u.z * s) * select(1.0, 0.0, head.z < 0.5);
+    return Moves(select(select(one, one.yzx, axis == 1u), one.zxy, axis == 0u),
+      select(select(other, other.yzx, axis == 1u), other.zxy, axis == 0u));
+  }
+  // Products of Legendre's polynomials along the three directions of the box.
+  let x = clamp((p - where_.xyz) * laser[at + 2u].xyz, vec3f(-1.0), vec3f(1.0));
+  var table: array<vec3f, 64>;
+  table[0] = vec3f(1.0);
+  table[1] = x;
+  let top = min(u32(head.z), 63u);
+  for (var n = 1u; n < top; n++) {
+    let k = f32(n);
+    table[n + 1u] = ((2.0 * k + 1.0) * x * table[n] - k * table[n - 1u]) / (k + 1.0);
+  }
+  var sum = vec3f(0.0);
+  let count = u32(head.y);
+  for (var i = 0u; i < count; i++) {
+    let t = laser[at + 3u + i];
+    let o = u32(t.w);
+    sum += t.xyz * (table[o & 63u].x * table[(o >> 6u) & 63u].y * table[(o >> 12u) & 63u].z);
+  }
+  return Moves(sum, vec3f(0.0));
+}
+// The mean of a light whose phase swings to and fro by `x`: Bessel's function of the order 0, by its series, and where that
+// gets long by the waves that it becomes.
+fn bessel(x: f32) -> f32 {
+  if (x < 5.0) {
+    let q = -0.25 * x * x;
+    var term = 1.0;
+    var sum = 1.0;
+    for (var k = 1.0; k < 14.0; k += 1.0) {
+      term *= q / (k * k);
+      sum += term;
+    }
+    return sum;
+  }
+  let y = 1.0 / (x * x);
+  let p = 1.0 - y * (0.0703125 - y * 0.112152099609);
+  let q = -(0.125 - y * (0.0732421875 - y * 0.227108001709)) / x;
+  return sqrt(2.0 / (PI * x)) * (p * cos(x - 0.25 * PI) - q * sin(x - 0.25 * PI));
+}
+// By the light of a laser that stands beside the camera. Everything is dusted white, as in the laboratory: a mirror or a
+// clear glass would send most of the light elsewhere.
+@compute @workgroup_size(8, 8)
+fn shine(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= V.size)) { return; }
+  let at = id.x + V.size.x * id.y;
+  seed = vec4u(id.xy, V.frame, 0u);
+  var sum = 0.0;
+  var square = 0.0;
+  var name = First(vec3f(0.0), FAR, NONE);
+  for (var s = 0u; s < V.samples; s++) {
+    var o = V.eye;
+    var way = normalize(pixel(id.xy, roll().xy));
+    let look_ = way;
+    var most = FAR;
+    if (way.z < 0.0 && V.bare == 0u) { most = max(-o.z / way.z, 0.0); }
+    var bright = 0.0;
+    // First what the camera sees, then whether the laser reaches it.
+    for (var k = 0u; k < 2u; k++) {
+      let h = nearest(o, way, most, NONE);
+      if (k == 1u) {
+        if (h.body != NONE) { bright = 0.0; }
+        break;
+      }
+      if (h.body == NONE && h.t >= FAR) { break; }
+      let p = o + way * h.t;
+      var n = vec3f(0.0, 0.0, 1.0);
+      if (h.body != NONE) {
+        n = normal(h);
+      }
+      if (s == 0u) { name = First(n, h.t, select(h.body + 1u, 0u, h.body == NONE)); }
+      let to_ = laser[0].xyz - p;
+      let far = length(to_);
+      let l = to_ / far;
+      // A lens spreads the beam; its brightness falls off sideways like a bell.
+      let c = -dot(l, laser[1].xyz);
+      let side = (1.0 - c * c) / max(c * c, 1e-4) / (laser[1].w * laser[1].w);
+      bright = max(dot(n, l), 0.0) * laser[2].w / (far * far) * exp(-2.0 * side) * select(0.0, 1.0, c > 0.0);
+      if (h.body == NONE) { bright *= V.bench * grain(p.xy); } else {
+        bright *= 0.85;
+        let b = bodies[h.body];
+        // How much the way from the laser to the camera grows for each centimetre that this place moves.
+        let grows = (l - look_) * laser[0].w;
+        // What moves as a whole while the shutter is open smears its own light out.
+        let row = 4u + 3u * h.body;
+        let drift = 0.5 * laser[2].z * dot(grows, laser[row + 1u].xyz + cross(laser[row + 2u].xyz, p - laser[row].xyz));
+        var mean = select(sin(drift) / drift, 1.0, abs(drift) < 1e-3);
+        for (var j = 0u; j < u32(laser[2].x); j++) {
+          let tone = laser[2].y;
+          let which = laser[u32(tone) + 2u * j];
+          if (u32(which.x) != h.body) { continue; }
+          let u = moves(u32(which.y), h.p);
+          let far_ = laser[u32(tone) + 2u * j + 1u];
+          let g = vec2f(dot(grows, outer(b, u.a)), dot(grows, outer(b, u.b)));
+          mean *= bessel(length(g.x * far_.xy + g.y * far_.zw));
+        }
+        bright *= mean * mean;
+      }
+      if (bright <= 1e-6) { break; }
+      o = p + n * 1e-3;
+      way = l;
+      most = far;
+    }
+    sum += bright;
+    square += bright * bright;
+  }
+  fresh[at] = vec4f(vec3f(sum), square) / f32(V.samples);
   seen[at] = vec4f(name.n.xy, name.t, select(f32((name.body << 1u) | u32(name.n.z >= 0.0)), -1.0, name.body == NONE));
 }

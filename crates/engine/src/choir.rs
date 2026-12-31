@@ -14,7 +14,7 @@ use crate::{
     world::World,
 };
 use gnostic_matter::Material;
-use std::f64::consts::PI;
+use std::{collections::HashMap, f64::consts::PI};
 
 /// The highest pitch that people hear, in Hz.
 pub const HIGHEST: f64 = 20e3;
@@ -139,6 +139,8 @@ struct Kind {
     poisson: f64,
     chime: Option<Chime>,
     heard: Vec<Option<Heard>>,
+    /// See [`Chime::far`]; worked out when somebody asks.
+    far: HashMap<usize, f64>,
     /// Radius of a ball of the same volume.
     ball: f64,
 }
@@ -148,6 +150,21 @@ struct Voice {
     z: C,
     /// Pa at both ears for each unit of it, as they were last.
     gains: [C; 2],
+}
+/// One tone of a body that swings: how far, as a complex number for each of its two halves, so that times
+/// [`Chime::at`] it is metres.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Swing {
+    pub body: usize,
+    pub tone: usize,
+    pub ways: [C; 2],
+}
+/// A tone that something outside keeps going, so that the place that moves most goes this many metres to each side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drive {
+    pub body: usize,
+    pub tone: usize,
+    pub far: f64,
 }
 struct Player {
     kind: Option<usize>,
@@ -175,6 +192,7 @@ pub struct Choir {
     rate: f64,
     /// Clicks that still go on.
     tail: Vec<[f64; 2]>,
+    drive: Option<Drive>,
     /// The loudest pressure in Pa within the last tenth of a second or so.
     pub loud: f64,
 }
@@ -204,6 +222,7 @@ impl Choir {
             clock: 0.0,
             rate,
             tail: vec![],
+            drive: None,
             loud: 0.0,
         };
         me.again(w);
@@ -241,6 +260,7 @@ impl Choir {
                     poisson,
                     chime: None,
                     heard: vec![],
+                    far: HashMap::new(),
                     ball: (0.75 / PI * solid.size()[0]).cbrt(),
                 });
                 kinds.len() - 1
@@ -254,6 +274,11 @@ impl Choir {
         (self.news, self.clock, self.loud) = (News::default(), 0.0, 0.0);
         self.waiting.clear();
         self.tail.clear();
+        self.drive = None;
+    }
+    /// Play this many samples a second from now on.
+    pub fn rate(&mut self, rate: f64) {
+        self.rate = rate;
     }
     /// One piece of the work that has to be done once: the tones of a body, or how one of them is heard. Returns whether
     /// there is more to do.
@@ -314,6 +339,65 @@ impl Choir {
             })
             .collect()
     }
+    /// Keep a tone going from now on, or none.
+    pub fn drive(&mut self, to: Option<Drive>) {
+        // Another tone begins on a body at rest, or what swung before would shine through it for half a minute.
+        if let Some(d) = to
+            && self.drive.is_none_or(|o| (o.body, o.tone) != (d.body, d.tone))
+            && let Some(p) = self.players.get_mut(d.body)
+        {
+            p.voices.iter_mut().for_each(|v| v.z = [0.0; 2]);
+        }
+        self.drive = to;
+    }
+    fn chime(&self, body: usize) -> Option<(&Kind, &Chime)> {
+        let kind = self.players.get(body)?.kind.map(|k| &self.kinds[k])?;
+        Some((kind, kind.chime.as_ref()?))
+    }
+    /// Radians per second of the tone that is kept going, and how large that makes its voice.
+    fn driven(&mut self) -> Option<(Drive, f64, f64)> {
+        let d = self.drive?;
+        let kelvin = self.news.bodies.get(d.body).map(|s| s.kelvin);
+        let i = self.players.get(d.body)?.kind?;
+        let kind = &mut self.kinds[i];
+        let chime = kind.chime.as_ref()?;
+        let tone = chime.tones.get(d.tone)?;
+        let far = *kind.far.entry(d.tone).or_insert_with(|| chime.far(&kind.solid, tone));
+        let turn = 2.0 * PI * tone.pitch * kelvin.map_or(kind.quick, |k| kind.quick_at(k));
+        Some((d, turn, d.far * turn / far.max(1e-30)))
+    }
+    /// The tones that move their bodies farthest just now, at most so many.
+    pub fn swings(&mut self, most: usize) -> Vec<Swing> {
+        let mut all: Vec<(f64, Swing)> = vec![];
+        for body in 0..self.players.len() {
+            let Some((kind, chime)) = self.chime(body) else { continue };
+            let kelvin = self.news.bodies.get(body).map_or(293.0, |s| s.kelvin);
+            // About how far a place moves for each unit.
+            let unit = kind.solid.size()[0].powf(-0.5);
+            for (tone, (t, v)) in
+                chime.tones.iter().zip(self.players[body].voices.as_chunks::<2>().0).enumerate()
+            {
+                let turn = 2.0 * PI * t.pitch * kind.quick_at(kelvin);
+                let ways = [0, 1].map(|k| v[k].z.map(|z| z / turn));
+                let far = ways.iter().flatten().map(|x| x * x).sum::<f64>().sqrt() * unit;
+                if far > 1e-10 {
+                    all.push((far, Swing { body, tone, ways }));
+                }
+            }
+        }
+        if let Some((d, turn, size)) = self.driven() {
+            all.retain(|(_, s)| (s.body, s.tone) != (d.body, d.tone));
+            all.push((f64::MAX, Swing { body: d.body, tone: d.tone, ways: [[size / turn, 0.0], [0.0; 2]] }));
+        }
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        all.truncate(most);
+        all.into_iter().map(|s| s.1).collect()
+    }
+    /// See [`Chime::pattern`].
+    pub fn pattern(&self, body: usize, tone: usize) -> Option<Vec<[f32; 4]>> {
+        let (kind, chime) = self.chime(body)?;
+        Some(chime.pattern(&kind.solid, chime.tones.get(tone)?))
+    }
     /// Joules in all tones of a body.
     pub fn stored(&self, body: usize) -> f64 {
         let p = &self.players[body];
@@ -348,25 +432,37 @@ impl Choir {
         let n = out.len();
         let speed = self.news.speed;
         // Nobody can hear a film that runs faster than life, or one that stands still.
-        if self.air.is_none()
-            || speed <= 0.0
-            || speed > 1.5
-            || n == 0
-            || self.news.bodies.len() != self.players.len()
-        {
+        if speed <= 0.0 || speed > 1.5 || n == 0 || self.news.bodies.len() != self.players.len() {
             self.waiting.clear();
             self.clock = self.news.time - BEHIND * speed;
             return;
         }
         let dt = speed / self.rate;
         let end = self.clock + n as f64 * dt;
+        // What keeps a tone going lets it grow within a tenth of a second or so.
+        let driven = self.driven().filter(|d| !self.news.bodies[d.0.body].mute);
+        let grows = driven.map(|(d, _, want)| {
+            let z = &mut self.players[d.body].voices[2 * d.tone].z;
+            let have = z[0].hypot(z[1]);
+            if have < 1e-3 * want {
+                *z = [1e-3 * want, 0.0];
+            }
+            let (have, long) = (have.max(1e-3 * want), n as f64 * dt);
+            let next = have + (want - have) * (1.0 - (-long / 0.05).exp());
+            (d.body, 2 * d.tone, -(next / have).ln() / long)
+        });
         // Before the blows of this stretch leave the list: who is about to be struck has to be ready for it.
         (0..self.players.len())
             .filter(|i| self.rings(*i))
             .collect::<Vec<_>>()
             .into_iter()
             .for_each(|i| self.feel(i));
-        let gains: Vec<_> = (0..self.players.len()).map(|i| self.tune(i)).collect();
+        let mut gains: Vec<_> = (0..self.players.len()).map(|i| self.tune(i)).collect();
+        if let Some((body, voice, fade)) = grows
+            && let Some(t) = gains[body].get_mut(voice)
+        {
+            t.fade = fade;
+        }
         // Blows of this stretch, by the sample in which they come.
         let mut now: Vec<(usize, Knock)> = vec![];
         self.waiting.retain(|k| {
@@ -571,9 +667,7 @@ impl Choir {
     }
     /// How each voice of a body is heard and fades from now on.
     fn tune(&self, i: usize) -> Vec<Tuned> {
-        let (Some([c, _]), state, p) = (self.air, self.news.bodies[i], &self.players[i]) else {
-            return vec![];
-        };
+        let (state, p) = (self.news.bodies[i], &self.players[i]);
         let Some(kind) = p.kind.map(|k| &self.kinds[k]).filter(|_| !state.mute) else { return vec![] };
         let Some(chime) = kind.chime.as_ref().filter(|c| !c.tones.is_empty()) else { return vec![] };
         if !self.rings(i) {
@@ -594,7 +688,7 @@ impl Choir {
                     + if state.held { FINGERS } else { 0.0 };
                 let gains = [0, 1].map(|ear| {
                     let mut sum = [0.0; 2];
-                    let Some(h) = heard else { return sum };
+                    let (Some(h), Some([c, _])) = (heard, self.air) else { return sum };
                     for (d, far) in &paths[ear][..if self.bench { 2 } else { 1 }] {
                         let p = h.towards(state.pose.inner_way(*d), turned);
                         let (s, co) = (turn / c * far).sin_cos();
@@ -650,8 +744,9 @@ impl Choir {
             for (v, t) in p.voices.iter_mut().zip(tuned) {
                 let size = v.z[0].hypot(v.z[1]);
                 let loud = t.gains.iter().map(|g| g[0].hypot(g[1])).fold(0.0, f64::max);
-                // One that nobody has worked out yet may still turn out to be loud.
-                if t.known && size * loud < FAINT || size < 1e-12 {
+                // One that nobody has worked out yet may still turn out to be loud, and a laser sees what nobody hears.
+                let far = size / t.turn;
+                if t.known && size * loud < FAINT && far < 1e-12 || far < 1e-15 {
                     v.z = [0.0; 2];
                 }
             }

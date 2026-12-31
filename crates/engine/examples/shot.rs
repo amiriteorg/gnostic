@@ -1,6 +1,13 @@
-//! One picture of a world in a text file: `shot WORLD OUT.png [light|heat|xray] [seconds] [samples] [WxH] [cut]`
+//! One picture of a world in a text file: `shot WORLD OUT.png [light|heat|xray|laser] [seconds] [samples] [WxH] [cut]`
+//! With `laser`, `swing=BODY,TONE,MICROMETRES` keeps a tone going, both counted from 0.
 //! Here every body cools for itself; what they pass on to each other is worked out in `desk.rs`.
-use gnostic_engine::{World, gpu::*, motion::Motion, vec::*};
+use gnostic_engine::{
+    World,
+    choir::{Choir, Drive},
+    gpu::*,
+    motion::Motion,
+    vec::*,
+};
 
 fn main() -> Result<(), String> {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -55,6 +62,19 @@ fn main() -> Result<(), String> {
             let (mid, r) = w.extent();
             camera.eye = mad(mid, unit([v[0], v[1], v[2]]), v.get(3).copied().unwrap_or(5.2) * r);
         }
+        if let Some(v) = k.strip_prefix("swing=") {
+            let v: Vec<f64> = v.split(',').filter_map(|v| v.parse().ok()).collect();
+            let (body, tone) = (v[0] as usize, v[1] as usize);
+            let mut choir = Choir::new(&w, 48e3);
+            while choir.tones(body).is_empty() && choir.work() {}
+            for (i, t) in choir.tones(body).iter().enumerate() {
+                eprintln!("tone {i}: {:.0} Hz, {} waves", t.0, t.1);
+            }
+            choir.drive(Some(Drive { body, tone, far: v[2] * 1e-6 }));
+            eye.swings.now = choir.swings(TONES);
+            eye.swings.shapes.extend(choir.pattern(body, tone).map(|p| ((body, tone), p)));
+            eprintln!("shape after {:.2} s", began.elapsed().as_secs_f64());
+        }
         if let Some(v) = k.strip_prefix("lens=") {
             camera.lens = v.parse::<f64>().unwrap_or(0.0) * 1e-3;
         }
@@ -62,6 +82,7 @@ fn main() -> Result<(), String> {
     let band = match get(2, "light").as_str() {
         "heat" => Band::Heat,
         "xray" => Band::Xray(80.0),
+        "laser" => Band::Laser,
         _ => Band::Light,
     };
     let f = Frame {

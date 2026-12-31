@@ -1,5 +1,5 @@
 //! Instruments on the card: an eye behind a lens, a heat camera and X-rays, all looking at the same bodies.
-use super::{Fetch, Films, Gpu, Heater, Slab};
+use super::{Drift, Fetch, Films, Gpu, Heater, Laser, Slab, Swings};
 use crate::{MOST, World, room::Room, shape::Side, vec::*, world::Body};
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::{Material, daylight, observer, planck};
@@ -20,6 +20,8 @@ pub enum Band {
     Heat,
     /// Photons of this many keV.
     Xray(f64),
+    /// Green light in step with itself, averaged over many swings: see [`super::LASER`].
+    Laser,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
@@ -152,7 +154,8 @@ struct Show {
     high: f32,
     body: f32,
     glare: f32,
-    p: [f32; 2],
+    speckle: u32,
+    p: f32,
 }
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
@@ -261,6 +264,8 @@ pub struct EyePrograms {
     films: OnceLock<wgpu::ComputePipeline>,
     eye: wgpu::ShaderModule,
     expose: wgpu::ComputePipeline,
+    /// Made when somebody switches the laser on.
+    shine: OnceLock<wgpu::ComputePipeline>,
     look_group: wgpu::BindGroupLayout,
     blend: wgpu::ComputePipeline,
     blend_group: wgpu::BindGroupLayout,
@@ -278,6 +283,14 @@ pub struct Eye {
     optic: wgpu::Buffer,
     /// What magnetic viewing films show.
     pub films: Films,
+    /// What the laser lights, how that moves as a whole, and what swings.
+    pub swings: Swings,
+    pub drifts: Vec<Drift>,
+    laser: Laser,
+    /// How far everything reaches, in metres.
+    wide: f64,
+    /// Another number is another pattern of speckles.
+    speckle: u32,
     scale: wgpu::Buffer,
     view: wgpu::Buffer,
     settings: wgpu::Buffer,
@@ -320,6 +333,11 @@ impl Eye {
             bodies: gpu.room("bodies", size_of::<BodyData>() as u64 * MOST as u64, U::STORAGE),
             optic: optics(gpu, w),
             films: Films::new(gpu, w),
+            swings: Swings::default(),
+            drifts: vec![],
+            laser: Laser::new(gpu),
+            wide: w.extent().1,
+            speckle: 0,
             scale: gpu.filled("scale", &heat_scale(), U::STORAGE),
             view: gpu.room("view", size_of::<ViewData>() as u64, U::UNIFORM),
             settings: gpu.room("settings", APART * (ROUNDS as u64 + 1), U::UNIFORM),
@@ -352,10 +370,17 @@ impl Eye {
             self.programs.film(gpu);
         }
     }
+    /// The laser will be wanted.
+    pub fn warm_up(&self, gpu: &Gpu) {
+        self.programs.shine(gpu);
+    }
     /// Look at another world from now on.
     pub fn turn_to(&mut self, gpu: &Gpu, w: &World, heater: &Heater) {
         self.optic = optics(gpu, w);
         self.films = Films::new(gpu, w);
+        (self.swings, self.drifts) = (Swings::default(), vec![]);
+        self.laser.forget();
+        self.wide = w.extent().1;
         self.prepare(gpu);
         self.base = base(w);
         self.lux = w.lux;
@@ -502,6 +527,7 @@ impl Eye {
             Band::Light => (0, 0.0, 0.0),
             Band::Heat => (1, HEAT_BAND[0], HEAT_BAND[1]),
             Band::Xray(_) => (2, 0.0, 0.0),
+            Band::Laser => (3, 0.0, 0.0),
         };
         // From 500 °C on a body can light others.
         let hot =
@@ -527,8 +553,14 @@ impl Eye {
             ..self.base
         };
         gpu.queue.write_buffer(&self.view, 0, bytemuck::bytes_of(&view));
+        if f.band == Band::Laser {
+            self.laser.set(gpu, [c.eye, c.target, right, up], self.wide, &self.drifts, &self.swings);
+        }
         let lost = if f.moves && self.still { f.stirs } else { [0.0; 4] };
         self.still = still && !f.moves;
+        if !self.still {
+            self.speckle = self.count;
+        }
         let settings = Settings {
             now: seat,
             was: self.seat,
@@ -577,6 +609,7 @@ impl Eye {
                     wgpu::BindingResource::TextureView(&heater.atlas.view),
                     wgpu::BindingResource::Sampler(&heater.atlas.soft),
                     wgpu::BindingResource::TextureView(&self.films.view),
+                    self.laser.room.as_entire_binding(),
                 ],
             ]
             .concat(),
@@ -602,12 +635,11 @@ impl Eye {
             pass.set_bind_group(0, g, &[]);
             pass.dispatch_workgroups(x, y, 1);
         };
-        let program = if matches!(f.band, Band::Xray(_)) {
-            &p.expose
-        } else if self.films.any() {
-            p.film(gpu)
-        } else {
-            &p.look
+        let program = match f.band {
+            Band::Xray(_) => &p.expose,
+            Band::Laser => p.shine(gpu),
+            _ if self.films.any() => p.film(gpu),
+            _ => &p.look,
         };
         go(program, &look, tiles);
         go(&p.blend, &blend, tiles);
@@ -691,16 +723,18 @@ impl Eye {
         let (band, high) = match self.band {
             Some(Band::Heat) => (1, d.scale[1]),
             Some(Band::Xray(_)) => (2, 6.0),
+            Some(Band::Laser) => (3, 1.0),
             _ => (0, 0.0),
         };
         let show = Show {
             out: out.map(|v| v as f32),
             size: k.size.map(|v| v as f32),
-            exposure: self.exposure * 2f32.powf(d.stops),
+            exposure: if band == 3 { 1.7 } else { self.exposure } * 2f32.powf(d.stops),
             band,
             low: d.scale[0] as f32,
             high: high as f32,
             glare: d.glare,
+            speckle: self.speckle,
             ..Default::default()
         };
         gpu.queue.write_buffer(&self.show, 0, bytemuck::bytes_of(&show));
@@ -841,6 +875,10 @@ impl Canvas {
     }
 }
 impl EyePrograms {
+    /// Ask for this one early, too: a browser translates it in the background.
+    pub fn shine(&self, gpu: &Gpu) -> &wgpu::ComputePipeline {
+        self.shine.get_or_init(|| gpu.program(&self.look_group, &self.eye, "shine"))
+    }
     fn film(&self, gpu: &Gpu) -> &wgpu::ComputePipeline {
         self.films.get_or_init(|| gpu.program(&self.look_group, &self.eye, "look"))
     }
@@ -850,7 +888,7 @@ impl EyePrograms {
         let develop = gpu.shader("develop", include_str!("develop.wgsl"));
         let halo = gpu.shader("halo", include_str!("halo.wgsl"));
         let paint = gpu.shader("paint", include_str!("paint.wgsl"));
-        let look_group = gpu.group("urrrrwwtst", At::COMPUTE);
+        let look_group = gpu.group("urrrrwwtstr", At::COMPUTE);
         let blend_group = gpu.group("urrrrwwwru", At::COMPUTE);
         let halo_group = gpu.group("urw", At::COMPUTE);
         let paint_group = gpu.group("urrrr", At::FRAGMENT);
@@ -863,6 +901,7 @@ impl EyePrograms {
             look: gpu.program_with(&look_group, &eye, "look", &[("FILM", 0.0)]),
             films: OnceLock::new(),
             expose: gpu.program(&look_group, &eye, "expose"),
+            shine: OnceLock::new(),
             blend: gpu.program(&blend_group, &develop, "blend"),
             smooth: gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some("smooth"),

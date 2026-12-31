@@ -2,7 +2,7 @@
 use crate::{
     World,
     blob::{Basin, Blob},
-    choir::News,
+    choir::{News, Swing},
     gpu::*,
     heat::{FLAME, Grid, Torch, simple_step},
     motion::{BENCH, Bump, Motion, Pull},
@@ -13,7 +13,7 @@ use crate::{
 };
 use gnostic_matter::Material;
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicU32, Ordering::Relaxed},
 };
 use web_time::Instant;
@@ -143,6 +143,8 @@ pub struct Desk {
     /// Pictures that the card is still working on, and the microseconds that the last one took.
     busy: Arc<AtomicU32>,
     took: Arc<AtomicU32>,
+    /// When the card was done with the last one.
+    ended: Arc<Mutex<Option<Instant>>>,
     /// Milliseconds per million samples, per million boxes worked on, and for every picture whatever is in it: where others
     /// keep the card busy, most of that is waiting.
     price: Price,
@@ -155,6 +157,8 @@ pub struct Desk {
     calm: f64,
     view: (f64, f64, f64, V),
     moved: bool,
+    /// Something swings another way than in the last picture.
+    swung: bool,
     /// How large the world was when it was set up.
     size: f64,
     grip: Option<(usize, V, f64)>,
@@ -238,6 +242,7 @@ impl Desk {
             last: None,
             busy: Arc::default(),
             took: Arc::default(),
+            ended: Arc::default(),
             price: Price::new([9.0, 0.6, 1.0]),
             asked: [0.0; 3],
             share: 2,
@@ -247,6 +252,7 @@ impl Desk {
             calm: 0.0,
             view: (0.0, 0.0, 0.0, [0.0; 3]),
             moved: false,
+            swung: false,
             grip: None,
             fitted: None,
             covered: [0.05; 2],
@@ -389,9 +395,32 @@ impl Desk {
         self.eye.place(&self.gpu, &self.world, &self.heater, self.section, kev);
         self.done = false;
     }
+    /// What swings now, for the laser.
+    pub fn swing(&mut self, now: Vec<Swing>) {
+        if self.eye.swings.now != now {
+            self.eye.swings.now = now;
+            if self.band == Band::Laser {
+                self.swung = true;
+                self.done = false;
+            }
+        }
+    }
+    /// How a tone of a body swings: see [`crate::chime::Chime::pattern`].
+    pub fn shape(&mut self, body: usize, tone: usize, shape: Vec<[f32; 4]>) {
+        self.eye.swings.shapes.insert((body, tone), shape);
+        self.swung = true;
+        self.done = false;
+    }
+    /// How far a place goes to each side, in metres.
+    pub fn swings(&self, s: Spot) -> f64 {
+        self.eye.swings.far(s.body, s.at)
+    }
     pub fn look_with(&mut self, band: Band) {
         let again = matches!((self.band, band), (Band::Xray(a), Band::Xray(b)) if a != b);
         self.band = band;
+        if band == Band::Laser {
+            self.eye.warm_up(&self.gpu);
+        }
         self.arrange();
         if again {
             self.eye.forget();
@@ -1026,7 +1055,7 @@ impl Desk {
             Band::Heat => {
                 self.drift.iter().map(|d| d / (self.scale[1] - self.scale[0]) * 3.0).fold(0.0, f64::max)
             }
-            Band::Xray(_) => 0.0,
+            Band::Xray(_) | Band::Laser => 0.0,
         }
     }
     /// The next picture. Returns `false` when the one on the screen may stay.
@@ -1148,12 +1177,18 @@ impl Desk {
             }
             self.pace += (gone / real - self.pace) * 0.1;
         }
-        // Where nothing moves and nothing cools the clock may stand, but what hangs there can still be heard.
+        // Where nothing moves and nothing cools time still goes on: what hangs there can be knocked on.
         if self.running && real > 0.0 && !moves {
-            self.motion.time += if self.warm { self.time - before } else { real * self.speed };
+            if !self.warm {
+                self.time += real * self.speed;
+                self.pace += (self.speed - self.pace) * 0.1;
+            }
+            self.motion.time += self.time - before;
         }
         self.moved |= self.eye.films.develop(&self.gpu, &self.world, self.motion.field.as_ref());
-        let alive = self.running && !steady && self.warm || self.moved || self.carry.is_some();
+        // The laser does not care for heat.
+        let alive = if self.band == Band::Laser { self.swung } else { self.running && !steady && self.warm };
+        let alive = alive || self.moved || self.carry.is_some();
         self.choose(worked);
         // Where nothing changes nobody minds a slower picture, but everybody sees a sharper one.
         let view = (self.yaw, self.pitch, self.far, self.target);
@@ -1169,7 +1204,7 @@ impl Desk {
         let size = full.map(|v| (v * k).round().max(16.0) as u32);
         // A pixel remembers for as long as its light hardly changes: by a twelfth.
         let change = self.change();
-        let memory = if self.moved {
+        let memory = if self.moved || self.band == Band::Laser {
             8.0
         } else if change < 1e-4 {
             1e5
@@ -1182,11 +1217,18 @@ impl Desk {
             bounces: 10,
             band: self.band,
             memory: memory as f32,
-            smooth: if self.band == Band::Light { 5 } else { 3 },
+            smooth: match self.band {
+                Band::Light => 5,
+                Band::Laser => 0,
+                _ => 3,
+            },
             moves: self.moved,
             stirs: self.stirring(),
         };
         let camera = self.camera();
+        if self.band == Band::Laser {
+            self.eye.drifts = (0..self.world.bodies.len()).map(|i| self.motion.goes(i)).collect();
+        }
         let mut e = self.gpu.device.create_command_encoder(&Default::default());
         self.eye.frame(&self.gpu, &mut e, &self.heater, &camera, &f, alive);
         self.eye.paint(
@@ -1224,13 +1266,16 @@ impl Desk {
             [size[0] as f64 * size[1] as f64 * (self.samples as f64 + 0.7) * 1e-6, worked * 1e-6, 1.0];
         self.busy.fetch_add(1, Relaxed);
         let (busy, took, began) = (self.busy.clone(), self.took.clone(), Instant::now());
+        let ended = self.ended.clone();
         self.gpu.queue.on_submitted_work_done(move || {
-            // Only a picture that had the card for itself tells what pictures cost.
-            if busy.fetch_sub(1, Relaxed) == 1 {
-                took.store((began.elapsed().as_secs_f64() * 1e6) as u32, Relaxed);
-            }
+            busy.fetch_sub(1, Relaxed);
+            // The card begins with a picture when it is done with the one before.
+            let now = Instant::now();
+            let before = ended.lock().unwrap().replace(now);
+            let from = before.map_or(began, |b| b.max(began));
+            took.store((now.duration_since(from).as_secs_f64() * 1e6) as u32, Relaxed);
         });
-        self.moved = false;
+        (self.moved, self.swung) = (false, false);
         self.done = !alive && self.eye.held() > 1500.0 && self.calm > 1.0 && self.eye.films.sharp();
         true
     }

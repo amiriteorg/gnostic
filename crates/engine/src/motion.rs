@@ -338,17 +338,28 @@ impl Motion {
         let bodies = [body, BENCH];
         self.knocks.push(Knock { bodies, at, n, speed: v, mass, stiff, hard, radius: r, time: self.time });
     }
-    /// The same on whatever of a body lies under a place above its middle.
+    /// The same on whatever of a body lies under a place above its middle. What is open at the top is struck on its wall
+    /// instead, near the rim: in the middle of its bottom hardly any tone moves.
     pub fn tap(&mut self, body: usize) {
         let Some(q) = self.things.get(body).filter(|q| !q.ghost) else { return };
         let (pose, f) = (q.pose(), &q.form);
-        let mut at = mad(pose.outer(f.middle), [0.0, 0.0, 1.0], 1.2 * f.reach);
-        for _ in 0..200 {
-            let far = outside(&f.sides, &f.groups, pose.inner(at)).0;
-            if far < 1e-6 {
-                return self.rap(body, pose.inner(at));
+        let middle = pose.outer(f.middle);
+        let meet = |mut at: V, way: V| {
+            for _ in 0..200 {
+                let far = outside(&f.sides, &f.groups, pose.inner(at)).0;
+                if far < 1e-6 {
+                    return Some(at);
+                }
+                at = mad(at, way, 0.7 * far);
             }
-            at[2] -= 0.7 * far;
+            None
+        };
+        let side = |up: f64| meet(add(middle, [1.2 * f.reach, 0.0, up * f.reach]), [-1.0, 0.0, 0.0]);
+        let top = meet(add(middle, [0.0, 0.0, 1.2 * f.reach]), [0.0, 0.0, -1.0]);
+        let at = top.filter(|p| p[2] >= middle[2]);
+        let at = at.or_else(|| [0.7, 0.5, 0.3, 0.0].into_iter().find_map(side)).or(top);
+        if let Some(at) = at.map(|at| pose.inner(at)) {
+            self.rap(body, at);
         }
     }
     /// Take hold of a body, move the hand, or let go.
@@ -425,6 +436,11 @@ impl Motion {
     pub fn speed(&self, body: usize) -> (V, V) {
         let t = &self.things[body];
         (t.speed, t.whirl(t.turn))
+    }
+    /// Its middle by weight, how fast that goes, and its angular velocity.
+    pub fn goes(&self, body: usize) -> [V; 3] {
+        let t = &self.things[body];
+        [t.at, t.speed, t.whirl(t.turn)]
     }
     /// Kilograms; endless for what is held.
     pub fn mass(&self, body: usize) -> f64 {

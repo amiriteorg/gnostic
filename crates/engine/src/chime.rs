@@ -313,6 +313,9 @@ struct Cell {
     p: Vec<f64>,
     q: Vec<f64>,
     node: Vec<usize>,
+    /// A box around it, a little larger than its knots say.
+    lo: [f64; 2],
+    hi: [f64; 2],
 }
 /// Slice from the axis outwards.
 struct Slice {
@@ -650,6 +653,82 @@ impl Chime {
         }
         add(add(mul(spot.out, u[0] * c), mul(spot.around, u[1] * s)), mul(spot.axis, u[2] * c))
     }
+    /// The most that any place moves in this way, as [`Self::at`] counts.
+    pub fn far(&self, s: &Solid, tone: &Tone) -> f64 {
+        const N: i32 = 16;
+        let mut most = 0.0f64;
+        for i in 0..=N {
+            for j in 0..=N {
+                for k in 0..=N {
+                    // From border to border, but not beyond it.
+                    let f = |n: i32, a: usize| {
+                        s.lo[a] + (s.hi[a] - s.lo[a]) * (0.5 + 0.4999 * (2 * n - N) as f64 / N as f64)
+                    };
+                    let p = [f(i, 0), f(j, 1), f(k, 2)];
+                    if s.holds(p) {
+                        most = most.max(len(self.at(tone, &self.spot(p), false)));
+                    }
+                }
+            }
+        }
+        // What is thinner than that grid: the slice knows its own knots.
+        if let Base::Slice(_) = self.base {
+            for u in tone.shape.as_chunks::<3>().0 {
+                let around = if tone.waves == 0 { 0.0 } else { u[1].abs() };
+                most = most.max(u[0].hypot(u[2]).max(around));
+            }
+        }
+        most
+    }
+    /// This way to shake for the card, which works with centimetres: three rows that say what follows, then either the
+    /// numbers of its polynomials or a table of its slice. What it says is how far a place moves, as [`Self::at`] counts.
+    pub fn pattern(&self, s: &Solid, tone: &Tone) -> Vec<[f32; 4]> {
+        match &self.base {
+            Base::Whole(w) => {
+                let largest = tone.shape.iter().fold(0.0f64, |a, x| a.max(x.abs()));
+                let rows = w.terms.iter().zip(tone.shape.as_chunks::<3>().0);
+                let rows = rows.filter(|(_, u)| u.iter().any(|x| x.abs() > 1e-6 * largest));
+                let mut all = vec![[0.0; 4]; 3];
+                all.extend(rows.map(|([a, b, c], u)| {
+                    [u[0] as f32, u[1] as f32, u[2] as f32, (a + 64 * b + 4096 * c) as f32]
+                }));
+                let m = mul(w.middle, 100.0);
+                all[0] = [0.0, (all.len() - 3) as f32, w.top as f32, 0.0];
+                all[1] = [m[0] as f32, m[1] as f32, m[2] as f32, 0.0];
+                all[2] =
+                    [(0.01 / w.half[0]) as f32, (0.01 / w.half[1]) as f32, (0.01 / w.half[2]) as f32, 0.0];
+                all
+            }
+            Base::Slice(slice) => {
+                const WIDE: usize = 96;
+                let (lo, hi) = (s.lo[slice.axis], s.hi[slice.axis]);
+                let out = slice.nodes.iter().map(|n| n[0]).fold(1e-9, f64::max);
+                let step = [out / (WIDE - 1) as f64, (hi - lo) / (WIDE - 1) as f64];
+                let mut all = vec![
+                    [1.0, (WIDE * WIDE) as f32, tone.waves as f32, WIDE as f32],
+                    [
+                        slice.axis as f32,
+                        (100.0 * lo) as f32,
+                        (0.01 / step[0]) as f32,
+                        (0.01 / step[1]) as f32,
+                    ],
+                    [0.0; 4],
+                ];
+                for i in 0..WIDE {
+                    for j in 0..WIDE {
+                        // Beside the body, what the nearest place of it does.
+                        let parts = slice.find([i as f64 * step[0], lo + j as f64 * step[1]]);
+                        let u = parts.iter().fold([0.0; 3], |u, (n, w)| {
+                            let s = &tone.shape[3 * n..];
+                            mad(u, [s[0], s[1], s[2]], *w)
+                        });
+                        all.push([u[0] as f32, u[1] as f32, u[2] as f32, 0.0]);
+                    }
+                }
+                all
+            }
+        }
+    }
 }
 
 /// The shortest wave that matters: one that bends a sheet of this thickness, or shears a body where that is shorter.
@@ -688,7 +767,13 @@ impl Slice {
                         }));
                     }
                 }
-                me.cells.push(Cell { p: kp, q: kq, node });
+                let ends = |i: usize| {
+                    let all = node.iter().map(|n| me.nodes[*n][i]);
+                    let (a, b) = all.fold((f64::MAX, f64::MIN), |e, x| (e.0.min(x), e.1.max(x)));
+                    (a - 0.05 * (b - a), b + 0.05 * (b - a))
+                };
+                let (r, z) = (ends(0), ends(1));
+                me.cells.push(Cell { p: kp, q: kq, node, lo: [r.0, z.0], hi: [r.1, z.1] });
             }
         }
         me
@@ -806,7 +891,18 @@ impl Slice {
     /// How much each knot counts at a place of the slice.
     fn find(&self, p: [f64; 2]) -> Vec<(usize, f64)> {
         let mut best = (f64::MAX, vec![]);
-        for c in &self.cells {
+        let away = |c: &Cell| {
+            let d = [0, 1].map(|i| (c.lo[i] - p[i]).max(p[i] - c.hi[i]).max(0.0));
+            d[0].hypot(d[1])
+        };
+        // The closest cells first; what lies farther off than the best place so far cannot hold a better one.
+        let mut near: Vec<(f64, &Cell)> = self.cells.iter().map(|c| (away(c), c)).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let size = self.size();
+        for (d, c) in near {
+            if d >= best.0 || best.0 < 1e-9 * size {
+                break;
+            }
             let (mut x, mut y) = (0.0f64, 0.0f64);
             let mut parts = vec![];
             for _ in 0..14 {
@@ -825,15 +921,16 @@ impl Slice {
                 }
                 let miss = [p[0] - at[0], p[1] - at[1]];
                 let det = lean[0][0] * lean[1][1] - lean[0][1] * lean[1][0];
-                if det.abs() < 1e-300 || miss[0].hypot(miss[1]) < 1e-12 * self.size() {
+                if det.abs() < 1e-300 || miss[0].hypot(miss[1]) < 1e-12 * size {
                     break;
                 }
                 let (dx, dy) = (
                     (miss[0] * lean[1][1] - miss[1] * lean[0][1]) / det,
                     (miss[1] * lean[0][0] - miss[0] * lean[1][0]) / det,
                 );
+                let was = (x, y);
                 (x, y) = ((x + dx).clamp(-1.0, 1.0), (y + dy).clamp(-1.0, 1.0));
-                if dx.abs().max(dy.abs()) < 1e-10 {
+                if (x - was.0).abs().max((y - was.1).abs()) < 1e-10 {
                     break;
                 }
             }

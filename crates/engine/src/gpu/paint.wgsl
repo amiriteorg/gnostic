@@ -2,7 +2,7 @@
 struct Show {
   out: vec2f, size: vec2f,
   exposure: f32, band: u32, low: f32, high: f32,
-  body: f32, glare: f32, p0: f32, p1: f32,
+  body: f32, glare: f32, speckle: u32, p1: f32,
 }
 @group(0) @binding(0) var<uniform> S: Show;
 @group(0) @binding(1) var<storage, read> light: array<vec4f>;
@@ -60,6 +60,27 @@ fn film(x: vec3f) -> vec3f {
 fn encode(c: vec3f) -> vec3f {
   return select(1.055 * pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.4)) - 0.055, 12.92 * c, c <= vec3f(0.0031308));
 }
+// Light in step with itself makes grains on every rough surface: the waves from its hills and hollows add up here and wipe
+// each other out there. White powder also mixes both polarisations, so two such patterns lie over each other.
+fn speckle(at: vec2f) -> f32 {
+  let q = at / 1.45;
+  let c = vec2i(floor(q));
+  var e = vec4f(0.0);
+  var all = 0.0;
+  for (var k = 0; k < 16; k++) {
+    let g = c + vec2i(k & 3, k >> 2) - 1;
+    let r = vec2f(g) + 0.5 - q;
+    let w = exp(-1.4 * dot(r, r));
+    var h = (u32(g.x) * 73856093u) ^ (u32(g.y) * 19349663u) ^ (S.speckle * 83492791u);
+    h = (h ^ (h >> 16u)) * 0x7feb352du;
+    h = (h ^ (h >> 15u)) * 0x846ca68bu;
+    h = h ^ (h >> 16u);
+    let turn = vec2f(f32(h & 0xffffu), f32(h >> 16u)) * (6.2831853 / 65536.0);
+    e += w * vec4f(cos(turn), sin(turn));
+    all += w * w;
+  }
+  return 0.5 * dot(e, e) / all;
+}
 @fragment
 fn paint(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let q = at.xy / S.out * S.size;
@@ -92,6 +113,10 @@ fn paint(@builtin(position) at: vec4f) -> @location(0) vec4f {
     // Dither, so that dark slopes show no steps.
     let grain = fract(52.9829189 * fract(dot(floor(at.xy), vec2f(0.06711056, 0.00583715)))) - 0.5;
     return vec4f(encode(film(c)) + grain / 255.0, 1.0);
+  }
+  if (S.band == 3u) {
+    // 532 nm is a green that no screen can show; this is about what the filters of a camera make of it.
+    return vec4f(encode(film(vec3f(0.05, 1.0, 0.14) * (max(l.y, 0.0) * speckle(at.xy) * S.exposure))), 1.0);
   }
   var x = 0.0;
   if (S.band == 1u) {

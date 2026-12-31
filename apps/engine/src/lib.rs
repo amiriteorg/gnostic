@@ -45,7 +45,7 @@ pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
         "time": d.time, "running": d.running, "speed": d.speed, "pace": d.pace, "done": d.done, "toil": digits(d.toil, 2),
         "share": share, "samples": samples, "held": held, "exposure": exposure, "boxes": d.boxes(),
         "scale": d.scale, "room": d.world.room, "bench": digits(d.bench, 5), "bodies": bodies,
-        "band": match d.band { Band::Light => "light", Band::Heat => "heat", Band::Xray(_) => "xray" },
+        "band": match d.band { Band::Light => "light", Band::Heat => "heat", Band::Xray(_) => "xray", Band::Laser => "laser" },
         "probe": probe.and_then(|p| at(d, p)),
     })
 }
@@ -71,6 +71,7 @@ pub fn at(d: &Desk, s: Spot) -> Option<Value> {
         "kelvin": t, "phase": phase(m, t, d.world.air), "apparent": d.apparent(s), "glows": digits(d.glows(s, t), 2),
         "conductivity": cut(m.conductivity(t)), "capacity": cut(m.heat_capacity(t)), "resistivity": cut(m.resistivity(t)),
         "density": m.density, "melts": m.melts(), "boils": m.boils(), "hottest": m.hottest(), "known": m.conducts(),
+        "swings": digits(d.swings(s), 3),
         "x": place.map(|p| p.0), "y": place.map(|p| p.1), "free": place.is_some_and(|p| p.2),
     }))
 }
