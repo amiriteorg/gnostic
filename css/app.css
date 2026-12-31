@@ -39,9 +39,10 @@ h1{font:500 clamp(32px,3.1vw,44px)/1.05 "STIX Two Text",Georgia,serif;margin:0 0
 #ask [open]>summary::after{transform:translateY(2px) rotate(225deg)}
 #ask summary:hover{color:var(--acc)}
 #ask details>div{padding:0 0 12px;font:16.5px/1.5 "STIX Two Text",Georgia,serif}#ask details p{margin:0 0 9px}#ask a{color:inherit;text-decoration-color:var(--acc)}
-.acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px!important}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px!important}.acts+p{margin-top:16px!important}
 .show{font:500 14.5px/1.3 "Instrument Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:8px 0 2px!important}.show:empty{display:none}
 .act{font:500 14.5px/1.2 "Instrument Sans",system-ui,sans-serif;padding:9px 15px;min-height:38px;border-radius:99px;border:1.5px solid var(--acc);background:color-mix(in srgb,var(--bg) 50%,transparent)}
+a.act{color:inherit;text-decoration:none;display:inline-flex;align-items:center}
 .act:hover,.act.first{background:var(--acc);color:var(--bg)}.act[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 #next{margin:0 104px 14px 36px;display:flex;align-items:baseline;gap:10px;min-height:46px;padding:12px 0 0;border-top:1.5px solid var(--ink);font-size:15px;text-align:left}
 #next span{color:var(--dim)}#next b{font-weight:600;flex:1}#next::after{content:"";width:9px;height:9px;border:solid var(--acc);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:4px}

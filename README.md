@@ -21,6 +21,12 @@ Ten things drawn at their real size and in their real motion, from a hydrogen at
 | Black hole | Astrophysics | Light rays traced through the Kerr metric |
 | Curved space | Mathematics | Exact tilings of hyperbolic, flat and spherical space, seen from inside and lit by a lamp in every room |
 
+## The bench
+
+[gnostic.sh/engine](https://gnostic.sh/engine/) is a bench for real materials. Put things made of iron, gold, glass or sixteen other materials on it, heat them, melt them, cut them open, and look at them by light, with a heat camera or with X-rays. Colour, glow and boiling points are not entered anywhere; they follow from measured properties. The page says what was checked, how far it is off and what is missing.
+
+It needs a browser with WebGPU. `engine/` holds the built page. Its source is written in Rust and lives on the branch `engine`, [with a description](https://github.com/amiriteorg/gnostic/tree/engine/crates/engine) of how it works.
+
 ## Run it
 
 ```sh
@@ -28,7 +34,7 @@ npm start      # serves the folder at http://localhost:8080
 npm test       # checks the physics against known values (Node 22 or later)
 ```
 
-There is nothing to install or build. It needs a browser with WebGL2. Drag to turn, scroll to zoom, shift-drag to move, click to name things, left and right arrows to go from part to part and on to the next scene, space to pause.
+There is nothing to install or build. The atlas needs a browser with WebGL2. Drag to turn, scroll to zoom, shift-drag to move, click to name things, left and right arrows to go from part to part and on to the next scene, space to pause.
 
 ## How it is put together
 
