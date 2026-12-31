@@ -1,8 +1,9 @@
 //! What things are made of: measured properties with their sources, and what follows from them.
 //!
 //! A material stores only what somebody measured: refractive index and absorption from ultraviolet to far infrared, heat
-//! content, heat conduction, electrical resistance, density, X-ray attenuation. Colour, gloss, glow, how well it radiates
-//! heat and how it looks to a heat camera are computed from those numbers and are never entered by hand.
+//! content, heat conduction, electrical resistance, density, X-ray attenuation, stiffness and hardness. Colour, gloss, glow,
+//! how well it radiates heat, how it looks to a heat camera and how it bounces are computed from those numbers and are never
+//! entered by hand.
 mod light;
 mod optics;
 mod table;
@@ -31,6 +32,8 @@ pub struct Sources {
     pub resistivity: Vec<String>,
     #[serde(default)]
     pub xray: Vec<String>,
+    #[serde(default)]
+    pub stiffness: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -57,6 +60,14 @@ pub struct Material {
     /// keV, m²/kg.
     #[serde(default)]
     xray: Vec<[f64; 2]>,
+    /// Young's modulus in GPa, Poisson's ratio, hardness in GPa when worked and when annealed.
+    stiff: Option<[f64; 4]>,
+    /// Share of its stiffness that it loses on the way to its melting point.
+    #[serde(default)]
+    fades: f64,
+    /// How fast it gets softer on that way, before and after half of it, as powers of e.
+    #[serde(default)]
+    softens: [f64; 2],
     #[serde(default)]
     pub note: String,
     pub sources: Sources,
@@ -93,6 +104,9 @@ impl Material {
             conductivity: Some(vec![[1.0, k], [10_000.0, k]]),
             resistivity: None,
             xray: vec![],
+            stiff: None,
+            fades: 0.0,
+            softens: [0.0; 2],
             note: String::new(),
             sources: Sources::default(),
         }))
@@ -183,6 +197,29 @@ impl Material {
     }
     pub fn phase(&self, kelvin: f64) -> Option<&str> {
         self.phases.iter().rfind(|p| kelvin >= p.1).or(self.phases.first()).map(|p| p.0.as_str())
+    }
+    /// How hard it is to dent for a moment, in Pa: Young's modulus over 1 − Poisson's ratio squared, as Hertz needs it.
+    pub fn stiffness(&self, kelvin: f64) -> Option<f64> {
+        let [e, nu, ..] = self.stiff?;
+        let way = (kelvin - 300.0) / self.melts().unwrap_or(f64::MAX);
+        Some(e * 1e9 / (1.0 - nu * nu) * (1.0 - self.fades * way).clamp(0.02, 1.2))
+    }
+    /// Pressure in Pa that dents it for good. Worked metal, as it comes from a lathe or a drawing die, is harder than metal
+    /// that was hot enough to grow new crystals. Nothing once it melts.
+    pub fn hardness(&self, kelvin: f64, worked: bool) -> Option<f64> {
+        let [.., hard, soft] = self.stiff?;
+        let cold = 1e9 * if worked { hard } else { soft };
+        let Some(melt) = self.melts() else { return Some(cold) };
+        if kelvin >= melt {
+            return Some(0.0);
+        }
+        let [a, b] = self.softens;
+        let (from, way) = (ROOM / melt, kelvin / melt);
+        Some(cold * (a * (from - way.min(0.5)) - b * (way - 0.5).max(0.0)).exp())
+    }
+    /// K from which on worked metal grows new crystals within moments and stays soft: about half its melting point.
+    pub fn anneals(&self) -> Option<f64> {
+        self.melts().filter(|_| self.metal).map(|t| 0.5 * t)
     }
     /// Share of X-rays taken out per metre, for photons of this many keV.
     pub fn xray(&self, kev: f64) -> f64 {

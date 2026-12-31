@@ -19,6 +19,9 @@ struct Settings {
 @group(0) @binding(6) var<storage, read_write> work: array<vec4f>;
 @group(0) @binding(7) var<storage, read_write> square: array<f32>;
 @group(0) @binding(8) var<storage, read> old_square: array<f32>;
+// Where a place on each body was in the last picture: rows of a turn and a shift. What does not move stays where it is.
+struct Back { x: vec4f, y: vec4f, z: vec4f }
+@group(0) @binding(9) var<uniform> back: array<Back, 25>;
 
 fn direction(s: vec4f) -> vec3f {
   let z = sqrt(max(1.0 - dot(s.xy, s.xy), 0.0));
@@ -44,7 +47,14 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
   } else if (P.most > 0.0) {
     // Where this spot was in the last picture.
     var q: vec3f;
-    if (s.w >= 0.0) { q = place(P.now, vec2f(id.xy), P.size, s.z); } else { q = place(P.now, vec2f(id.xy), P.size, 1e4); }
+    var n = vec3f(0.0);
+    if (s.w >= 0.0) {
+      let b = back[min(u32(s.w) >> 1u, 24u)];
+      let p = vec4f(place(P.now, vec2f(id.xy), P.size, s.z), 1.0);
+      let m = vec4f(direction(s), 0.0);
+      q = vec3f(dot(b.x, p), dot(b.y, p), dot(b.z, p));
+      n = vec3f(dot(b.x, m), dot(b.y, m), dot(b.z, m));
+    } else { q = place(P.now, vec2f(id.xy), P.size, 1e4); }
     let v = q - P.was.eye;
     let z = dot(v, P.was.into) / dot(P.was.into, P.was.into);
     if (z > 0.0) {
@@ -53,7 +63,6 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
       let c = floor(at);
       let f = at - c;
       var w = 0.0;
-      var n = 0.0;
       for (var k = 0; k < 4; k++) {
         let g = vec2i(c) + vec2i(k & 1, k >> 1);
         if (any(g < vec2i(0)) || any(g >= vec2i(P.before))) { continue; }
@@ -63,7 +72,7 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
         if (s.w >= 0.0) {
           if ((u32(s.w) >> 1u) != (u32(o.w) >> 1u)) { continue; }
           let r = place(P.was, vec2f(g), P.before, o.z) - q;
-          if (abs(dot(r, direction(s))) > 0.004 * s.z + 0.2 * length(r) || dot(direction(s), direction(o)) < 0.8) { continue; }
+          if (abs(dot(r, n)) > 0.004 * s.z + 0.2 * length(r) || dot(n, direction(o)) < 0.8) { continue; }
         }
         let b = select(1.0 - f, f, vec2(k & 1, k >> 1) == vec2(1));
         let m = b.x * b.y;

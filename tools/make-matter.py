@@ -9,7 +9,7 @@ FOLDER holds the sources as they were downloaded:
   tdb/sgte.tdb   SGTE's Gibbs energies of the pure elements, for gold and platinum
   xray/z*.html   NIST: X-ray mass attenuation of the elements
   cie/*.csv      CIE: colour matching functions of 1931 and daylight D65
-Thermal conductivity and resistivity were read by eye from scanned tables and are written out below. Nothing here is
+Thermal conductivity, resistivity, stiffness and hardness were read by eye from tables and are written out below. Nothing here is
 fitted except the free-electron part of each metal's infrared, which is what lets its optics follow temperature.
 """
 import json, math, re, sys
@@ -30,6 +30,10 @@ POWELL = "Powell, Ho, Liley: Thermal Conductivity of Selected Materials, NSRDS-N
 CEA = "NASA CEA thermodynamic data (thermo.inp)"
 SGTE = "Dinsdale: SGTE Data for Pure Elements, Calphad 15, 317 (1991)"
 NIST_X = "Hubbell, Seltzer: NIST X-Ray Mass Attenuation Coefficients (NISTIR 5632)"
+CRC_E = "Young's modulus and Poisson's ratio: CRC Handbook of Chemistry and Physics, as listed in Elastic properties of the elements (data page), Wikipedia, read in December 2026"
+CRC_H = "Hardness: Samsonov, Handbook of the physicochemical properties of the elements (1968), as listed in Hardnesses of the elements (data page), Wikipedia, read in December 2026; softest Vickers value for annealed metal, highest value for worked metal"
+ASHBY = "How stiffness falls with heat: Frost, Ashby: Deformation-Mechanism Maps (1982)"
+MERCHANT = "How hardness falls with heat: Merchant et al.: Hardness-temperature relationships in metals, J. Mater. Sci. 8, 437 (1973)"
 
 
 def pairs(text):
@@ -335,6 +339,29 @@ def drude(nk, rho293, tag):
     return [float(f"{wp:.5g}"), float(f"{g:.5g}")], float(f"{math.sqrt(best.cost/len(a)):.3g}")
 
 
+# Young's modulus in GPa, Poisson's ratio, hardness in GPa of worked and of annealed matter, how fast stiffness falls on the
+# way to the melting point (a share per melting point), and how fast hardness does below and above half of it.
+MEAN = [2.07, 6.47]  # of the six metals that Merchant lists
+STIFF = dict(
+    gold=([78, .44, .245, .188], .54, MEAN, [CRC_E, CRC_H, "Fades with heat as silver does (assumed)"]),
+    silver=([83, .37, .25, .25], .54, MEAN, [CRC_E, CRC_H, ASHBY]),
+    copper=([130, .34, .878, .343], .54, [1.67, 5.29], [CRC_E, CRC_H, ASHBY, MERCHANT]),
+    aluminium=([70, .35, .55, .16], .50, [2.17, 6.70], [CRC_E, CRC_H, ASHBY, MERCHANT]),
+    iron=([211, .29, 1.18, .608], .81, MEAN, [CRC_E, CRC_H, ASHBY]),
+    nickel=([200, .31, 1.6, .638], .64, [1.73, 6.74], [CRC_E, CRC_H, ASHBY, MERCHANT]),
+    titanium=([116, .32, 3.42, .83], 1.2, MEAN, [CRC_E, CRC_H, ASHBY]),
+    chromium=([279, .21, 6.5, 1.06], .50, MEAN, [CRC_E, CRC_H, ASHBY]),
+    tungsten=([411, .28, 4.6, 3.43], .38, [3.02, 7.48], [CRC_E, CRC_H, ASHBY, MERCHANT]),
+    platinum=([168, .38, .549, .4], .54, MEAN, [CRC_E, CRC_H, "Fades with heat as silver does (assumed)"]),
+    silicon=([155, .22, 10, 10], .078, MEAN, ["Shear modulus 63.7 GPa: Frost, Ashby: Deformation-Mechanism Maps (1982); hardness assumed, it only matters against something harder"]),
+    graphite=([8.96, .157, .22, .22], 0, [0, 0], ["Grade IG-110: Burchell et al., ORNL/TM-2009/025; hardness taken as three times its crushing strength of 73 MPa"]),
+    diamond=([1050, .1, 98, 98], 0, [0, 0], ["Diamond Materials GmbH: CVD diamond, mechanical properties"]),
+    silica=([71.7, .17, 8.8, 8.8], 0, [0, 0], ["Fused quartz, Wikipedia, read in December 2026"]),
+    glass=([72, .21, 5.74, 5.74], 0, [0, 0], ["Soda-lime glass, Wikipedia, read in December 2026 (Knoop hardness)"]),
+    sapphire=([356, .30, 22.5, 22.5], .35, MEAN, ["Goodfellow (AZoM 1721): stiffness; Kyocera SA100: hardness; Frost, Ashby: Deformation-Mechanism Maps (1982): how stiffness falls with heat"]),
+    magnetite=([165, .26, 8.7, 8.7], 0, [0, 0], ["Nanoindentation of single crystals, arXiv 2606.06001 (2026); Poisson's ratio assumed"]),
+    haematite=([281, .26, 18.5, 18.5], .2, [0, 0], ["Nanoindentation of single crystals, arXiv 2606.06001 (2026); Poisson's ratio assumed"]),
+)
 SOLID = "solid"
 # Where several papers measured the same metal, the one nearest to crates/matter/tests/measured.txt was taken.
 M = [
@@ -426,6 +453,8 @@ def main():
             sources["xray"] = [NIST_X]
         except FileNotFoundError as e:
             print("  no X-ray table:", e.filename)
+        if m["id"] in STIFF:
+            r["stiff"], r["fades"], r["softens"], sources["stiffness"] = STIFF[m["id"]]
         if "note" in m:
             r["note"] = m["note"]
         r["sources"] = sources

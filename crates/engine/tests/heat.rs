@@ -11,6 +11,9 @@ fn body(solid: Solid, material: &'static Material, kelvin: f64) -> Body {
         kelvin,
         drives: vec![],
         current: 0.0,
+        fixed: true,
+        speed: [0.0; 3],
+        spin: [0.0; 3],
         line: 0,
     }
 }

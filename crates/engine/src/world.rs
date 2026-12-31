@@ -1,5 +1,5 @@
 //! A world: things on a bench, the air and the light around them. It can be written down in a few words.
-use crate::{shape::Solid, vec::*};
+use crate::{motion::EARTH, shape::Solid, vec::*};
 use gnostic_matter::Material;
 
 pub const ZERO: f64 = 273.15;
@@ -47,6 +47,11 @@ pub struct Body {
     pub drives: Vec<Drive>,
     /// Amperes along its x axis.
     pub current: f64,
+    /// Held in place: it neither falls nor gives way.
+    pub fixed: bool,
+    /// Speed at the start in m/s, and turning in radians per second around the directions of the room.
+    pub speed: V,
+    pub spin: V,
     /// Line of the text that describes it, from 0.
     pub line: usize,
 }
@@ -62,10 +67,23 @@ pub struct World {
     pub lux: f64,
     /// No bench: bodies float in the room.
     pub bare: bool,
+    /// Pull downwards in m/s².
+    pub gravity: f64,
+    /// Friction as a share of the force that presses two things together. Chosen, since it depends on dust and grease more
+    /// than on the material: dry metals usually lie between 0.2 and 0.6.
+    pub friction: f64,
 }
 impl Default for World {
     fn default() -> Self {
-        Self { bodies: vec![], room: ZERO + 20.0, air: true, lux: 600.0, bare: false }
+        Self {
+            bodies: vec![],
+            room: ZERO + 20.0,
+            air: true,
+            lux: 600.0,
+            bare: false,
+            gravity: EARTH,
+            friction: 0.35,
+        }
     }
 }
 
@@ -214,7 +232,22 @@ impl World {
                     world.room = w.temperature().map_err(told)?;
                 }
                 "vacuum" => world.air = false,
-                "floating" => world.bare = true,
+                "floating" => (world.bare, world.gravity) = (true, 0.0),
+                "gravity" => {
+                    world.gravity = w.need("m/s²").map_err(told)?;
+                    if !(0.0..=300.0).contains(&world.gravity) {
+                        return Err(told(
+                            "gravity from 0 to 300 m/s²; the Earth pulls with 9.81, the Moon with 1.62"
+                                .into(),
+                        ));
+                    }
+                }
+                "friction" => {
+                    world.friction = w.need("a number").map_err(told)?;
+                    if !(0.0..=2.0).contains(&world.friction) {
+                        return Err(told("friction from 0 to 2".into()));
+                    }
+                }
                 "light" => {
                     world.lux = if w.peek() == Some("off") { 0.0 } else { w.need("lux").map_err(told)? };
                     if !(0.0..=200_000.0).contains(&world.lux) {
@@ -233,16 +266,21 @@ impl World {
         }
         Ok(world)
     }
+    /// Whether a body will move by its own weight if nothing holds it up.
+    pub fn falls(&self, b: &Body) -> bool {
+        !self.bare && !b.fixed && self.gravity > 0.0
+    }
     /// The middle of all bodies, and a distance from it that holds them all.
     pub fn extent(&self) -> (V, f64) {
-        let balls: Vec<(V, f64)> = self
-            .bodies
-            .iter()
-            .map(|b| {
-                let s = &b.part.solid;
-                (b.pose.outer(mul(add(s.lo, s.hi), 0.5)), 0.5 * len(sub(s.hi, s.lo)))
-            })
-            .collect();
+        let mut balls = vec![];
+        for b in &self.bodies {
+            let s = &b.part.solid;
+            let (p, r) = (b.pose.outer(mul(add(s.lo, s.hi), 0.5)), 0.5 * len(sub(s.hi, s.lo)));
+            balls.push((p, r));
+            if self.falls(b) && p[2] > 2.0 * r {
+                balls.push(([p[0], p[1], r], r));
+            }
+        }
         if balls.is_empty() {
             return ([0.0; 3], 0.05);
         }
@@ -264,6 +302,7 @@ impl World {
             part.rough = 0.0;
         }
         let mut b = (None, room, vec![], 0.0);
+        let (mut fixed, mut speed, mut spin) = (false, [0.0; 3], [0.0; 3]);
         let (mut at, mut up) = ([0.0; 2], None);
         let mut pose = Pose::default();
         while let Some(word) = w.peek() {
@@ -325,6 +364,28 @@ impl World {
                         return Err("a current needs a metal rod, wire, tube or block".into());
                     }
                 }
+                "fixed" => fixed = true,
+                "moving" => {
+                    for v in &mut speed {
+                        *v = w.need("three speeds in m/s")?;
+                    }
+                    if len(speed) > 20.0 {
+                        return Err("nothing here may start faster than 20 m/s".into());
+                    }
+                }
+                "spinning" => {
+                    let turns = w.need("turns per second")?;
+                    let k = match w.next() {
+                        Some("x") => 0,
+                        Some("y") => 1,
+                        Some("z") => 2,
+                        _ => return Err("spinning around x, y or z?".into()),
+                    };
+                    if turns.abs() > 200.0 {
+                        return Err("nothing here may spin more than 200 times per second".into());
+                    }
+                    spin[k] += turns * std::f64::consts::TAU;
+                }
                 "name" => b.0 = w.next().map(str::to_owned),
                 _ => return Err(format!("“{word}” means nothing here")),
             }
@@ -338,7 +399,9 @@ impl World {
         pose.at = [at[0], at[1], 0.0];
         pose.at[2] = up.unwrap_or(0.0) - lowest(&part.solid, &pose);
         let name = b.0.unwrap_or_else(|| format!("{} {kind}", material.name));
-        Ok(Body { name, part, pose, kelvin: b.1, drives: b.2, current: b.3, line: 0 })
+        // A wire hangs between its clamps, and water has nowhere to go here.
+        let fixed = fixed || b.3 != 0.0 || material.stiffness(b.1).is_none();
+        Ok(Body { name, part, pose, kelvin: b.1, drives: b.2, current: b.3, fixed, speed, spin, line: 0 })
     }
 }
 
@@ -396,6 +459,8 @@ mod tests {
             ("tube 10 x 12 x 50 mm iron", "smaller"),
             ("rod 5 x 50 mm silica current 2 A", "metal"),
             ("ball 20 mm iron nonsense", "nonsense"),
+            ("ball 20 mm iron moving 1 2", "speeds"),
+            ("ball 20 mm iron spinning 2", "around"),
         ] {
             let e = World::read(text).unwrap_err();
             assert!(e.contains(word) && e.starts_with("Line 1"), "{text}: {e}");

@@ -51,6 +51,33 @@ impl Side {
         one.c = -(one.value(tip));
         one
     }
+    /// The same surface as somebody else sees it, whose places become ours through `way`.
+    pub fn seen(&self, way: &Pose) -> Self {
+        let a = &self.a;
+        let turn = |d: V| {
+            [
+                a[0] * d[0] + 0.5 * (a[3] * d[1] + a[4] * d[2]),
+                0.5 * (a[3] * d[0] + a[5] * d[2]) + a[1] * d[1],
+                0.5 * (a[4] * d[0] + a[5] * d[1]) + a[2] * d[2],
+            ]
+        };
+        // `way.axes` are their directions, written in ours.
+        let q = way.axes.map(turn);
+        let m = |i: usize, j: usize| dot(way.axes[i], q[j]);
+        Self {
+            a: [m(0, 0), m(1, 1), m(2, 2), 2.0 * m(0, 1), 2.0 * m(0, 2), 2.0 * m(1, 2)],
+            b: way.inner_way(self.gradient(way.at)),
+            c: self.value(way.at),
+            tip: self.tip.map(|(p, u)| (way.inner(p), way.inner_way(u))),
+        }
+    }
+    /// Second derivatives times a direction.
+    pub fn bend(&self, d: V) -> V {
+        sub(self.gradient(d), self.b)
+    }
+    pub fn curved(&self) -> bool {
+        self.a.iter().any(|v| *v != 0.0)
+    }
     pub fn value(&self, [x, y, z]: V) -> f64 {
         let a = &self.a;
         x * (a[0] * x + a[3] * y + a[4] * z + self.b[0])
@@ -132,6 +159,8 @@ pub struct Solid {
     pub wire: Option<[f64; 2]>,
     /// Volume and surface from a formula, where there is one.
     known: Option<[f64; 2]>,
+    /// Its middle by weight, and how far from the axes through it the weight lies on average, squared.
+    weight: Option<[V; 2]>,
 }
 const X: V = [1.0, 0.0, 0.0];
 const Y: V = [0.0, 1.0, 0.0];
@@ -139,13 +168,35 @@ const Z: V = [0.0, 0.0, 1.0];
 fn slab(axis: V, half: f64) -> [Side; 2] {
     [Side::plane(axis, mul(axis, half)), Side::plane(mul(axis, -1.0), mul(axis, -half))]
 }
+/// Weight of a pipe of length `l` along the first direction: mean squared distance from that axis and from the others.
+fn pipe(r: f64, hole: f64, l: f64) -> V {
+    let s = r * r + hole * hole;
+    [0.5 * s, 0.25 * s + l * l / 12.0, 0.25 * s + l * l / 12.0]
+}
 /// All of them stand around the origin.
 impl Solid {
     fn new(name: &str, half: V, keep: Vec<Side>) -> Self {
-        Self { keep, cut: vec![], lo: mul(half, -1.0), hi: half, name: name.into(), wire: None, known: None }
+        Self {
+            keep,
+            cut: vec![],
+            lo: mul(half, -1.0),
+            hi: half,
+            name: name.into(),
+            wire: None,
+            known: None,
+            weight: None,
+        }
     }
     fn with(self, volume: f64, area: f64) -> Self {
         Self { known: Some([volume, area]), ..self }
+    }
+    fn weighing(self, middle: V, spread: V) -> Self {
+        Self { weight: Some([middle, spread]), ..self }
+    }
+    /// Middle by weight, and the mean squared distance of the weight from the three axes through it that lie along the
+    /// body's own: moments of inertia per kilogram.
+    pub fn weight(&self) -> [V; 2] {
+        self.weight.unwrap_or_else(|| self.weigh(300))
     }
     /// m³ and m².
     pub fn size(&self) -> [f64; 2] {
@@ -154,14 +205,20 @@ impl Solid {
     pub fn ball(d: f64) -> Self {
         Self::new("ball", [0.5 * d; 3], vec![Side::ball([0.0; 3], 0.5 * d)])
             .with(PI * d * d * d / 6.0, PI * d * d)
+            .weighing([0.0; 3], [0.1 * d * d; 3])
     }
     pub fn block(size: V) -> Self {
         let h = mul(size, 0.5);
         let keep = [slab(X, h[0]), slab(Y, h[1]), slab(Z, h[2])].concat();
-        Self { wire: Some([size[0], size[1] * size[2]]), ..Self::new("block", h, keep) }.with(
-            size[0] * size[1] * size[2],
-            2.0 * (size[0] * size[1] + size[1] * size[2] + size[2] * size[0]),
-        )
+        Self { wire: Some([size[0], size[1] * size[2]]), ..Self::new("block", h, keep) }
+            .with(
+                size[0] * size[1] * size[2],
+                2.0 * (size[0] * size[1] + size[1] * size[2] + size[2] * size[0]),
+            )
+            .weighing(
+                [0.0; 3],
+                [[1, 2], [2, 0], [0, 1]].map(|[i, j]| (size[i].powi(2) + size[j].powi(2)) / 12.0),
+            )
     }
     /// Lies along x.
     pub fn rod(d: f64, l: f64) -> Self {
@@ -169,26 +226,35 @@ impl Solid {
         let keep = [vec![Side::cylinder([0.0; 3], X, r)], slab(X, h).to_vec()].concat();
         Self { wire: Some([l, PI * r * r]), ..Self::new("rod", [h, r, r], keep) }
             .with(PI * r * r * l, 2.0 * PI * r * (r + l))
+            .weighing([0.0; 3], pipe(r, 0.0, l))
     }
     /// Stands along z.
     pub fn disc(d: f64, h: f64) -> Self {
         let r = 0.5 * d;
         let keep = [vec![Side::cylinder([0.0; 3], Z, r)], slab(Z, 0.5 * h).to_vec()].concat();
-        Self::new("disc", [r, r, 0.5 * h], keep).with(PI * r * r * h, 2.0 * PI * r * (r + h))
+        let [round, over, _] = pipe(r, 0.0, h);
+        Self::new("disc", [r, r, 0.5 * h], keep)
+            .with(PI * r * r * h, 2.0 * PI * r * (r + h))
+            .weighing([0.0; 3], [over, over, round])
     }
     pub fn tube(d: f64, hole: f64, l: f64) -> Self {
         let mut s = Self::rod(d, l);
         s.cut.push(vec![Side::cylinder([0.0; 3], X, 0.5 * hole)]);
         let end = 0.25 * PI * (d * d - hole * hole);
         s.wire = Some([l, end]);
-        Self { name: "tube".into(), ..s }.with(end * l, 2.0 * end + PI * (d + hole) * l)
+        Self { name: "tube".into(), ..s }
+            .with(end * l, 2.0 * end + PI * (d + hole) * l)
+            .weighing([0.0; 3], pipe(0.5 * d, 0.5 * hole, l))
     }
     /// Stands along z, with its hole.
     pub fn ring(d: f64, hole: f64, h: f64) -> Self {
         let mut s = Self::disc(d, h);
         s.cut.push(vec![Side::cylinder([0.0; 3], Z, 0.5 * hole)]);
         let end = 0.25 * PI * (d * d - hole * hole);
-        Self { name: "ring".into(), ..s }.with(end * h, 2.0 * end + PI * (d + hole) * h)
+        let [round, over, _] = pipe(0.5 * d, 0.5 * hole, h);
+        Self { name: "ring".into(), ..s }
+            .with(end * h, 2.0 * end + PI * (d + hole) * h)
+            .weighing([0.0; 3], [over, over, round])
     }
     /// Open at the top.
     pub fn cup(d: f64, h: f64, wall: f64) -> Self {
@@ -196,8 +262,16 @@ impl Solid {
         let floor = Side::plane([0.0, 0.0, -1.0], [0.0, 0.0, -0.5 * h + wall]);
         s.cut.push(vec![Side::cylinder([0.0; 3], Z, 0.5 * d - wall), floor]);
         let (r, q) = (0.5 * d, 0.5 * d - wall);
+        // A full disc less the one that is missing inside.
+        let (full, gone) = (PI * r * r * h, PI * q * q * (h - wall));
+        let (all, up) = (full - gone, 0.5 * wall);
+        let low = -gone * up / all;
+        let ([a, b, _], [c, e, _]) = (pipe(r, 0.0, h), pipe(q, 0.0, h - wall));
+        let round = (full * a - gone * c) / all;
+        let over = (full * (b + low * low) - gone * (e + (up - low).powi(2))) / all;
         Self { name: "cup".into(), ..s }
             .with(PI * (r * r * h - q * q * (h - wall)), 2.0 * PI * (r * r + r * h + q * (h - wall)))
+            .weighing([0.0, 0.0, low], [over, over, round])
     }
     /// Stands on its base.
     pub fn cone(d: f64, h: f64) -> Self {
@@ -207,7 +281,10 @@ impl Solid {
             Side::plane([0.0, 0.0, -1.0], [0.0, 0.0, -0.5 * h]),
         ];
         let r = 0.5 * d;
-        Self::new("cone", [r, r, 0.5 * h], keep).with(PI * r * r * h / 3.0, PI * r * (r + r.hypot(h)))
+        let over = 0.15 * r * r + 0.0375 * h * h;
+        Self::new("cone", [r, r, 0.5 * h], keep)
+            .with(PI * r * r * h / 3.0, PI * r * (r + r.hypot(h)))
+            .weighing([0.0, 0.0, -0.25 * h], [over, over, 0.3 * r * r])
     }
     /// Three equal sides of this width, lying along x.
     pub fn prism(w: f64, l: f64) -> Self {
@@ -220,7 +297,9 @@ impl Solid {
         }
         let mut s = Self::new("prism", [0.5 * l, 0.5 * w, r], keep);
         s.hi[2] = 2.0 * r;
+        let over = w * w / 24.0 + l * l / 12.0;
         s.with(0.25 * 3f64.sqrt() * w * w * l, 0.5 * 3f64.sqrt() * w * w + 3.0 * w * l)
+            .weighing([0.0; 3], [w * w / 12.0, over, over])
     }
     /// Two equal round faces of radius `bend`, standing upright and looking along y.
     pub fn lens(d: f64, bend: f64) -> Self {
@@ -256,7 +335,8 @@ impl Solid {
     /// Volume and surface once and for all, where no formula is at hand.
     fn counted(self) -> Self {
         let [volume, area] = self.measure(72);
-        self.with(volume, area)
+        let [middle, spread] = self.weigh(300);
+        self.with(volume, area).weighing(middle, spread)
     }
 
     pub fn holds(&self, p: V) -> bool {
@@ -341,6 +421,40 @@ impl Solid {
     pub fn side(&self, i: usize) -> &Side {
         self.sides().nth(i).expect("a side of this solid")
     }
+    /// Middle and spread of the weight by adding up many parallel sticks, for what has no simple formula.
+    pub fn weigh(&self, n: usize) -> [V; 2] {
+        let (mut all, mut first, mut second) = (0.0, [0.0; 3], [0.0; 3]);
+        // Along the shortest direction, so that as many sticks as possible share the work.
+        let size = sub(self.hi, self.lo);
+        let k = (0..3).min_by(|a, b| size[*a].total_cmp(&size[*b])).unwrap_or(2);
+        let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+        let mut d = [0.0; 3];
+        d[k] = 1.0;
+        for c in 0..n * n {
+            let mut o = [0.0; 3];
+            o[i] = self.lo[i] + size[i] * ((c % n) as f64 + 0.5) / n as f64;
+            o[j] = self.lo[j] + size[j] * ((c / n) as f64 + 0.5) / n as f64;
+            o[k] = self.lo[k] - size[k];
+            let (mut from, mut inside) = (0.0, false);
+            while let Some(m) = self.meet(o, d, from, inside) {
+                if inside {
+                    let (a, b) = (o[k] + from, o[k] + m.t);
+                    let l = b - a;
+                    all += l;
+                    first[i] += l * o[i];
+                    first[j] += l * o[j];
+                    first[k] += 0.5 * (b * b - a * a);
+                    second[i] += l * o[i] * o[i];
+                    second[j] += l * o[j] * o[j];
+                    second[k] += (b * b * b - a * a * a) / 3.0;
+                }
+                (from, inside) = (m.t, !inside);
+            }
+        }
+        let middle = mul(first, 1.0 / all);
+        let s = [0, 1, 2].map(|k| second[k] / all - middle[k] * middle[k]);
+        [middle, [s[1] + s[2], s[2] + s[0], s[0] + s[1]]]
+    }
     /// Volume and surface by counting along many parallel ways: the second from how often they cross the border, as
     /// Cauchy and Crofton found. For what has no simple formula.
     pub fn measure(&self, n: usize) -> [f64; 2] {
@@ -398,6 +512,46 @@ mod tests {
             let [v, a] = s.measure(300);
             println!("{}: {v:.4} of {volume:.4}, {a:.4} of {area:.4}", s.name);
             assert!((v / volume - 1.0).abs() < 0.004 && (a / area - 1.0).abs() < 0.01, "{}", s.name);
+        }
+    }
+    #[test]
+    fn weights_agree_with_formulas() {
+        for s in [
+            Solid::ball(2.0),
+            Solid::block([1.0, 2.0, 3.0]),
+            Solid::rod(2.0, 5.0),
+            Solid::disc(5.0, 1.0),
+            Solid::tube(2.0, 1.0, 5.0),
+            Solid::ring(5.0, 3.0, 1.0),
+            Solid::cup(2.0, 2.0, 0.2),
+            Solid::cone(2.0, 3.0),
+            Solid::prism(2.0, 3.0),
+        ] {
+            let ([a, b], [c, d]) = (s.weight(), s.weigh(400));
+            for k in 0..3 {
+                assert!(
+                    (a[k] - c[k]).abs() < 2e-3 && (b[k] / d[k] - 1.0).abs() < 3e-3,
+                    "{} {a:?} {c:?} {b:?} {d:?}",
+                    s.name
+                );
+            }
+        }
+    }
+    #[test]
+    fn a_surface_looks_the_same_from_elsewhere() {
+        let way = Pose { at: [0.3, -0.2, 0.7], ..Pose::default().turned([1.0, 2.0, -0.5], 0.8) };
+        for s in [
+            Side::plane([1.0, 2.0, 3.0], [0.1, 0.2, 0.3]),
+            Side::ball([0.1, 0.2, 0.3], 2.0),
+            Side::cylinder([0.1, 0.2, 0.3], [1.0, -1.0, 0.4], 0.7),
+            Side::cone([0.0, 0.4, 0.3], [0.3, 0.1, -1.0], 0.7, 1.4),
+        ] {
+            let t = s.seen(&way);
+            for p in [[0.4, -1.0, 2.0], [0.0, 0.7, -0.3]] {
+                assert!((t.value(p) - s.value(way.outer(p))).abs() < 1e-12);
+                assert!(len(sub(way.outer_way(t.gradient(p)), s.gradient(way.outer(p)))) < 1e-12);
+                assert_eq!(t.holds(p), s.holds(way.outer(p)));
+            }
         }
     }
     #[test]

@@ -159,6 +159,20 @@ struct Halo {
     way: [i32; 2],
     p: [u32; 2],
 }
+#[repr(C)]
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+struct Back([[f32; 4]; 3]);
+impl Back {
+    /// From where a body is now to where it was.
+    fn of([now, was]: &[Pose; 2]) -> Self {
+        let row = |k: usize| {
+            let r: V = std::array::from_fn(|j| (0..3).map(|i| was.axes[i][k] * now.axes[i][j]).sum());
+            let shift = (was.at[k] - dot(r, now.at)) * CM;
+            [r[0] as f32, r[1] as f32, r[2] as f32, shift as f32]
+        };
+        Self([row(0), row(1), row(2)])
+    }
+}
 fn f3(v: V) -> [f32; 3] {
     v.map(|x| x as f32)
 }
@@ -188,6 +202,8 @@ pub struct Frame {
     pub memory: f32,
     /// Rounds of smoothing; 0 leaves the samples as they are.
     pub smooth: u32,
+    /// Bodies moved since the last picture.
+    pub moves: bool,
 }
 /// Colours of the last step.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -254,6 +270,9 @@ pub struct Eye {
     settings: wgpu::Buffer,
     show: wgpu::Buffer,
     halo: wgpu::Buffer,
+    /// Where every body went since the last picture.
+    back: wgpu::Buffer,
+    poses: Vec<[Pose; 2]>,
     canvas: Option<Canvas>,
     base: ViewData,
     count: u32,
@@ -278,7 +297,7 @@ impl Eye {
     pub fn new(gpu: &Gpu, w: &World, heater: &Heater, format: wgpu::TextureFormat) -> Self {
         use wgpu::BufferUsages as U;
         let programs = Programs::new(gpu, format);
-        let me = Self {
+        let mut me = Self {
             programs,
             sides: gpu.room("sides", size_of::<SideData>() as u64 * 32 * MOST as u64, U::STORAGE),
             bodies: gpu.room("bodies", size_of::<BodyData>() as u64 * MOST as u64, U::STORAGE),
@@ -288,6 +307,8 @@ impl Eye {
             settings: gpu.room("settings", APART * (ROUNDS as u64 + 1), U::UNIFORM),
             show: gpu.room("show", size_of::<Show>() as u64, U::UNIFORM),
             halo: gpu.room("halo", APART * 3, U::UNIFORM),
+            back: gpu.room("back", size_of::<Back>() as u64 * (MOST as u64 + 1), U::UNIFORM),
+            poses: vec![],
             canvas: None,
             base: base(w),
             count: 0,
@@ -313,10 +334,16 @@ impl Eye {
         self.hottest = w.bodies.iter().map(|b| b.kelvin).collect();
         self.metered = false;
         self.stale = true;
+        self.poses.clear();
         self.place(gpu, w, heater, None, 80.0);
     }
     /// Tell the card where all bodies are.
-    pub fn place(&self, gpu: &Gpu, w: &World, heater: &Heater, section: Option<Section>, kev: f64) {
+    pub fn place(&mut self, gpu: &Gpu, w: &World, heater: &Heater, section: Option<Section>, kev: f64) {
+        self.poses.resize_with(w.bodies.len(), Default::default);
+        for (p, b) in self.poses.iter_mut().zip(&w.bodies) {
+            // One that was never seen before was always there.
+            *p = [b.pose, if p[1] == Pose::default() { b.pose } else { p[1] }];
+        }
         let mut faces: Vec<&'static Material> = vec![];
         let (mut sides, mut bodies) = (vec![], vec![]);
         for (b, f) in w.bodies.iter().zip(&heater.fields) {
@@ -452,7 +479,7 @@ impl Eye {
             now: seat,
             was: self.seat,
             size: f.size,
-            still: u32::from(still),
+            still: u32::from(still && !f.moves),
             most,
             // A lucky way that finds a lamp in a mirror of a mirror would leave a white dot for long.
             cap: if f.smooth > 0 && band == 0 && self.exposure > 0.0 { 40.0 / self.exposure } else { 0.0 },
@@ -460,6 +487,12 @@ impl Eye {
             before: past.as_ref().map_or(f.size, |p| p.size),
             ..Default::default()
         };
+        let mut back = [Back::of(&[Pose::default(); 2]); MOST + 1];
+        for (b, p) in back.iter_mut().zip(&mut self.poses) {
+            *b = Back::of(p);
+            p[1] = p[0];
+        }
+        gpu.queue.write_buffer(&self.back, 0, bytemuck::cast_slice(&back));
         for i in 0..=ROUNDS {
             let s = Settings { step: 1 << i.saturating_sub(1), ..settings };
             gpu.queue.write_buffer(&self.settings, APART * i as u64, bytemuck::bytes_of(&s));
@@ -495,6 +528,7 @@ impl Eye {
             &k.work[0],
             &k.square[new],
             &from.square[old],
+            &self.back,
         ]
         .map(|b| b.as_entire_binding());
         let blend = gpu.bind(&p.blend_group, &[&[first][..], &rest[..]].concat());
@@ -737,7 +771,7 @@ impl Programs {
         let halo = gpu.shader("halo", include_str!("halo.wgsl"));
         let paint = gpu.shader("paint", include_str!("paint.wgsl"));
         let look_group = gpu.group("urrrrww", At::COMPUTE);
-        let blend_group = gpu.group("urrrrwwwr", At::COMPUTE);
+        let blend_group = gpu.group("urrrrwwwru", At::COMPUTE);
         let halo_group = gpu.group("urw", At::COMPUTE);
         let paint_group = gpu.group("urrrr", At::FRAGMENT);
         let layout = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

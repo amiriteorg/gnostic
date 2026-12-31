@@ -3,6 +3,7 @@ use crate::{
     World,
     gpu::*,
     heat::{FLAME, Torch},
+    motion::{BENCH, Bump, Motion, Pull},
     vec::*,
     world::ZERO,
 };
@@ -33,6 +34,21 @@ pub struct Spot {
     /// In the body's own directions.
     pub at: V,
 }
+/// A body that somebody carries about.
+#[derive(Clone, Debug)]
+struct Carry {
+    pull: Pull,
+    /// Height above the bench of the plane that the pointer moves on, and how much higher the hand is.
+    level: f64,
+    lift: f64,
+    /// Where the pointer is in the picture.
+    x: f64,
+    y: f64,
+    /// What lies in it or on it and comes along.
+    load: Vec<usize>,
+}
+/// Milliseconds of each picture in which the processor may work out motion.
+const NIMBLE: f64 = 7.0;
 /// Widths and heights that a picture may have, as a share of the window's.
 const SHARES: [f64; 7] = [1.0, 0.85, 0.7, 0.58, 0.48, 0.4, 0.33];
 /// More pixels than this are not worth their work.
@@ -59,6 +75,12 @@ pub struct Desk {
     pub stops: f32,
     /// Milliseconds that the card may work on one picture.
     pub patience: f64,
+    motion: Motion,
+    /// Seconds that the processor works on one second of motion.
+    pub toil: f64,
+    carry: Option<Carry>,
+    /// The hardest blow that each body took since the start or since a hand last held it.
+    pub blows: Vec<Option<Bump>>,
     heat: HeatPrograms,
     heater: Heater,
     eye: Eye,
@@ -88,7 +110,13 @@ pub struct Desk {
     calm: f64,
     view: (f64, f64, f64, V),
     moved: bool,
+    /// How large the world was when it was set up.
+    size: f64,
     grip: Option<(usize, V, f64)>,
+    /// The window that everything was made to fit into, until somebody looks another way.
+    fitted: Option<[u32; 2]>,
+    /// Shares of its height that something else covers, at the lower and at the upper end.
+    covered: [f64; 2],
     /// Nothing changes any more and the picture is as good as it gets.
     pub done: bool,
 }
@@ -134,13 +162,20 @@ impl Desk {
             view: (0.0, 0.0, 0.0, [0.0; 3]),
             moved: false,
             grip: None,
+            fitted: None,
+            covered: [0.05; 2],
             done: false,
             gpu,
-            world,
+            motion: Motion::new(&world),
+            toil: 0.1,
+            carry: None,
+            blows: vec![],
+            size: world.extent().1,
             heat,
             heater,
             eye,
             fetch,
+            world,
         };
         me.forget();
         me.fit();
@@ -157,7 +192,8 @@ impl Desk {
         self.time = 0.0;
         self.state.clear();
         self.torch = None;
-        self.grip = None;
+        (self.grip, self.carry) = (None, None);
+        self.blows = vec![None; self.world.bodies.len()];
         self.done = false;
         let hot = self.now.iter().map(|n| n.most).fold(self.world.room + 40.0, f64::max);
         self.scale = [self.world.room - 5.0, hot];
@@ -165,6 +201,8 @@ impl Desk {
     /// Another world, or this one from its start.
     pub fn read(&mut self, text: &str) -> Result<(), String> {
         self.world = World::read(text)?;
+        self.motion = Motion::new(&self.world);
+        self.size = self.world.extent().1;
         self.heater = Heater::with(&self.gpu, &self.heat, &self.world, boxes(&self.world));
         self.fetch = Fetch::new(&self.gpu, self.heater.state.size());
         self.eye.turn_to(&self.gpu, &self.world, &self.heater);
@@ -172,11 +210,71 @@ impl Desk {
         self.arrange();
         Ok(())
     }
-    /// Step back until everything is in the picture.
+    /// Something else covers these shares of the picture's height, at the lower and the upper end.
+    pub fn cover(&mut self, low: f64, high: f64) {
+        self.covered = [low.clamp(0.0, 0.4), high.clamp(0.0, 0.4)];
+        if self.fitted.is_some() {
+            self.fit();
+        }
+    }
+    /// Step back until everything is in the picture, with some room around it.
     pub fn fit(&mut self) {
         let (mid, r) = self.world.extent();
         (self.target, self.far, self.yaw, self.pitch) = (mid, 3.9 * r, -0.36, 0.40);
         self.done = false;
+        self.fitted = Some(self.window);
+        // What must be seen: the corners of every body, and where it lands if it falls.
+        let mut all: Vec<V> = vec![];
+        for b in &self.world.bodies {
+            let s = &b.part.solid;
+            let (mid, half) = (mul(add(s.lo, s.hi), 0.5), mul(sub(s.hi, s.lo), 0.5));
+            let (p, r) = (b.pose.outer(mid), len(half));
+            for k in 0..14 {
+                let one = |on: bool| if on { 1.0 } else { -1.0 };
+                let way: V = if k < 8 {
+                    [0, 1, 2].map(|a| one(k >> a & 1 == 1))
+                } else {
+                    [0, 1, 2].map(|a| if (k - 8) / 2 == a { one(k % 2 == 1) } else { 0.0 })
+                };
+                // What turns needs room all around.
+                all.push(if len(b.spin) > 0.0 {
+                    mad(p, unit(way), r)
+                } else {
+                    b.pose.outer([0, 1, 2].map(|a| mid[a] + half[a] * way[a]))
+                });
+                if self.world.falls(b) && p[2] > 2.0 * r {
+                    all.push(mad([p[0], p[1], r], unit(way), r));
+                }
+            }
+        }
+        if all.is_empty() || self.window[0] == 0 {
+            return;
+        }
+        let tall = self.window[1] as f64 / self.window[0] as f64;
+        for _ in 0..6 {
+            let c = self.camera();
+            let into = unit(sub(c.target, c.eye));
+            let right = unit(cross(into, [0.0, 0.0, 1.0]));
+            let up = cross(right, into);
+            // Left, right, bottom and top end of everything as the lens sees it.
+            let mut ends = [f64::MAX, f64::MIN, f64::MAX, f64::MIN];
+            for p in &all {
+                let q = sub(*p, c.eye);
+                let z = dot(q, into).max(0.1 * self.far);
+                for (k, v) in
+                    [dot(q, right) / z / c.wide, dot(q, up) / z / c.wide / tall].into_iter().enumerate()
+                {
+                    (ends[2 * k], ends[2 * k + 1]) = (ends[2 * k].min(v), ends[2 * k + 1].max(v));
+                }
+            }
+            let mid = [0.5 * (ends[0] + ends[1]), 0.5 * (ends[2] + ends[3])];
+            let k = c.wide * self.far;
+            // The free part of the picture has its middle and half its height here.
+            let [low, high] = self.covered;
+            let (rise, room) = (low - high, 0.8 * (1.0 - low - high));
+            self.target = add(self.target, add(mul(right, mid[0] * k), mul(up, (mid[1] - rise) * k * tall)));
+            self.far *= (0.5 * (ends[1] - ends[0]) / 0.74).max(0.5 * (ends[3] - ends[2]) / room);
+        }
     }
     fn arrange(&mut self) {
         let kev = if let Band::Xray(k) = self.band { k } else { 80.0 };
@@ -209,11 +307,13 @@ impl Desk {
     }
     pub fn turn(&mut self, dx: f64, dy: f64) {
         self.yaw -= dx;
+        self.fitted = None;
         self.pitch = (self.pitch + dy).clamp(if self.world.bare { -1.5 } else { 0.03 }, 1.5);
         self.done = false;
     }
     pub fn zoom(&mut self, by: f64) {
-        let r = self.world.extent().1;
+        let r = self.size;
+        self.fitted = None;
         self.far = (self.far * by).clamp(0.4 * r, 40.0 * r);
         self.done = false;
     }
@@ -223,6 +323,7 @@ impl Desk {
         let into = unit(sub(c.target, c.eye));
         let right = unit(cross(into, [0.0, 0.0, 1.0]));
         let k = 2.0 * c.wide * self.far;
+        self.fitted = None;
         self.target = add(self.target, add(mul(right, -dx * k), mul(cross(right, into), dy * k)));
         if !self.world.bare {
             self.target[2] = self.target[2].max(0.0);
@@ -299,17 +400,80 @@ impl Desk {
         self.heater.point(self.torch);
         self.done = false;
     }
-    /// Take hold of what is there. `false` if there is nothing.
+    /// Take hold of what is there. `false` if there is nothing. While time runs a hand carries it, just above whatever is
+    /// under it; while time stands still it is moved to where it starts from.
     pub fn grab(&mut self, x: f64, y: f64) -> bool {
         let (o, d) = self.ray(x, y);
-        self.grip = point_at(&self.world, o, d, self.section).map(|(i, _, t)| {
-            let p = mad(o, d, t);
-            (i, sub(self.world.bodies[i].pose.at, p), p[2])
-        });
-        self.grip.is_some()
+        let Some((i, at, t)) = point_at(&self.world, o, d, self.section) else { return false };
+        let p = mad(o, d, t);
+        if self.running && !self.world.bodies[i].fixed {
+            self.blows[i] = None;
+            let (mid, up, wide) = self.span(i);
+            let load = (0..self.world.bodies.len())
+                .filter(|j| *j != i)
+                .filter(|j| {
+                    let q = self.span(*j);
+                    (q.0[0] - mid[0]).hypot(q.0[1] - mid[1]) < wide && q.0[2] - q.1 > mid[2] - up + 1e-4
+                })
+                .collect();
+            self.carry =
+                Some(Carry { pull: Pull { body: i, at, to: p }, level: p[2], lift: 0.0, x, y, load });
+        } else {
+            self.grip = Some((i, sub(self.world.bodies[i].pose.at, p), p[2]));
+        }
+        true
     }
-    /// Push what is held along the bench. It stops where something else stands.
+    /// Lift what a hand holds by this many metres, or let it down.
+    pub fn lift(&mut self, by: f64) -> bool {
+        if let Some(c) = &mut self.carry {
+            c.lift = (c.lift + by).clamp(0.0, 1.0);
+        }
+        self.carry.is_some()
+    }
+    /// Middle of a body's box in the room, how far it reaches up from there, and how far to any side.
+    fn span(&self, i: usize) -> (V, f64, f64) {
+        let b = &self.world.bodies[i];
+        let s = &b.part.solid;
+        let half = mul(sub(s.hi, s.lo), 0.5);
+        let mid = b.pose.outer(mul(add(s.lo, s.hi), 0.5));
+        let up: f64 = (0..3).map(|k| (half[k] * b.pose.axes[k][2]).abs()).sum();
+        (mid, up, len(half))
+    }
+    /// Where the hand is now: over the place that the pointer shows, and clear of what stands there.
+    fn follow(&mut self) {
+        let Some(mut c) = self.carry.take() else { return };
+        let (o, d) = self.ray(c.x, c.y);
+        let over = if d[2] < -0.02 { (c.level - o[2]) / d[2] } else { f64::MAX };
+        // Not farther away than a few times the size of everything.
+        let p = mad(o, d, over.clamp(0.0, 3.0 * self.far));
+        let i = c.pull.body;
+        let (mid, up, wide) = self.span(i);
+        // What fell out or was left behind is in the way like everything else.
+        c.load.retain(|j| {
+            let q = self.span(*j);
+            (q.0[0] - mid[0]).hypot(q.0[1] - mid[1]) < wide + q.2
+        });
+        let grip = self.world.bodies[i].pose.outer(c.pull.at);
+        let to = add(p, sub(mid, grip));
+        let below = (0..self.world.bodies.len())
+            .filter(|j| *j != i && !c.load.contains(j))
+            .map(|j| self.span(j))
+            .filter(|q| (q.0[0] - to[0]).hypot(q.0[1] - to[1]) < 0.8 * (wide + q.2) && q.0[2] - q.1 < 0.5)
+            .map(|q| q.0[2] + q.1)
+            .fold(0.0, f64::max);
+        // The grip's own height above the lowest point of what it holds.
+        let hang = grip[2] - (mid[2] - up);
+        c.pull.to = [p[0], p[1], below + 0.004 + hang + c.lift];
+        self.motion.hold(Some(c.pull));
+        self.carry = Some(c);
+    }
+    /// Move the hand, or push what is held along the bench, where it stops at whatever stands there.
     pub fn drag(&mut self, x: f64, y: f64) {
+        if let Some(c) = &mut self.carry {
+            (c.x, c.y) = (x, y);
+            self.done = false;
+            return;
+        }
         let Some((i, off, z)) = self.grip else { return };
         let (o, d) = self.ray(x, y);
         if d[2] > -0.02 && o[2] > z {
@@ -323,14 +487,24 @@ impl Desk {
             self.world.bodies[i].pose.at = goal;
             if !self.world.bodies.iter().enumerate().any(|(j, _)| j != i && touching(&self.world, i, j)) {
                 self.moved = true;
+                self.motion.place(i, &self.world.bodies[i].pose);
                 self.arrange();
                 return;
             }
         }
         self.world.bodies[i].pose.at = old;
     }
+    /// Let go. Says which body has another place to start from now; what a hand carried just falls.
     pub fn drop(&mut self) -> Option<usize> {
+        if self.carry.take().is_some() {
+            self.motion.hold(None);
+        }
+        self.done = false;
         self.grip.take().map(|g| g.0)
+    }
+    /// How everything moves.
+    pub fn motion(&self) -> &Motion {
+        &self.motion
     }
     pub fn stage(&self) -> (f64, u32, f32, f32) {
         (
@@ -384,6 +558,7 @@ impl Desk {
             self.drift[i] = if world > 0.0 { fast / passed } else { 0.0 };
             (light, turned) = (light + n.glow, turned + (n.glow - was.glow).abs());
             self.now[i] = n;
+            self.motion.warm(i, n.mean, n.liquid);
             self.eye.hottest[i] = n.most;
         }
         let glows = self.now.iter().any(|n| n.most > 750.0);
@@ -412,6 +587,9 @@ impl Desk {
         self.last = Some(Instant::now());
         self.listen();
         self.window = window;
+        if self.fitted.is_some_and(|w| w != window) {
+            self.fit();
+        }
         // What the last picture cost, split by what was asked of the card.
         let took = self.took.swap(0, Relaxed) as f64 * 1e-3;
         if took > 0.0 {
@@ -428,11 +606,19 @@ impl Desk {
             && self.time > 1.0
             && self.seen > 0.0
             && self.drift.iter().zip(&self.now).all(|(d, _)| *d < 1e-3 * self.speed.min(1.0));
-        if self.running && real > 0.0 && self.heater.boxes() > 0 {
-            let want = real * self.speed;
+        self.follow();
+        let moves = self.running && self.motion.moving();
+        if self.running && real > 0.0 && (self.heater.boxes() > 0 || moves) {
+            let mut want = real * self.speed;
+            if moves {
+                want = want.min(1e-3 * NIMBLE / self.toil);
+            }
             let room = 0.4 * self.patience / self.cost[1] * 1e6;
             let one = self.heater.reach(121).min(want).min(2.0);
             let mut gone = 0.0;
+            if self.heater.boxes() == 0 {
+                gone = want;
+            }
             while gone < want * 0.999 {
                 let dt = one.min(want - gone);
                 let work = self.heater.work(dt) + 20_000.0 * self.world.bodies.len() as f64;
@@ -446,9 +632,29 @@ impl Desk {
                 gone += dt;
             }
             self.time += gone;
+            if moves {
+                let began = Instant::now();
+                self.motion.go(gone, 2000);
+                let toil = began.elapsed().as_secs_f64() / gone;
+                // More work is believed sooner than less.
+                let k = if toil > self.toil { 0.5 } else { 0.2 };
+                self.toil = (self.toil + k * (toil - self.toil)).clamp(1e-4, 50.0);
+                for b in self.motion.bumps.drain(..) {
+                    for i in b.bodies.into_iter().filter(|i| *i != BENCH) {
+                        if self.blows[i].is_none_or(|old| old.speed < b.speed) {
+                            self.blows[i] = Some(b);
+                        }
+                    }
+                }
+                for (i, b) in self.world.bodies.iter_mut().enumerate() {
+                    b.pose = self.motion.pose(i);
+                }
+                self.moved = true;
+                self.arrange();
+            }
             self.pace += (gone / real - self.pace) * 0.1;
         }
-        let alive = self.running && !steady && self.heater.boxes() > 0 || self.moved;
+        let alive = self.running && !steady && self.heater.boxes() > 0 || self.moved || self.carry.is_some();
         self.choose(worked);
         // Where nothing changes nobody minds a slower picture, but everybody sees a sharper one.
         let view = (self.yaw, self.pitch, self.far, self.target);
@@ -465,7 +671,7 @@ impl Desk {
         // A pixel remembers for as long as its light hardly changes: by a twelfth.
         let change = self.change();
         let memory = if self.moved {
-            6.0
+            8.0
         } else if change < 1e-4 {
             1e5
         } else {
@@ -478,6 +684,7 @@ impl Desk {
             band: self.band,
             memory: memory as f32,
             smooth: if self.band == Band::Light { 5 } else { 3 },
+            moves: self.moved,
         };
         let camera = self.camera();
         let mut e = self.gpu.device.create_command_encoder(&Default::default());

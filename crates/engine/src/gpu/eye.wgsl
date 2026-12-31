@@ -209,6 +209,10 @@ fn slot(um: vec4f) -> vec4f {
   return clamp((um - 7.5) * 10.0, vec4f(0.0), vec4f(f32(WARM) - 1.001)) + f32(SEEN);
 }
 struct Index { n: vec4f, k: vec4f }
+// Four numbers one after the other, not in a loop: the compiler of Direct3D cannot write to a part of a vector in one.
+fn between(a: u32, row: u32, f: f32, g: f32) -> vec2f {
+  return mix(mix(optic[a], optic[a + 1u], f), mix(optic[a + row], optic[a + row + 1u], f), g);
+}
 fn index(which: u32, um: vec4f, kelvin: f32) -> Index {
   let x = slot(um);
   let i = vec4u(x);
@@ -218,14 +222,11 @@ fn index(which: u32, um: vec4f, kelvin: f32) -> Index {
   let g = fract(y);
   let row = SEEN + WARM;
   let at = which * LEVELS * row + l * row;
-  var out: Index;
-  for (var c = 0u; c < 4u; c++) {
-    let a = at + i[c];
-    let v = mix(mix(optic[a], optic[a + 1u], f[c]), mix(optic[a + row], optic[a + row + 1u], f[c]), g);
-    out.n[c] = v.x;
-    out.k[c] = v.y;
-  }
-  return out;
+  let a = between(at + i.x, row, f.x, g);
+  let b = between(at + i.y, row, f.y, g);
+  let c = between(at + i.z, row, f.z, g);
+  let d = between(at + i.w, row, f.w, g);
+  return Index(vec4f(a.x, b.x, c.x, d.x), vec4f(a.y, b.y, c.y, d.y));
 }
 fn planck(um: vec4f, kelvin: f32) -> vec4f {
   let x = min(14387.769 / (um * kelvin), vec4f(80.0));
@@ -305,12 +306,10 @@ fn answer(s: Surface, d: vec3f) -> array<vec4f, 2> {
 fn day(um: vec4f) -> vec4f {
   let x = clamp((um - 0.38) * 200.0, vec4f(0.0), vec4f(f32(SEEN) - 1.001));
   let at = arrayLength(&optic) - 2u * SEEN;
-  var out: vec4f;
-  for (var c = 0u; c < 4u; c++) {
-    let i = at + 2u * u32(x[c]) + 1u;
-    out[c] = mix(optic[i].y, optic[i + 2u].y, fract(x[c]));
-  }
-  return out;
+  let i = at + 2u * vec4u(x) + 1u;
+  let a = vec4f(optic[i.x].y, optic[i.y].y, optic[i.z].y, optic[i.w].y);
+  let b = vec4f(optic[i.x + 2u].y, optic[i.y + 2u].y, optic[i.z + 2u].y, optic[i.w + 2u].y);
+  return mix(a, b, fract(x));
 }
 // The room behind everything, and the lamps in it.
 fn wall(d: vec3f, um: vec4f) -> vec4f {

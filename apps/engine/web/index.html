@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Gnostic bench</title>
-<meta name="description" content="Put real materials on a bench, heat them, send a current through them, cut them open and look at them by light, by heat and by X-rays. Computed live in your browser from measured properties.">
+<meta name="description" content="Put real materials on a bench, heat them, drop them, send a current through them, cut them open and look at them by light, by heat and by X-rays. Computed live in your browser from measured properties.">
 <meta property="og:title" content="Gnostic bench">
-<meta property="og:description" content="Real materials on a bench: heat them, melt them, cut them open, look at them by light, heat and X-rays. Computed live.">
+<meta property="og:description" content="Real materials on a bench: heat them, melt them, drop them, cut them open, look at them by light, heat and X-rays. Computed live.">
 <meta property="og:url" content="https://gnostic.sh/engine/">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="../assets/icon.svg">
@@ -16,6 +16,7 @@
 <section id="panel">
   <p id="top"><a id="brand" href="/">Gnostic</a><span>The bench</span></p>
   <h1 id="title">The bench</h1>
+  <div id="groups" role="group" aria-label="Kinds of benches"></div>
   <nav id="scenes" aria-label="Benches to start from"></nav>
   <div id="text"></div>
   <div id="acts"></div>
@@ -30,16 +31,21 @@
     <div id="howto">
       <p>One thing in each line: shape, size, material, then anything else.</p>
       <p><code>ball 20 mm iron 1100 C at -26 0</code></p>
-      <p>Shapes: ball, cube, block, rod, wire, tube, disc, ring, cup, cone, prism, lens, nut. Places are in millimetres. Also understood: <code>stand</code>, <code>turn 30</code>, <code>finish mirror</code>, <code>polished</code>, <code>satin</code> or <code>matte</code>, <code>skin magnetite</code>, <code>hold left 100 C</code>, <code>feed top 50 W</code>, <code>current 5 A</code>. Lines of their own: <code>vacuum</code>, <code>room 20 C</code>, <code>light 500 lux</code>.</p>
+      <p>Shapes: ball, cube, block, rod, wire, tube, disc, ring, cup, cone, prism, lens, nut. Places are in millimetres. Also understood: <code>stand</code>, <code>turn 30</code>, <code>finish mirror</code>, <code>polished</code>, <code>satin</code> or <code>matte</code>, <code>skin magnetite</code>, <code>hold left 100 C</code>, <code>feed top 50 W</code>, <code>current 5 A</code>.</p>
+      <p>A third place is the height that a thing falls from: <code>at 0 0 100</code>. <code>fixed</code> holds it there, <code>moving 1 0 0</code> throws it at metres per second, <code>spinning 2 z</code> turns it twice a second.</p>
+      <p>Lines of their own: <code>vacuum</code>, <code>floating</code>, <code>room 20 C</code>, <code>light 500 lux</code>, <code>gravity 1.62</code>, <code>friction 0.2</code>.</p>
       <p id="known"></p>
     </div>
   </div></details>
   <details id="real"><summary>What is real in this picture</summary><div>
-    <p>No metal, glass or stone you put here has a colour that somebody chose. Every material is a set of measurements: how it bends and swallows light from violet to far infrared, how much heat it stores, how well it conducts, when it melts, how it stops X-rays. Gold is yellow and hot iron glows orange because those numbers say so. Chosen by eye are the grey bench, the three lamps and how smooth each finish is.</p>
+    <p>No metal, glass or stone you put here has a colour that somebody chose. Every material is a set of measurements: how it bends and swallows light from violet to far infrared, how much heat it stores, how well it conducts, when it melts, how it stops X-rays, how stiff and how hard it is. Gold is yellow and hot iron glows orange because those numbers say so. Chosen by eye are the grey bench, the three lamps and how smooth each finish is.</p>
     <p>Heat flows through a grid of small boxes inside every body and leaves through its surface by radiation and warm air. The picture follows light, four wavelengths at a time, from surface to surface. The heat camera uses the same method at 7.5 to 13.5 micrometres, and the X-ray picture adds up what lies in the way.</p>
+    <p>Things fall, roll and hit each other as whole bodies. Every corner, edge and round face is the exact shape, not a net of triangles. Time runs in steps of a thousandth of a second, or shorter up to the next impact. How much of its speed a thing keeps when it hits another follows from the stiffness, hardness, size and weight of both.</p>
     <p><b>Checked against</b> solutions on paper: a cooling ball (within 0.5 %), a melting front (0.13 %), a rod with one hot end (0.4 %), a glowing wire (0.01 %). Boiling points follow from the energy of solid, liquid and gas, and land within 2.5 % of the handbooks for eight elements. The light agrees with a second, slow program written for this purpose in three test pictures: 0.2 % over a whole picture, about 1 % on a patch of 8 by 8 points, 3 % on the worst patch. In a furnace as hot as they are, all bodies vanish from the heat camera, as they must.</p>
+    <p>Motion was checked in the same way: a throw, a slide, a ball swinging in a hollow, and a ball, a rod and a tube rolling down a slope all follow the formulas to four digits or better. A coin rolling on its edge runs round as fast as Euler's equations say, within 0.1 %. A block spinning in free flight keeps its energy to a millionth.</p>
     <p><b>Compared with measurements</b> of bare, smooth metal: 466 values from 21 papers, 1916 to 1967. Tungsten radiates as much heat as Langmuir measured, within 5 % from 500 to 3,200 K, but a fifth more than another laboratory found in 1960. Typical gaps are 2 % for iron, 5 % for polished titanium, 4 to 13 % for platinum and up to 12 % for hot nickel. Copper reflects within 3 points of electropolished copper from violet to infrared. Polished plating of copper, silver and gold radiated two to three times the heat it does here, since this metal has no scratches, no skin and no dirt.</p>
-    <p><b>Left out:</b> molten metal keeps its shape instead of flowing, and what boils away is not missing afterwards. Bodies do not heat each other or the bench. Hot metal does not tarnish. Warm air is a rule from experiments, good to about 15 %. Optical data of metals were measured at room temperature and are only adjusted for heat, which makes the light of hot tungsten about a tenth too bright. The bench looks black to the heat camera.</p>
+    <p>Copper balls that were dropped on steel in a laboratory (King and others, 2011) came back with 79, 74 and 67 % of their speed at three different speeds. Here it is 82, 71 and 57 %. So trust the order of what bounces best, and expect heights to be off by up to a quarter.</p>
+    <p><b>Left out:</b> air does not slow down what flies or spins. Things keep their dents to themselves: they never change shape, break or ring. Friction is chosen, 0.35 for everything, because it depends more on dust and grease than on the material; so is the small resistance to rolling, a thousandth. The hardness of the stone bench is an estimate. Molten metal keeps its shape instead of flowing, and what boils away is not missing afterwards. Bodies do not heat each other or the bench. Hot metal does not tarnish. Warm air is a rule from experiments, good to about 15 %. Optical data of metals were measured at room temperature and are only adjusted for heat, which makes the light of hot tungsten about a tenth too bright. The bench looks black to the heat camera.</p>
     <div id="sources"></div>
   </div></details>
   <p id="credit"><a href="https://github.com/amiriteorg/gnostic">Open source</a>, part of <a href="https://apostate.sh">Apostate Research</a></p>
@@ -51,6 +57,7 @@
   <div id="see" class="bar" role="group" aria-label="Look at it by">
     <button type="button" data-see="light" aria-pressed="true">Light</button><button type="button" data-see="heat" aria-pressed="false">Heat camera</button><button type="button" data-see="xray" aria-pressed="false">X-rays</button>
   </div>
+  <p id="hint" class="float" hidden>Drag a thing to carry it, scroll to lift it, let go to drop it. While time stands still, this sets where it starts.</p>
   <div id="legend" hidden><i></i><span></span><span></span></div>
   <div id="kev" class="float" hidden><label>Energy <output></output><input type="range" min="0" max="1" step="0.01"></label></div>
   <div id="tools">

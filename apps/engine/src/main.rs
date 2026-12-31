@@ -1,7 +1,8 @@
 //! The engine in a window: `gnostic-bench [WORLD.txt]`.
 //!
-//! Drag turns, scroll zooms, right drag moves a body, middle drag shifts. 1 light, 2 heat camera, 3 X-rays, C cuts,
-//! T held heats the place under the pointer, space stops time, + and - change its speed, R starts again.
+//! Drag turns, scroll zooms, right drag carries a body while scrolling lifts it, middle drag shifts. 1 light, 2 heat
+//! camera, 3 X-rays, C cuts, T held heats the place under the pointer, space stops time, + and - change its speed, R
+//! starts again.
 #[cfg(not(target_arch = "wasm32"))]
 mod window {
     use gnostic_engine::{desk::*, gpu::*};
@@ -145,7 +146,9 @@ mod window {
                         MouseScrollDelta::LineDelta(_, y) => 0.1 * y as f64,
                         MouseScrollDelta::PixelDelta(p) => 0.002 * p.y,
                     };
-                    d.zoom((-by).exp());
+                    if !d.lift(0.1 * by) {
+                        d.zoom((-by).exp());
+                    }
                 }
                 WindowEvent::KeyboardInput { event, .. } => {
                     let down = event.state == ElementState::Pressed;

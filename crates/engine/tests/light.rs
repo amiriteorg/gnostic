@@ -191,7 +191,15 @@ fn slow(w: &World, c: &Camera, [wide, high]: [usize; 2], samples: usize) -> Vec<
 fn quick(gpu: &Gpu, w: &World, c: &Camera, size: [usize; 2], samples: u32, band: Band) -> Vec<f64> {
     let heater = Heater::new(gpu, w, 4000);
     let mut eye = Eye::new(gpu, w, &heater, wgpu::TextureFormat::Rgba8Unorm);
-    let f = Frame { size: size.map(|v| v as u32), samples: 16, bounces: 24, band, memory: 1e6, smooth: 0 };
+    let f = Frame {
+        size: size.map(|v| v as u32),
+        samples: 16,
+        bounces: 24,
+        band,
+        memory: 1e6,
+        smooth: 0,
+        moves: false,
+    };
     for _ in 0..samples.div_ceil(16) {
         let mut e = gpu.device.create_command_encoder(&Default::default());
         eye.frame(gpu, &mut e, &heater, c, &f, false);
@@ -278,7 +286,15 @@ fn x_rays_fade_by_the_measured_law() {
             &mut e,
             &heater,
             &c,
-            &Frame { size: [8, 8], samples: 4, bounces: 1, band: Band::Xray(kev), memory: 0.0, smooth: 0 },
+            &Frame {
+                size: [8, 8],
+                samples: 4,
+                bounces: 1,
+                band: Band::Xray(kev),
+                memory: 0.0,
+                smooth: 0,
+                moves: false,
+            },
             false,
         );
         gpu.queue.submit([e.finish()]);

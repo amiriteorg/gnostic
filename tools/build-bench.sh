@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 # Error messages name source files. Without this they would carry the builder's own folders into a public file.
-export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME=home"
+export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME=home -C target-feature=+simd128"
 cargo build --profile web --target wasm32-unknown-unknown -p gnostic-bench --lib
 out=web/bench
 rm -rf "$out" && mkdir -p "$out/new"

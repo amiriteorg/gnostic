@@ -1,5 +1,5 @@
 //! What a page or a window needs to know, in words that JavaScript understands too.
-use gnostic_engine::{desk::*, gpu::Band};
+use gnostic_engine::{desk::*, gpu::Band, motion::BENCH, vec::len};
 use gnostic_matter::Material;
 use serde_json::{Value, json};
 
@@ -23,16 +23,26 @@ pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
         .bodies
         .iter()
         .zip(&d.now)
-        .map(|(b, n)| {
+        .enumerate()
+        .map(|(i, (b, n))| {
+            let m = d.motion();
+            let (speed, spin) = m.speed(i);
+            let blow = d.blows[i].map(|b| {
+                let other = if b.bodies[0] == i { b.bodies[1] } else { b.bodies[0] };
+                let on = (other != BENCH).then(|| d.world.bodies[other].name.clone());
+                json!({ "on": on, "speed": digits(b.speed, 3), "back": digits(b.back, 3) })
+            });
             json!({
                 "name": b.name, "line": b.line, "material": b.part.material.id,
                 "least": n.least, "most": n.most, "mean": n.mean, "liquid": n.liquid, "lost": n.lost,
                 "at": [b.pose.at[0] * 1e3, b.pose.at[1] * 1e3],
+                "fixed": b.fixed, "rests": m.rests(i), "grams": digits(1e3 * b.part.solid.size()[0] * b.part.material.density, 3),
+                "speed": digits(len(speed), 3), "spins": digits(len(spin) / std::f64::consts::TAU, 3), "blow": blow,
             })
         })
         .collect();
     json!({
-        "time": d.time, "running": d.running, "speed": d.speed, "pace": d.pace, "done": d.done,
+        "time": d.time, "running": d.running, "speed": d.speed, "pace": d.pace, "done": d.done, "toil": digits(d.toil, 2),
         "share": share, "samples": samples, "held": held, "exposure": exposure, "boxes": d.boxes(),
         "scale": d.scale, "room": d.world.room, "bodies": bodies,
         "band": match d.band { Band::Light => "light", Band::Heat => "heat", Band::Xray(_) => "xray" },
@@ -63,7 +73,7 @@ pub fn materials() -> Value {
             let s = &m.sources;
             json!({
                 "id": m.id, "name": m.name, "formula": m.formula, "metal": m.metal, "melts": m.melts(), "known": m.conducts(), "note": m.note,
-                "sources": { "optics": s.optics, "heat": s.heat, "conductivity": s.conductivity, "resistivity": s.resistivity, "xray": s.xray },
+                "sources": { "optics": s.optics, "heat": s.heat, "conductivity": s.conductivity, "resistivity": s.resistivity, "xray": s.xray, "stiffness": s.stiffness },
             })
         })
         .collect()

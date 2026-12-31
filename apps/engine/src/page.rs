@@ -44,6 +44,10 @@ impl Engine {
     pub fn fit(&mut self) {
         self.desk.fit();
     }
+    /// Shares of the picture's height that the controls cover, below and above.
+    pub fn cover(&mut self, low: f64, high: f64) {
+        self.desk.cover(low, high);
+    }
     pub fn size(&mut self, w: u32, h: u32) {
         (self.config.width, self.config.height) = (w.max(1), h.max(1));
         self.surface.configure(&self.desk.gpu.device, &self.config);
@@ -130,6 +134,11 @@ impl Engine {
     pub fn drag(&mut self, x: f64, y: f64) {
         self.desk.drag(x, y);
     }
+    /// Raise what a hand holds by this many metres.
+    pub fn lift(&mut self, by: f64) -> bool {
+        self.desk.lift(by)
+    }
+    /// Which body has another place to start from now, or -1.
     pub fn drop_it(&mut self) -> i32 {
         self.desk.drop().map_or(-1, |i| i as i32)
     }
