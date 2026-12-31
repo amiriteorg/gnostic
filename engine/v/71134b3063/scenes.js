@@ -19,6 +19,20 @@ rod 3 x 14 mm copper at -26 0 5.5 stand fixed
 rod 3 x 14 mm copper at 26 0 5.5 stand fixed`,
     text: ['A tungsten wire as thick as four hairs, with 11 amperes through it. This is what is inside a light bulb.', 'The current warms the wire, a warmer wire resists more, and that warms it even faster. It stops where the wire sends out as much as it takes in, near 2,000 °C. There is no air here: in air, tungsten this hot burns away.'],
     acts: [['See it start slowly', e => { e.again(); e.speed(.2); }], ['Raise it to 14 amperes', e => { e.rewrite(t => t.replace(/current \S+/, 'current 14')); }], ['Look with a heat camera', e => { e.see('heat'); }]] },
+  { group: 'Heat', name: 'What it lies on', speed: 2, world: `light 60 lux
+block 40 x 40 x 10 mm copper at -44 0 finish satin
+cube 14 mm iron 1000 C at -44 0 10 skin magnetite finish matte
+cube 14 mm iron 1000 C at 0 0 skin magnetite finish matte
+cube 14 mm iron 1000 C at 44 0 14 fixed skin magnetite finish matte`,
+    text: ['Three iron cubes at 1,000 °C. One lies on copper, one on the stone bench, one hangs in the air.', 'The hanging one can only shine and warm the air. The others also pass heat on through their underside, and copper carries it away faster than stone.', 'What lies on something hardly touches it: only the highest of its tiny peaks meet it, about a millionth of its underside. Nearly all the heat crosses the thin layer of air in between.'],
+    acts: [['Look with a heat camera', e => { e.see('heat'); }], ['Take the temperature at its foot', e => { e.probe(2, [0, -.007, .001]); }], ['Cut them open', e => { e.cut(.5); }]] },
+  { group: 'Heat', name: 'Red-hot into the tray', speed: .5, world: `light 200 lux
+cup 74 x 16 x 1.5 mm titanium at 0 0 finish satin
+ball 22 mm iron 1050 C at -8 2 60 skin magnetite finish matte
+ball 14 mm copper at 20 -8 finish satin
+ball 14 mm silica at 14 16`,
+    text: ['An iron ball at 1,050 °C falls into a titanium tray, next to a ball of copper and one of glass.', 'It warms them without touching: by its light, most of it infrared, and by the air. Where it lies, its underside grows dark: there its heat drains into the tray, and from there into the stone. Cut it open to see it.', 'The glass takes in most of that infrared. The bare copper throws nearly all of it back.'],
+    acts: [['Drop it again', e => { e.again(); }], ['A minute in ten seconds', e => { e.speed(6); }], ['Look with a heat camera', e => { e.see('heat'); }], ['Cut them open', e => { e.cut(.5); }]] },
   { group: 'Heat', name: 'Where melting begins', world: `light 700 lux
 cube 14 mm aluminium 600 C at -20 0 finish satin feed bottom 260 W
 cube 14 mm silver 600 C at 6 0 finish satin feed bottom 260 W
