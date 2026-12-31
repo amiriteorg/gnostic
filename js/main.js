@@ -1,4 +1,4 @@
-import { GPU, V, M, clamp, smooth } from './gl.js';
+import { GPU, V, M, clamp, smooth, slices, turn } from './gl.js';
 import { Post } from './post.js';
 import { Bodies } from './bodies.js';
 import { Camera } from './camera.js';
@@ -7,7 +7,7 @@ import { lesson, onward, welcome, hint, learned, name } from './guide.js';
 
 const $ = id => document.getElementById(id), canvas = $('view'), root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const S = { scene: null, plate: 0, p: {}, tween: null, t: 0, paused: reduced, fade: 0, quality: .67, auto: true, level: {}, ready: new Set(), front: false };
+const S = { scene: null, plate: 0, p: {}, tween: null, t: 0, paused: reduced, fade: 0, trip: null, wide: NaN, worked: 0, quality: .67, auto: true, level: {}, ready: new Set(), front: false };
 let g, post, bodies; const cam = new Camera();
 
 // ---- lengths -----------------------------------------------------------------------------------------------
@@ -61,16 +61,50 @@ export async function go(id, plate = 0, jump = false, front = false) {
   const s = SCENES.find(x => x.id === id) || SCENES[S.home]; plate = clamp(plate, 0, s.plates.length - 1); const pl = s.plates[plate], fresh = s !== S.scene, q = base(s, plate); S.front = front; S.held = null;
   const h = front ? '' : '#' + s.id + (plate ? '-' + (plate + 1) : ''); if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
   S.plate = plate;
-  if (fresh) { S.scene?.leave?.(); S.scene = s; S.fade = 0; S.t = 0; S.p = { ...q }; S.tween = null; paint(s); post && (post.reset = true); bodies && (bodies.haveShadow = false); $('load').classList.remove('done'); }
+  if (fresh) { S.trip = depart(s); S.scene?.leave?.(); S.scene = s; S.fade = 0; S.t = 0; S.p = { ...q }; S.tween = null; paint(s); post && (post.reset = true); bodies && (bodies.haveShadow = false); $('load').classList.remove('done'); }
   else { S.tween = jump ? null : { a: { ...S.p }, b: q, s: 0 }; if (jump) S.p = { ...q }; for (const k in q) if (typeof q[k] !== 'number') S.p[k] = q[k]; }
   cam.min = s.min ?? .01; cam.max = s.max ?? 1e5; panel(); s.change?.('*', { ...q }, api); (s.camera || cam).set(pl.cam || {}, fresh || jump); $('scroll').scrollTop = $('panel').scrollTop = 0; hint(front ? null : s);
   if (!S.ready.has(s)) {
     const bar = $('bar').firstChild; bar.style.width = '2%'; $('loadtext').textContent = s.loading || 'Preparing';
-    try { s.loadingP ??= s.init(api, f => { if (S.scene === s) bar.style.width = clamp(f) * 100 + '%'; }); await s.loadingP; S.ready.add(s); if (S.scene === s) { (s.camera || cam).set(s.plates[S.plate].cam || {}, true); sync(); } }
+    try { await prepare(s, f => { bar.style.width = clamp(f) * 100 + '%'; }); S.ready.add(s); if (S.scene === s) { (s.camera || cam).set(s.plates[S.plate].cam || {}, true); sync(); } }
     catch (e) { console.error(e); if (S.scene === s) $('loadtext').textContent = 'This scene could not start: ' + e.message.slice(0, 200); return; }
   }
   if (S.scene === s) $('load').classList.add('done');
 }
+// Everything a scene needs before its first picture, a little at a time: larger slices for the scene being waited for than for one that comes later
+const starting = new Map();
+function prepare(s, tell) {
+  const job = starting.get(s) || {}; if (tell) job.tell = tell; if (job.done) return job.done; starting.set(s, job);
+  const rest = slices(() => S.scene === s ? 11 : 3), worked = async () => { S.worked = performance.now(); await rest(); }; worked.most = rest.most;
+  return job.done = s.init(api, f => { if (S.scene === s) job.tell?.(f); }, worked).then(() => g.linked()).catch(e => { starting.delete(s); throw e; });
+}
+// While a scene is being looked at, the ones near it are made ready, so that going there never means waiting
+let ahead = false;
+setInterval(async () => {
+  const n = SCENES.length, k = SCENES.indexOf(S.scene), s = ahead || document.hidden || navigator.connection?.saveData || !S.ready.has(S.scene) || S.fade < 1 ? null : [S.front ? SCENES[0] : null, SCENES[(k + 1) % n], SCENES[(k + n - 1) % n], SCENES[(k + 2) % n]].find(x => x && !S.ready.has(x) && !x.failed); if (!s) return;
+  ahead = true; try { await prepare(s); await turn(); if (await rehearse(s)) S.ready.add(s); } catch (e) { s.failed = true; console.warn(s.id, e.message); } ahead = false;
+}, 600);
+// Pictures that nobody sees, so that the graphics driver has built everything the scene draws with
+const rehearse = s => g.first(() => hidden(s), () => S.scene !== s && S.fade >= 1);
+function hidden(s) {
+  const was = { scene: S.scene, plate: S.plate, p: S.p, f: S.f }, C = s.camera || new Camera();
+  try { S.scene = s; S.plate = 0; S.p = base(s, 0); s.change?.('*', { ...S.p }, api); C.set(s.plates[0].cam || {}, true); C.step(0); const f = C.frame(post.w, post.h, was.f.shift, s.clip?.(C, S.p) || {}); s.frame(Object.assign(f, { dt: 0, real: 0, time: 0, fade: 1 }), S.p, api); s.leave?.(); }
+  finally { Object.assign(S, was, { worked: performance.now() }); bodies.haveShadow = false; wake(); }
+}
+
+// The way from one scene to the next is a zoom through the sizes between them. The last picture shrinks into the new scene or grows out of the way.
+// S.wide is the height of the view, as a power of ten in metres; the marker on the ruler and the scale bar glide along with it.
+function depart(s) {
+  if (!S.scene || !post?.keep(cw, ch)) return null; const a = SCENES.indexOf(S.scene), b = SCENES.indexOf(s), far = Math.abs((s.mag ?? 12) - (S.scene.mag ?? 12)); $('leap').classList.remove('on'); saying = false;
+  return { way: b > a ? 1 : -1, deep: reduced ? 0 : clamp(.42 * far, 1.2, 2.6), z: 0, from: S.wide, dist: 1, now: [1, 1, 1, 0], mid: [.5, .5], told: false };
+}
+function travel(T, dt, ready, pw, r) {
+  T.mid = [.5 + pw / r.width * .46, .5]; if (!ready) { T.z = Math.min(.4 * T.deep, T.z + dt * .22 * T.deep); T.start = T.z; T.now = [Math.exp(-T.way * T.z), 1, 1, .1 * T.deep]; return; }
+  const x = S.fade, e = x * x * (3 - 2 * x), z = (T.start ?? 0) + (T.deep - (T.start ?? 0)) * e; T.e = e; T.now = [Math.exp(-T.way * z), Math.exp(T.way * (T.deep - z)), 1 - smooth((x - .08) / .62), .12 * T.deep * 6 * x * (1 - x)];
+}
+const times = x => { const n = v => (+v.toPrecision(1)).toLocaleString('en-US'); if (x < 1e6) return n(x); for (const [k, w] of [[1e15, 'quadrillion'], [1e12, 'trillion'], [1e9, 'billion'], [1e6, 'million']]) if (x >= k && x < k * 1000) return `${n(x / k)} ${w}`; return '10' + String(Math.round(Math.log10(x))).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]); };
+let leapT, saying = false; function leap(T, to) { T.told = true; const d = to - T.from; if (!isFinite(d) || Math.abs(d) < .3) return; const e = $('leap'); e.textContent = `Zooming ${d > 0 ? 'out' : 'in'} ${times(10 ** Math.abs(d))} times`; e.classList.add('on'); saying = true; clearTimeout(leapT); leapT = setTimeout(() => { e.classList.remove('on'); saying = false; }, 2300); }
+
 // A button in an answer. It moves some controls or the camera, and the next press, act(null), puts them back.
 function act(a) {
   name(null);
@@ -81,14 +115,14 @@ function act(a) {
 }
 // Direction of the line of sight through a spot on the screen, and what it meets
 const ray = n => { const f = S.f, x = (n[0] - f.shift[0]) * f.tan * f.w / f.h, y = (n[1] - f.shift[1]) * f.tan; return V.norm([0, 1, 2].map(i => f.x[i] * x + f.y[i] * y - f.z[i])); };
-const api = { get g() { return g; }, get post() { return post; }, get bodies() { return bodies; }, S, cam, sync, go, len, act, ray, point: n => bodies.point(S.f, n) };
+const api = { start: s => S.scene === s ? { p: S.p, plate: S.plate } : { p: base(s, 0), plate: 0 }, get g() { return g; }, get post() { return post; }, get bodies() { return bodies; }, S, cam, sync, go, len, act, ray, point: n => bodies.point(S.f, n) };
 
 // ---- frame loop --------------------------------------------------------------------------------------------
 let last = 0, factT = 0, cw = 0, ch = 0, idle = 0, seen = null;
 const BUDGET = 3.4e6; // most pixels in the finished picture; above this a screen's extra sharpness cannot be seen in a moving picture
 const Q = { ms: 16, slow: 0, fast: 0, up: 0, was: 0 }; // automatic quality: each scene keeps its own level and ceiling
 function tune(raw, now, s) {
-  const q = S.level[s.id] ??= { at: Math.min(1, S.start ?? 1, Math.sqrt(1.5e6 / (cw * ch))), cap: 1 }; S.quality = q.at; if (raw > 250 || S.fade < 1) return; Q.ms += (raw - Q.ms) * .12;
+  const q = S.level[s.id] ??= { at: Math.min(1, S.start ?? 1, Math.sqrt(1.5e6 / (cw * ch))), cap: 1 }; S.quality = q.at; if (raw > 250 || S.fade < 1 || now - S.worked < 400) return; Q.ms += (raw - Q.ms) * .12;
   if (Q.ms > 18) { Q.fast = 0; Q.slow += Q.ms > 21 ? 2 : 1; if (Q.slow > 28) { if (now - Q.up < 3000) q.cap = Q.was; q.at = Math.max(.3, q.at * clamp(Math.sqrt(15 / Q.ms), .7, .94)); S.start = q.at; Q.slow = 0; Q.ms = 16; } }
   else { Q.slow = Math.max(0, Q.slow - 1); if (Q.ms < 17.1 && q.at < q.cap - .01 && ++Q.fast > 150) { Q.was = q.at; q.at = Math.min(q.cap, q.at * 1.1); Q.up = now; Q.fast = 0; } }
   S.quality = q.at;
@@ -97,26 +131,29 @@ export const wake = () => { idle = 0; };
 for (const e of ['pointerdown', 'wheel', 'keydown', 'input', 'click', 'resize', 'hashchange', 'visibilitychange']) addEventListener(e, wake, { capture: true, passive: true });
 function size() { const r = canvas.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(BUDGET / Math.max(1, r.width * r.height)))), w = Math.max(2, Math.round(r.width * d)), h = Math.max(2, Math.round(r.height * d)); if (w !== cw || h !== ch) { canvas.width = cw = w; canvas.height = ch = h; } const q = S.quality; post.size(Math.max(16, Math.round(w * q)), Math.max(16, Math.round(h * q)), w, h); return r; }
 function tick(now) {
-  requestAnimationFrame(tick); const raw = now - last; last = now; const dt = clamp(raw / 1000, 0, .05), s = S.scene; if (!s || !S.ready.has(s) || document.hidden) return;
+  requestAnimationFrame(tick); const raw = now - last; last = now; const dt = clamp(raw / 1000, 0, .05), s = S.scene; if (!s || document.hidden) return;
+  if (!S.ready.has(s)) { if (S.trip) { const r = size(); travel(S.trip, dt, false, innerWidth > 1000 ? 400 : 0, r); post.wait(S.trip, [1, 3, 5].map(i => parseInt(s.bg.slice(i, i + 2), 16) / 255), cw, ch); } return; }
   if (idle > 120 && !S.tween && S.fade >= 1) return; // nothing has moved for two seconds: keep the finished picture and let the machine rest
   const r = size(); if (S.auto) tune(raw, now, s);
   const wide = innerWidth > 1000, pw = wide ? 400 : 0;
   if (S.tween) { const T = S.tween; T.s += dt / (T.time || 1.8); const e = smooth(T.s); for (const k in T.b) if (typeof T.b[k] === 'number' && typeof T.a[k] === 'number') S.p[k] = T.a[k] + (T.b[k] - T.a[k]) * e; if (T.s >= 1) S.tween = null; sync(); }
-  S.fade = Math.min(1, S.fade + dt * 1.6); const run = S.paused ? 0 : dt; S.t += run;
+  let T = S.trip; S.fade = Math.min(1, S.fade + dt * (T && !reduced ? 1.15 - .2 * T.deep : 1.6)); if (T && S.fade >= 1) { T = S.trip = null; post.arrived(); } if (T) travel(T, dt, true, pw, r); const run = S.paused ? 0 : dt; S.t += run;
   const C = s.camera || cam; if (reduced) C.spin = 0; C.step(dt);
-  const shift = [pw / r.width * .92, 0], free = (r.width - pw) / r.height, f = C.frame(post.w, post.h, shift, s.clip?.(C, S.p) || {}, Math.max(1, 1.12 / free));
+  const shift = [pw / r.width * .92, 0], free = (r.width - pw) / r.height, rest = C.at?.dist; if (T && C === cam) { const d = clamp(rest / T.now[1], Math.min(rest, Math.max(cam.min * 1.05, rest * .4)), Math.max(rest, Math.min(cam.max, rest * 1.8))); T.dist = d / rest; T.now[1] *= T.dist; C.at.dist = d; } // part of the zoom is the camera really moving
+  const f = C.frame(post.w, post.h, shift, s.clip?.(C, S.p) || {}, Math.max(1, 1.12 / free)); if (T && C === cam) C.at.dist = rest;
   const v = f.vp; idle = (S.paused || s.rest?.(S.plate, S.p)) && seen && v.every((x, i) => Math.abs(x - seen[i]) <= 1e-5 * (Math.abs(x) + 1e-6)) ? idle + 1 : 0; seen = v;
-  S.f = f; Object.assign(f, { dt: run, real: dt, time: S.t, fade: S.fade }); s.frame(f, S.p, api);
-  post.run(f, { ...s.look, ...(s.lookAt?.(S.p, f)) }, cw, ch); overlay(f, r, s, now);
+  S.f = f; Object.assign(f, { dt: run, real: dt, time: S.t, fade: T ? 1 : S.fade }); s.frame(f, S.p, api);
+  post.run(f, { ...s.look, ...(s.lookAt?.(S.p, f)) }, cw, ch, T); overlay(f, r, s, now);
 }
 function overlay(f, r, s, now) {
-  const mpp = s.metresPerPixel ? s.metresPerPixel(f, r.height, S.p) : 2 * f.dist * f.tan * s.unit / r.height, sc = $('scale');
-  if (mpp && isFinite(mpp)) { const t = mpp * (innerWidth > 1000 ? 170 : 110), e = 10 ** Math.floor(Math.log10(t)), m = t / e >= 5 ? 5 * e : t / e >= 2 ? 2 * e : e; sc.firstChild.style.width = m / mpp + 'px'; const tx = len(m); if (sc.lastChild.textContent !== tx) sc.lastChild.textContent = tx; sc.style.visibility = ''; }
-  else sc.style.visibility = 'hidden';
-  const nd = $('needle'); if (nd) { const l = mpp ? Math.log10(mpp * r.height) : NaN; nd.style.opacity = isFinite(l) ? 1 : 0; if (isFinite(l)) nd.setAttribute('transform', `translate(${$('ruler').X(clamp(l, L0, L1))} 0)`); }
+  const T = S.trip, own = s.metresPerPixel ? s.metresPerPixel(f, r.height, S.p) : 2 * f.dist * f.tan * s.unit / (T?.dist || 1) / r.height, to = Math.log10(own * r.height), sc = $('scale'); if (T && !T.told) leap(T, to);
+  S.wide = !T || reduced ? to : isFinite(T.from) && isFinite(to) ? T.from + (to - T.from) * T.e : T.e < .5 ? T.from : to; const mpp = 10 ** S.wide / r.height;
+  if (mpp && isFinite(mpp)) { const t = mpp * (innerWidth > 1000 ? 170 : 110), e = 10 ** Math.floor(Math.log10(t)), m = t / e >= 5 ? 5 * e : t / e >= 2 ? 2 * e : e; sc.firstChild.style.width = m / mpp + 'px'; const tx = len(m); if (sc.lastChild.textContent !== tx) sc.lastChild.textContent = tx; sc.hidden = false; }
+  else sc.hidden = true;
+  const nd = $('needle'); if (nd) { const l = S.wide; nd.style.opacity = isFinite(l) ? 1 : 0; if (isFinite(l)) nd.setAttribute('transform', `translate(${$('ruler').X(clamp(l, L0, L1))} 0)`); }
   const mt = $('meter'), mx = mt.offsetLeft - 18, my = mt.offsetTop - 10;
   for (const d of $('labels').children) {
-    const q = d.q, at = typeof q.at === 'function' ? q.at(S.p, f, s) : q.at, c = at && M.apply(f.vp, at); let on = c && c[3] > 0 && S.fade > .9 && !cam.fly && (!q.when || q.when(S.p)) && (!$('labels').pin || d.classList.contains('pin'));
+    const q = d.q, at = typeof q.at === 'function' ? q.at(S.p, f, s) : q.at, c = at && M.apply(f.vp, at); let on = c && c[3] > 0 && S.fade > .9 && !cam.fly && !(saying && innerWidth <= 1000) && (!q.when || q.when(S.p)) && (!$('labels').pin || d.classList.contains('pin'));
     if (c && c[3] > 0) {
       const x = (c[0] / c[3] * .5 + .5) * r.width, y = (.5 - c[1] / c[3] * .5) * r.height, sp = d.firstChild, w = d.w ||= sp.offsetWidth, h = d.h ||= sp.offsetHeight, l = x + d.lx - (d.lx < 0 ? w : 0), t = y + d.ly - h / 2;
       const sx = clamp(l, 6, r.width - w - 6) - l, sy = clamp(t, 6, r.height - h - 6) - t; if (l + sx + w > mx && t + sy + h > my || x < 0 || x > r.width || y < 0 || y > r.height) on = false;
@@ -143,7 +180,8 @@ canvas.oncontextmenu = e => e.preventDefault();
 canvas.addEventListener('wheel', e => { e.preventDefault(); (S.scene.camera || cam).zoom(Math.exp(clamp(e.deltaY, -80, 80) * (e.ctrlKey ? .012 : .0022))); }, { passive: false });
 const playing = on => { S.paused = !on; $('play').classList.toggle('off', !on); $('play').setAttribute('aria-label', on ? 'Pause time' : 'Run time'); };
 $('play').onclick = () => playing(S.paused);
-addEventListener('keydown', e => { if (e.target.matches('input')) return; const n = S.scene?.plates.length; if (S.front && e.key.startsWith('Arrow')) return; if (e.key === 'ArrowRight' && S.plate < n - 1) go(S.scene.id, S.plate + 1); else if (e.key === 'ArrowLeft' && S.plate > 0) go(S.scene.id, S.plate - 1); else if (e.key === ' ' && !e.target.matches('button,summary')) { e.preventDefault(); playing(S.paused); } });
+addEventListener('keydown', e => { if (e.target.matches('input')) return; const n = S.scene?.plates.length; if (S.front && e.key.startsWith('Arrow')) return; const k = SCENES.indexOf(S.scene), next = SCENES[(k + 1) % SCENES.length], prev = SCENES[k - 1];
+  if (e.key === 'ArrowRight') S.plate < n - 1 ? go(S.scene.id, S.plate + 1) : go(next.id); else if (e.key === 'ArrowLeft') S.plate > 0 ? go(S.scene.id, S.plate - 1) : prev && go(prev.id, prev.plates.length - 1); else if (e.key === ' ' && !e.target.matches('button,summary')) { e.preventDefault(); playing(S.paused); } });
 const route = () => { const m = location.hash.slice(1).match(/^(.*?)(?:-(\d))?$/), s = SCENES.find(x => x.id === m[1]); go(s ? s.id : SCENES[S.home].id, s && m[2] ? m[2] - 1 : 0, false, !s); };
 $('brand').onclick = () => go(SCENES[S.home].id, 0, false, true);
 addEventListener('hashchange', route); addEventListener('resize', ruler);

@@ -1,6 +1,7 @@
 // Sunlight through a true-size atmosphere: Rayleigh + aerosol scattering, ozone absorption, multiple scattering, at eight wavelengths.
 import { HEAD, RAY, NOISE } from '../glsl.js';
 import { image, clamp, V, M } from '../gl.js';
+import { Sea, SEA } from '../sea.js';
 export const LAM = [412, 446, 481, 515, 550, 584, 619, 670], SUN = [1.73, 1.95, 2.05, 1.84, 1.87, 1.83, 1.70, 1.52]; // nm, W/m2/nm above the air
 export const rayleigh = l => { const u = l / 1000, x = u < .55 ? .389 * u + .09426 / u - .3228 : .04; return 4.02e-28 / u ** (4 + x) * 2.546899e19 * 1e5; }; // 1/km at sea level
 const O3 = [.02, .15, .70, 1.55, 3.4, 4.8, 3.9, 1.7].map(s => s * 1e-21 * 5.38e17), MIE = LAM.map(l => .0040 * (550 / l) ** .8);
@@ -27,9 +28,7 @@ void main(){ vec2 u=(gl_FragCoord.xy-.5)/31.; float mus=u.x*2.-1.,h0=max(u.y*100
   for(int k=0;k<N;k++){ float dt=tm/float(N),t=(float(k)+.4)*dt; vec3 p=vec3(0,r,0)+d*t; float rr=length(p),h=max(rr-Rg,0.),ms=dot(p,sun)/rr; vec3 q=prof(h); S sc=uRay*q.x+uMie*q.y,e=ext(q),st2=ex(-dt*e); S w=cm(T,S(sc[0]*(1.-st2[0])/max(e[0],1e-9),sc[1]*(1.-st2[1])/max(e[1],1e-9))); L+=cm(w,trans(h,ms))*lit(h,ms)*(1./(4.*PI)); F+=w; T=cm(T,st2); }
   if(gr){ vec3 p=vec3(0,r,0)+d*tm; float ms=dot(p,sun)/Rg; L+=cm(T,trans(0.,ms))*(max(ms,0.)*.08/PI); } }
  float k=1./float(ND*ND); L*=k; F*=k; F=S(min(F[0],.95),min(F[1],.95)); a=L[0]/(1.-F[0]); b=L[1]/(1.-F[1]); }`;
-const FS = COMMON + LOOK + RAY + NOISE + `
-uniform sampler2D uEarth,uNight,uClouds,uStars; uniform vec3 uSun; uniform float uH,uExpo,uCloud,uWind,uSeaT,uFar; uniform vec4 uRGB[8]; uniform mat3 uGeo; layout(location=0) out vec4 o; layout(location=1) out float od;
-vec3 rgb(S s){ vec3 c=vec3(0); for(int i=0;i<4;i++) c+=uRGB[i].rgb*s[0][i]+uRGB[i+4].rgb*s[1][i]; return c; }
+const AIR = `uniform vec3 uSun;
 float pr(float c){ return 3./(16.*PI)*(1.+c*c); } float pm(float c){ const float g=.8; return 3./(8.*PI)*(1.-g*g)*(1.+c*c)/((2.+g*g)*pow(max(1.+g*g-2.*g*c,1e-4),1.5)); }
 struct Hit{ float t; bool ground; };
 Hit ground(float h,float mu){ float r=Rg+h,q=h*(2.*Rg+h),D=r*r*mu*mu-q; if(mu<0.&&D>0.) return Hit(q/(-r*mu+sqrt(D)),true); return Hit(1e9,false); }
@@ -37,19 +36,27 @@ Hit ground(float h,float mu){ float r=Rg+h,q=h*(2.*Rg+h),D=r*r*mu*mu-q; if(mu<0.
 void air(float h0,vec3 rd,float tmax,int N,float j,float tc,out S near,out S far,out S T){ near=S(0); far=S(0); T=S(vec4(1),vec4(1)); float r=Rg+h0,mu=rd.y,t0=0.,t1; if(h0>100.){ float D=r*r*(mu*mu-1.)+Rt*Rt; if(D<=0.||mu>0.) return; t0=-r*mu-sqrt(D); t1=-r*mu+sqrt(D); } else t1=top(r,mu); t1=min(t1,tmax); if(t1<=t0) return;
  float c=dot(rd,uSun),fr=pr(c),fm=pm(c),pt=t0; bool q=h0<100.; for(int i=0;i<N;i++){ float x1=(float(i)+1.)/float(N),x=(float(i)+j)/float(N); float e1=q?x1*x1:x1,e=q?x*x:x,t=t0+(t1-t0)*e,tn=t0+(t1-t0)*e1,dt=tn-pt; pt=tn; float r2=r*r+2.*r*mu*t+t*t,rr=sqrt(r2),h=max((h0*(2.*Rg+h0)+2.*r*mu*t+t*t)/(rr+Rg),0.),ms=(r*uSun.y+t*c)/rr; vec3 d=prof(h); S e2=ext(d),st=ex(-dt*e2),sr=uRay*d.x,sm=uMie*d.y; S sT=trans(h,ms)*lit(h,ms);
   S src=cm(sr*fr+sm*fm,sT)+cm(sr+sm,multi(h,ms)); S I=S(src[0]*(1.-st[0])/max(e2[0],1e-9),src[1]*(1.-st[1])/max(e2[1],1e-9)); S add=cm(T,I); if(t<tc) near+=add; else far+=add; T=cm(T,st); } }
-// wind sea: directional wave spectrum; waves finer than a pixel become surface roughness
-const int NW=36; float gR(float i,float k){ return fract(sin(i*12.9898+k*78.233)*43758.5453); }
-vec4 sea(vec2 p,float foot,int nw){ vec3 a=vec3(0); float var=0.; for(int i=0;i<nw;i++){ float f=float(i),L0=26.*pow(.835,f),L=L0*(.8+.4*gR(f,1.)); if(L0*1.2*.45<foot){ var+=float(NW-i)*.00288*uWind*uWind*pow(L0/26.,.24)*.62; break; } float k=6.2831853/L,w=sqrt(9.81*k),th=(gR(f,2.)-.5)*2.3+(gR(f,3.)-.5)*.9; vec2 d=vec2(sin(th),-cos(th)); float A=uWind*.0135*L*exp(-pow(L/34.,2.)*.8)*pow(L/26.,.12),ph=k*dot(d,p)-w*uSeaT+6.28*gR(f,4.),v=smoothstep(.45,.12,foot/L),s=sin(ph),c=cos(ph); a+=v*A*vec3(s,k*d*c); a.x+=v*A*A*k*.5*cos(2.*ph); var+=.5*(1.-v)*A*A*k*k; } return vec4(a,var); }
+`;
+// The clear sky seen from one height, worked out once for every direction instead of again for every pixel: across, the angle from the sun's side; up, the angle above the horizon, finest near it.
+// The right half is the same for an eye at the water's surface, for what the waves mirror. Two pictures hold the light from nearer than the high cloud, two the light from beyond it.
+const WIDE = 224, TALL = 144, HIGH = 7;
+const DOME = COMMON + LOOK + AIR + `uniform float uEye0; layout(location=0) out vec4 a; layout(location=1) out vec4 b; layout(location=2) out vec4 c; layout(location=3) out vec4 d;
+void main(){ bool sea=gl_FragCoord.x>${WIDE}.; float uH=sea?.001:uEye0; vec2 u=(gl_FragCoord.xy-vec2(sea?${WIDE}.5:.5,.5))/vec2(${WIDE - 1}.,${TALL - 1}.); float r=Rg+uH,low=-asin(sqrt(uH*(2.*Rg+uH))/r),e=low+u.y*u.y*(PI*.5-low)+1e-5,z=PI*u.x*u.x; float mu=sin(min(e,PI*.5)),tc=uH<${HIGH}.?-r*mu+sqrt(r*r*mu*mu+(${HIGH}.-uH)*(2.*Rg+${HIGH}.+uH)):1e9; S n,f,T; air(uH,vec3(cos(e)*sin(z),mu,-cos(e)*cos(z)),1e9,64,.5,tc,n,f,T); a=n[0]; b=n[1]; c=f[0]; d=f[1]; }`;
+const FS = COMMON + LOOK + AIR + RAY + NOISE + SEA + `
+uniform sampler2D uD0,uD1,uD2,uD3;
+vec2 dome(vec3 d,float h,float side){ float r=Rg+h,low=-asin(sqrt(h*(2.*Rg+h))/r),e=asin(clamp(d.y,-1.,1.)); vec2 q=d.xz/max(length(d.xz),1e-6); float z=2.*asin(clamp(.5*length(q-vec2(0,-1)),0.,1.)); return (vec2(sqrt(z/PI),sqrt(max(e-low,0.)/(PI*.5-low)))*vec2(${WIDE - 1}.,${TALL - 1}.)+vec2(.5+side*${WIDE}.,.5))/vec2(${WIDE * 2}.,${TALL}.); }
+uniform sampler2D uEarth,uNight,uClouds,uStars; uniform float uH,uExpo,uCloud,uSeaT,uFar; uniform vec4 uRGB[8]; uniform mat3 uGeo; layout(location=0) out vec4 o; layout(location=1) out float od;
+vec3 rgb(S s){ vec3 c=vec3(0); for(int i=0;i<4;i++) c+=uRGB[i].rgb*s[0][i]+uRGB[i+4].rgb*s[1][i]; return c; }
 vec3 stars(vec3 d){ d=uGeo*d; vec2 uv=vec2(atan(d.z,d.x)/6.2831853+.5,acos(clamp(d.y,-1.,1.))/PI); vec3 c=textureLod(uStars,uv,0.).rgb; return max(4.*c*c-.006,0.); }
 float cl(vec2 p){ float w=fbm(vec3(p*.018,2.)); vec2 q=p*vec2(.11,.045)+w*2.6; float a=fbm(vec3(q,uSeaT*.0015)),b=fbm(vec3(q*4.7+9.,1.+uSeaT*.002)); float bank=smoothstep(.36,.68,fbm(vec3(p*.013+4.,7.))); return clamp((a*.7+b*.38-mix(.72,.38,uCloud)-.12*(1.-bank))*2.4,0.,1.)*bank; }
-S skyOnly(vec3 rd,float h,float j){ S a,b,T; air(h,rd,1e9,8,j,1e9,a,b,T); return a; }
+S skyOnly(vec3 rd){ vec2 u=dome(rd,.001,1.); return S(texture(uD0,u)+texture(uD2,u),texture(uD1,u)+texture(uD3,u)); }
 void main(){ vec3 rd=viewRay(gl_FragCoord.xy); float j=ign(gl_FragCoord.xy),mu=rd.y,r=Rg+uH; Hit g=ground(uH,mu); bool space=uH>40.; float px=uTan*2./uRes.y;
- float tc=1e9,ca=0.; const float HC=7.; float ch=0.,ms=0.; if(uH<HC&&!g.ground&&uCloud>.01){ tc=-r*mu+sqrt(r*r*mu*mu+(HC-uH)*(2.*Rg+HC+uH)); vec2 q=rd.xz*tc; ca=cl(q)*exp(-tc/420.); ms=(r*uSun.y+tc*dot(rd,uSun))/(Rg+HC); }
- S near,far,T; air(uH,rd,g.ground?g.t:1e9,g.ground&&uH<.1?10:uH<40.?22:36,j,tc,near,far,T); S L; S surf=S(0); vec3 add=vec3(0);
+ float tc=1e9,ca=0.; const float HC=${HIGH}.; float ch=0.,ms=0.; if(uH<HC&&!g.ground&&uCloud>.01){ tc=-r*mu+sqrt(r*r*mu*mu+(HC-uH)*(2.*Rg+HC+uH)); vec2 q=rd.xz*tc; ca=cl(q)*exp(-tc/420.); ms=(r*uSun.y+tc*dot(rd,uSun))/(Rg+HC); }
+ S near,far,T; if(!g.ground&&uH<40.){ vec2 u=dome(rd,uH,0.); near=S(texture(uD0,u),texture(uD1,u)); far=S(texture(uD2,u),texture(uD3,u)); T=trans(uH,mu); } else air(uH,rd,g.ground?g.t:1e9,g.ground&&uH<.1?10:uH<40.?22:36,j,tc,near,far,T); S L; S surf=S(0); vec3 add=vec3(0);
  if(g.ground){ float t=g.t; vec3 P=vec3(0,r,0)+rd*t,N=P/length(P); 
-  if(!space||uFar<.999){ vec2 p=rd.xz*t*1000.; float foot=t*1000.*px/max(-mu+t/(2.*Rg),.02); if(t<.6){ vec3 ro=vec3(0.,uH*1000.,0.); float s=(ro.y-1.1*uWind)/-rd.y,e=(ro.y+1.1*uWind)/-rd.y; s=max(s,.2); for(int i=0;i<16;i++){ float y=ro.y+rd.y*s,f=y-sea(ro.xz+rd.xz*s,s*px*1.5,15).x; if(f<.004*s) break; s+=max(f*.55,.02*s*.2); if(s>e) break; } p=rd.xz*s; foot=s*px*1.5; }
-   vec4 w=sea(p,foot,NW); vec3 n=normalize(vec3(-w.y,1.,-w.z)); float ro2=.0022+2.*w.w; vec3 Vv=-rd; float nv=dot(n,Vv); if(nv<.02){ n=normalize(n+Vv*(.02-nv)); nv=.02; } vec3 R=reflect(rd,n); R.y=abs(R.y)+sqrt(ro2)*.35; R=normalize(R); float F=.02+.98*pow(1.-max(nv,sqrt(ro2)*.55),5.)/(1.+18.*ro2);
-   S sk=skyOnly(R,.001,j); vec3 H=normalize(Vv+uSun); float nh=max(dot(n,H),1e-3),t2=(1.-nh*nh)/(nh*nh),D=exp(-t2/ro2)/(PI*ro2*nh*nh*nh*nh),Fh=.02+.98*pow(1.-max(dot(H,Vv),0.),5.); S sT=trans(0.,uSun.y)*lit(0.0005,uSun.y); S up=S(vec4(.020,.026,.026,.016),vec4(.0085,.0035,.0012,.0004)); S E=sT*max(uSun.y,0.)+multi(0.,uSun.y)*PI;
+  if(!space||uFar<.999){ vec2 p=rd.xz*t*1000.; float foot=t*1000.*px; if(t<.6){ float y0=uH*1000.,s=max((y0-.62)/-rd.y,.2),e=(y0+.62)/-rd.y; for(int i=0;i<16;i++){ float y=y0+rd.y*s,f=y-level(rd.xz*s,s*px*2.); if(f<.004*s) break; s+=max(f*.6,.004*s); if(s>e) break; } p=rd.xz*s; foot=s*px; } // where the line of sight meets the waves
+   vec2 way=rd.xz/max(length(rd.xz),1e-4); vec3 w=slope(p,vec2(way.y,-way.x)*foot,way*foot/max(-mu+t/(2.*Rg),.004)); vec3 n=normalize(vec3(-w.x,1.,-w.y)); float ro2=.0004+w.z; vec3 Vv=-rd; float nv=dot(n,Vv); if(nv<.02){ n=normalize(n+Vv*(.02-nv)); nv=.02; } vec3 R=reflect(rd,n); R.y=abs(R.y)+sqrt(ro2)*.35; R=normalize(R); float F=.02+.98*pow(1.-max(nv,sqrt(ro2)*.55),5.)/(1.+18.*ro2);
+   S sk=skyOnly(R); vec3 H=normalize(Vv+uSun); float nh=max(dot(n,H),1e-3),t2=(1.-nh*nh)/(nh*nh),D=exp(-t2/ro2)/(PI*ro2*nh*nh*nh*nh),Fh=.02+.98*pow(1.-max(dot(H,Vv),0.),5.); S sT=trans(0.,uSun.y)*lit(0.0005,uSun.y); S up=S(vec4(.020,.026,.026,.016),vec4(.0085,.0035,.0012,.0004)); S E=sT*max(uSun.y,0.)+multi(0.,uSun.y)*PI;
    surf=sk*F+sT*min(D*Fh/(4.*max(nv,.06)*max(uSun.y,.06))*max(uSun.y,0.),300.)+cm(up,E)*(1./PI)*(1.-F)*1.6; }
   if(space){ vec3 q=uGeo*N; vec2 uv=vec2(atan(q.x,q.z)/6.2831853+.5,acos(clamp(q.y,-1.,1.))/PI); vec2 dx=vec2(t*px/40000./max(dot(N,-rd),.05)); vec3 land=textureGrad(uEarth,uv,vec2(dx.x,0),vec2(0,dx.x)).rgb; land=land*land*1.05; float ci=textureGrad(uClouds,uv,vec2(dx.x,0),vec2(0,dx.x)).r; float det=fbm(q*190.)*.6+fbm(q*760.)*.4; ci=smoothstep(.10,.80,ci+(det-.47)*.55*smoothstep(.02,.3,ci)); bool water=land.b>land.r*1.35&&land.b>land.g*1.02; float mm=dot(N,uSun);
    S sT=trans(0.,mm)*lit(.001,mm); float eL=max(mm,0.); vec3 E=rgb(sT)*eL+rgb(multi(0.,mm))*PI; vec3 alb=mix(water?land*.55+vec3(.0,.004,.012):land,vec3(.80),ci); vec3 c=alb*E/PI; if(water){ vec3 H=normalize(uSun-rd); float nh=max(dot(N,H),0.),t2=(1.-nh*nh)/(nh*nh+1e-6); c+=(1.-ci)*rgb(sT)*exp(-t2/.045)/(PI*.045)*(.02+.98*pow(1.-max(dot(H,-rd),0.),5.))/(4.*max(dot(N,-rd),.12)); }
@@ -100,24 +107,33 @@ export default {
     if (low < 0) return { at, name: 'The Earth', text: 'Light from here has crossed the whole atmosphere on its way out.' }; if (low > 100) return { at, name: 'Space', text: 'Almost no air in the way.' };
     return { at, name: `Air, ${low < 10 ? low.toFixed(1) : Math.round(low)} kilometres up`, text: `About ${low < 1 ? 'a tenth or less' : low > 38 ? 'all but a hundredth' : Math.round((1 - 2 ** (-low / 5.5)) * 100) + '%'} of the atmosphere lies below this line.` }; },
   metresPerPixel: (f, h) => 2 * f.tan * f.horizon * 1000 / h,
-  real: `<p><b>Computed:</b> light at eight wavelengths, scattered by air and haze, absorbed by ozone, and scattered again, through an atmosphere of measured density on a sphere of 6,371 km radius. It is converted to colour the way the human eye does it. Exposure adapts like a camera.</p><p><b>Measured:</b> sunlight above the air, the scattering strength of air, ozone’s absorption, the ground and city lights (NASA Blue Marble and Black Marble), and the stars.</p><p><b>Modelled:</b> the sea, a sum of 36 waves in a light wind, and the high cloud, which is patterned noise lit correctly.</p><p><b>Left out:</b> refraction, which really lifts the setting sun by about its own width.</p>`,
-  async init({ g }, on) {
+  real: `<p><b>Computed:</b> light at eight wavelengths, scattered by air and haze, absorbed by ozone, and scattered again, through an atmosphere of measured density on a sphere of 6,371 km radius. It is converted to colour the way the human eye does it. Exposure adapts like a camera. The sea is a sum of about 100,000 waves at once, each running at the speed its length gives it.</p><p><b>Measured:</b> sunlight above the air, the scattering strength of air, ozone’s absorption, the ground and city lights (NASA Blue Marble and Black Marble), the stars, and how high and how steep the waves are in a wind of 5 metres a second.</p><p><b>Modelled:</b> the high cloud, which is patterned noise lit correctly.</p><p><b>Left out:</b> refraction, which really lifts the setting sun by about its own width.</p>`,
+  async init({ g }, on, rest) {
     const pr = {}, tick = k => n => { pr[k] = n; on(Object.values(pr).reduce((a, b) => a + b, 0) / 3.9e6 * .9); }; const [e, n, c, s] = await Promise.all(['earth', 'night', 'clouds', 'sky'].map(k => image(`data/${k}.jpg`, tick(k))));
-    const T = (b, m) => g.tex({ w: b.width, h: b.height, fmt: 'RGBA8', data: b, wrap: 'REPEAT', wrapT: 'CLAMP_TO_EDGE', mips: m });
-    X = { cam: this.camera, tr: g.target(256, 64, ['RGBA16F', 'RGBA16F']), ms: g.target(32, 32, ['RGBA16F', 'RGBA16F']), P: { tr: g.prog(TR, undefined, 'transmittance'), ms: g.prog(MS, undefined, 'multiple scattering'), fs: g.prog(FS, undefined, 'sky') }, e: T(e, true), n: T(n, true), c: T(c, true), s: T(s), key: '', exp: 1, buf: new Float32Array(4 * 4096), f: { horizon: 1 } }; on(1);
+    const M = []; for (const [b, mips] of [[e, true], [n, true], [c, true], [s, false]]) M.push(await g.picture(b, { wrap: 'REPEAT', mips }, rest));
+    X = { cam: this.camera, tr: g.target(256, 64, ['RGBA16F', 'RGBA16F']), ms: g.target(32, 32, ['RGBA16F', 'RGBA16F']), P: { tr: g.prog(TR, undefined, 'transmittance'), ms: g.prog(MS, undefined, 'multiple scattering'), dome: g.prog(DOME, undefined, 'dome'), fs: g.prog(FS, undefined, 'sky') }, sea: await Sea.make(g, rest), above: g.target(WIDE * 2, TALL, ['RGBA16F', 'RGBA16F', 'RGBA16F', 'RGBA16F']), e: M[0], n: M[1], c: M[2], s: M[3], key: '', exp: 1, buf: new Float32Array(4 * 4096), f: { horizon: 1 } }; on(1);
   },
   frame(f, p, api) {
     const { g, post } = api, gl = g.gl; X.f = f; const co = { uRay: mat(LAM.map(rayleigh)), uMie: mat(MIE), uOz: mat(O3), uTurb: [p.air, p.dust * .75 * Math.min(1, p.air * 4), +p.ozone * Math.min(1, p.air * 4)] }, key = co.uTurb.join();
     if (key !== X.key) { X.key = key; g.pass(X.P.tr, X.tr, co); g.pass(X.P.ms, X.ms, { ...co, uT0: X.tr.tex[0], uT1: X.tr.tex[1] }); }
-    // camera-style metering from the previous frame's smallest bloom level; in daylight never brighter than a camera set for direct sun
-    const d = post.dn[4]; if (d && f.frame % 4 === 0) { gl.bindFramebuffer(gl.FRAMEBUFFER, d.fb); gl.readPixels(0, 0, d.w, d.h, gl.RGBA, gl.FLOAT, X.buf); const V_ = []; let s = 0; for (let i = 0; i < Math.min(4096, d.w * d.h); i++) { if (i % d.w < d.w * (innerWidth > 1000 ? .3 : 0)) continue; const l = .2126 * X.buf[i * 4] + .7152 * X.buf[i * 4 + 1] + .0722 * X.buf[i * 4 + 2]; if (isFinite(l)) V_.push(Math.max(l / X.exp, 1e-9)); }
-      const n = V_.length; V_.sort((a, b) => a - b); const dark = V_[Math.floor(n * .9)] * .1; for (const l of V_) s += Math.log(Math.max(l, dark)); // blackness does not count as something to expose for
-      if (n) { const avg = Math.exp(s / n), key2 = f.H > 5000 ? .06 : f.H > 40 ? .022 : .20 * clamp(1 + p.sun / 7, .16, 1), lamp = f.H < 40 && p.sun > 0 ? 5 / Math.sin(p.sun * rad) : 4e5, want = clamp(Math.min(key2 / avg, lamp), .4, f.H > 40 ? 60 : 4e5), first = X.warm !== true; X.exp *= (want / X.exp) ** (first || S_fast(api) ? .9 : .12); if (f.frame > 12) X.warm = true; } }
-    const sel = p.sun * rad, SU = [0, Math.sin(sel), -Math.cos(sel)];
-    g.pass(X.P.fs, post.hdr, { ...co, uT0: X.tr.tex[0], uT1: X.tr.tex[1], uM0: X.ms.tex[0], uM1: X.ms.tex[1], uEarth: X.e, uNight: X.n, uClouds: X.c, uStars: X.s, uSun: SU, uH: f.H, uExpo: X.exp, uCloud: p.cloud, uWind: .8, uSeaT: f.time, uFar: 1, uRGB: new Float32Array(TO_RGB.flatMap(w => [...w, 0])), uGeo: geo(p.lat, p.lon, p.head),
+    this.meter(gl, post.dn[4], f, p, api);
+    const sel = p.sun * rad, SU = [0, Math.sin(sel), -Math.cos(sel)], look = { ...co, uT0: X.tr.tex[0], uT1: X.tr.tex[1], uM0: X.ms.tex[0], uM1: X.ms.tex[1], uSun: SU }, sky = `${key} ${p.sun} `;
+    if (f.H < 40) { X.sea.at(f.time); if (X.at !== sky + f.H) { X.at = sky + f.H; g.pass(X.P.dome, X.above, { ...look, uEye0: f.H }); } }
+    g.pass(X.P.fs, post.hdr, { ...look, ...X.sea.use, uD0: X.above.tex[0], uD1: X.above.tex[1], uD2: X.above.tex[2], uD3: X.above.tex[3], uEarth: X.e, uNight: X.n, uClouds: X.c, uStars: X.s, uH: f.H, uExpo: X.exp, uCloud: p.cloud, uSeaT: f.time, uFar: 1, uRGB: new Float32Array(TO_RGB.flatMap(w => [...w, 0])), uGeo: geo(p.lat, p.lon, p.head),
       uRes: [f.w, f.h], uShift: f.shift, uJit: f.jit, uTan: f.tan, uEye: f.eye, uX: f.x, uY: f.y, uZ: f.z, uFrame: f.frame, uTime: f.time });
   },
+  // camera-style metering from the smallest bloom picture, read a few frames late so that nothing waits; in daylight never brighter than a camera set for direct sun
+  meter(gl, d, f, p, api) {
+    if (!d) return; const n4 = Math.min(4096, d.w * d.h);
+    if (X.fence) { if (gl.clientWaitSync(X.fence, 0, 0) === gl.TIMEOUT_EXPIRED) return; gl.deleteSync(X.fence); X.fence = null; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, X.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, X.buf, 0, X.read[0] * X.read[1] * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const [w, h, was] = X.read, V_ = []; let s = 0; for (let i = 0; i < w * h; i++) { if (i % w < w * (innerWidth > 1000 ? .3 : 0)) continue; const l = .2126 * X.buf[i * 4] + .7152 * X.buf[i * 4 + 1] + .0722 * X.buf[i * 4 + 2]; if (isFinite(l)) V_.push(Math.max(l / was, 1e-9)); }
+      const n = V_.length; V_.sort((a, b) => a - b); const dark = V_[Math.floor(n * .9)] * .1; for (const l of V_) s += Math.log(Math.max(l, dark)); // blackness does not count as something to expose for
+      if (n) { const avg = Math.exp(s / n), key2 = f.H > 5000 ? .06 : f.H > 40 ? .022 : .20 * clamp(1 + p.sun / 7, .16, 1), lamp = f.H < 40 && p.sun > 0 ? 5 / Math.sin(p.sun * rad) : 4e5, want = clamp(Math.min(key2 / avg, lamp), .4, f.H > 40 ? 60 : 4e5), first = X.warm !== true; X.exp *= (want / X.exp) ** (first || S_fast(api) ? .9 : .12); if (f.frame > 12) X.warm = true; } }
+    if (f.frame % 4 || d.w * d.h > n4 || !X.shown) { X.shown = X.exp; return; }
+    X.pbo ??= (() => { const b = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, 65536, gl.STREAM_READ); return b; })(); gl.bindFramebuffer(gl.FRAMEBUFFER, d.fb); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, X.pbo); gl.readPixels(0, 0, d.w, d.h, gl.RGBA, gl.FLOAT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); X.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); X.read = [d.w, d.h, X.shown]; X.shown = X.exp; gl.flush();
+  },
   change(id) { if (id === '*' && X) X.fast = performance.now(); },
+  leave() { if (X) { Object.assign(X, { key: '', at: null, shown: 0 }); X.sea.t = null; X.fence = null; } }, // every table is drawn anew on the next visit, and the light metered anew
 };
 const S_fast = () => X.fast && performance.now() - X.fast < 2500;
 const api_len = m => m >= 1e6 ? (Math.round(m / 1e3 / 100) * 100).toLocaleString('en-US') + ' km' : m >= 1e4 ? Math.round(m / 1e3) + ' km' : m >= 1e3 ? (m / 1e3).toFixed(1) + ' km' : m.toFixed(m < 10 ? 1 : 0) + ' m';

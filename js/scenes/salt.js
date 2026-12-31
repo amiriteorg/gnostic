@@ -29,13 +29,13 @@ export default {
     const at = () => [c[k * 3], c[k * 3 + 1], c[k * 3 + 2]], ion = k < N, plus = ion && X.d.q[k] > 0, hold = () => near(0, N, 1, .37, j => X.d.q[j] !== X.d.q[k]), wet = () => X.mode === 1 ? '' : `, ${count(near(N, end, 3, plus ? .32 : .385), 'water molecule', 'water molecules')}`;
     if (ion) return { at, name: plus ? 'Sodium ion, charge +1' : 'Chloride ion, charge −1', text: () => `Touching ${count(hold(), plus ? 'chloride' : 'sodium', plus ? 'chlorides' : 'sodiums')}${wet()}.` };
     return (k - N) % 3 ? { at, name: 'Hydrogen, part of a water molecule', text: 'Slightly positive, so it leans toward chloride.' } : { at, name: 'Oxygen, part of a water molecule', text: 'Slightly negative, so it leans toward sodium.' }; },
-  async init({ g, bodies }, on) {
+  async init({ g, bodies }, on, rest) {
     const d = await unpack('data/salt', n => on(n / 4e6 * .9)), m = d.meta; X = { d, m, vis: new Float32Array(N).fill(1), free: new Uint8Array(N), t: 0, u: 0, dim: 1, mode: null, salt: 3, wet: 0, ion: null, f: null }; const ball = bodies.kind(BALL, '', 'sphere');
-    const clip = (first, step, A, F, ion) => { // steps of 1.5 pm added up into positions for every frame
-      const P = new Float32Array(F * A * 3), cur = new Float64Array(A * 3), kind = new Uint8Array(A * 2), buf = new Float32Array(A * 4), old = new Float32Array(A * 4), nw = (A - N) / 3; for (let i = 0; i < A * 3; i++) P[i] = cur[i] = first[i] * 1e-3; for (let f = 1; f < F; f++) for (let i = 0, o = (f - 1) * A * 3, q = f * A * 3; i < A * 3; i++) P[q + i] = cur[i] += step[o + i] * m.unit;
+    const clip = async (first, step, A, F, ion) => { // steps of 1.5 pm added up into positions for every frame
+      const P = new Float32Array(F * A * 3), cur = new Float64Array(A * 3), kind = new Uint8Array(A * 2), buf = new Float32Array(A * 4), old = new Float32Array(A * 4), nw = (A - N) / 3; for (let i = 0; i < A * 3; i++) P[i] = cur[i] = first[i] * 1e-3; for (let f = 1; f < F; f++, await rest()) for (let i = 0, o = (f - 1) * A * 3, q = f * A * 3; i < A * 3; i++) P[q + i] = cur[i] += step[o + i] * m.unit;
       for (let i = 0; i < A; i++) kind[i * 2] = i < N ? d.q[i] > 0 ? 0 : 1 : (i - N) % 3 ? 3 : 2; if (ion >= 0) kind[ion * 2 + 1] = 1;
       return { P, A, F, nw, buf, old, c: new Float32Array(A * 3), show: new Float32Array(nw), ball: { kind: ball, n: A, vao: g.vao([{ data: buf, size: 4, loc: 0, div: 1, dynamic: true }, { data: kind, size: 2, int: true, loc: 1, div: 1 }, { data: old, size: 4, loc: 2, div: 1, dynamic: true }]) } }; };
-    X.clips = [clip(d.first, d.step, m.atoms, m.frames, m.ion), clip(d.first2, d.step2, m.atoms2, m.frames2, -1)]; X.c = X.clips[0].c; const { P, A, F } = X.clips[0];
+    X.clips = [await clip(d.first, d.step, m.atoms, m.frames, m.ion), await clip(d.first2, d.step2, m.atoms2, m.frames2, -1)]; X.c = X.clips[0].c; const { P, A, F } = X.clips[0];
     X.pick = s => { const f = X.f; if (!f) return null; let b = -9, k = 0; for (let i = 0; i < N; i++) if ((d.q[i] < 0) == s && !X.free[i]) { const c = X.c, v = c[i * 3] * (f.z[0] - f.x[0] * .5) + c[i * 3 + 1] * (f.z[1] + f.y[1] * (s ? -.35 : .5)) + c[i * 3 + 2] * (f.z[2] - f.x[2] * .5) + (i === X.held?.[+s] ? .12 : 0); if (v > b) { b = v; k = i; } } (X.held ??= [])[+s] = k; return [X.c[k * 3], X.c[k * 3 + 1], X.c[k * 3 + 2]]; };
     const l = i => [0, 1, 2].map(k => { let s = 0; for (let f = 0; f < F; f += 9) s += P[(f * A + i) * 3 + k]; return s / Math.ceil(F / 9); }), c = l(m.ion); this.plates[1].cam.t = [c[0] * .8, c[1] * .95, c[2]]; X.focus = c; on(1);
   },

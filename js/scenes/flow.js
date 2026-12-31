@@ -1,6 +1,6 @@
 // Water flowing past a rod as thick as a pencil, solved live (see ../stream.js), with dye carried along so the motion can be seen.
 import { HEAD, RAY } from '../glsl.js';
-import { clamp, V } from '../gl.js';
+import { clamp, turn, V } from '../gl.js';
 import { CX, CY, OPP, FLIP, W, ROD, NU, RHO, TOP, speed, units } from '../stream.js';
 const N = 20, WIDE = 12, LONG = 27, AHEAD = 6, H = WIDE * N, L = LONG * N, FINE = 3, RAKE = -5.4, DEEP = 3.2; // cells across the rod, tank in rods, dye texels per cell, where the dye comes in, depth of water shown
 const Q = units(N), C0 = [AHEAD * N, (H - 1) / 2], fl = x => x.toFixed(12), pick = i => ['A', 'B', 'C'][i >> 2] + '|' + 'rgba'[i & 3], F = (i, at) => { const [t, c] = pick(i).split('|'); return `texelFetch(u${t},${at},0).${c}`; }, iv = (x, y) => `ivec2(${x},${y})`;
@@ -109,14 +109,19 @@ export default {
     return { at: x, name: 'Water', text: () => { const s = X.spot; if (!s) return 'Measuring'; const v = Math.hypot(s[0], s[1]) * 100, turn = Math.atan2(-s[1], s[0]) / rad, way = v < water(p) * .04 ? 'Almost standing still.' : Math.abs(turn) > 110 ? 'Running back toward the rod.' : Math.abs(turn) > 35 ? 'Running across the stream.' : v > water(p) * 1.12 ? 'Faster than the stream, squeezed past the rod.' : v < water(p) * .8 ? 'Slower than the stream.' : 'About as fast as the stream.'; return `${v.toFixed(2)} cm/s. ${way}`; } };
   },
   real: `<p><b>Computed:</b> the motion of the water, from the equations of flow, in 130,000 cells and 740 steps for each second of real time. It is solved now, on your graphics card. Nothing tells it to swing. It agrees within a few per cent with published measurements and calculations: how often the wake swings, how hard it pushes, and how long the still water behind the rod is.</p><p><b>True to life:</b> the size of everything and, at the normal setting, the speed. The lines on the floor are one centimetre apart.</p><p><b>Assumed:</b> that all heights in the water move alike. For a long rod that is right up to the fastest stream offered here. A little faster, and real wakes break up along the rod. The stream is twelve rods wide with perfectly slippery sides, which makes it swing about 5% faster than in open water.</p><p><b>Chosen:</b> the dyes, three that glow under a blue lamp, and where they are let in. They are drawn sharper than a real dye would stay.</p><p><b>Left out:</b> the water’s surface and the bending of light in it, and the tank.</p>`,
-  async init({ g }, on) {
+  async init({ g, S }, on, rest) {
     const gl = g.gl, T = () => g.target(L, H, ['RGBA32F', 'RGBA32F', 'RGBA32F'], { filter: 'NEAREST' }), M = () => g.target(L * FINE, H * FINE, ['RGBA32F']), dye = g.target(L * FINE, H * FINE); gl.bindTexture(gl.TEXTURE_2D, dye.tex[0].t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D);
     X = { P: { step: g.prog(STEP, undefined, 'stream'), field: g.prog(FIELD, undefined, 'field'), carry: g.prog(CARRY, undefined, 'dye'), dye: g.prog(DYE, undefined, 'ink'), fs: g.prog(FS.replace('STEPS', '110.'), undefined, 'tank'), ask: g.prog(ASK, undefined, 'readings') }, a: T(), b: T(), v: g.target(L, H), m: M(), w: M(), dye, probe: g.target(3, 1, ['RGBA32F']), u: 0, spin: 0, left: 0, now: 0, push: [0, 0], F: [0, 0], at: [2, 0], beat: 0, turn: .6, turns: [], mean: 0, amp: 0, show: { ink: 1, pulse: 0 }, pbo: null };
+    await g.linked(); await g.first(() => { this.flow(g, 1, 100, 0); g.pass(X.P.ask, X.probe, { uA: X.a.tex[0], uB: X.a.tex[1], uC: X.a.tex[2], uV: X.v.tex[0], uM: X.m.tex[0], uSpin: 0, uAt: X.at }); }); Object.assign(X, { now: 0, turn: .6 });
     for (const t of [X.a, X.b]) { const e = i => W[i] * (3 * CX[i] * Q.u(100) + (4.5 * CX[i] ** 2 - 1.5) * Q.u(100) ** 2); gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); for (const [k, v] of [[0, [0, 1, 2, 3].map(e)], [1, [4, 5, 6, 7].map(e)], [2, [e(8), 0, Q.u(100), 0]]]) gl.clearBufferfv(gl.COLOR, k, new Float32Array(v)); } X.u = Q.u(100);
     for (const t of [X.m, X.w]) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearBufferfv(gl.COLOR, 0, new Float32Array(4)); }
-    const pass = N / X.u, all = 46 * pass, t0 = performance.now(); let k = 0, busy = 0; // until the swing is full grown and the dye has filled the tank; on a slow machine, for eight seconds at most
-    while (k < all) { const t = performance.now(); for (let i = 0; i < 6; i++, k += 24) this.flow(g, 24, 100, k < 5 * pass ? .8 * Math.sin(Math.PI * k / 5 / pass) : 0); gl.finish(); busy += performance.now() - t; this.read(g); on(Math.min(1, Math.max(k / all, (performance.now() - t0) / 8000))); if (performance.now() - t0 > 8000) break; if (performance.now() - t > 8) await new Promise(requestAnimationFrame); }
-    X.cost = busy / k; X.pace = 1;
+    const pass = N / X.u, all = 46 * pass; let k = 0, t0 = 0; // until the swing is full grown and the dye has filled the tank; on a slow machine, while someone waits, for eight seconds at most
+    const go = n => { for (; n > 0; n--, k += 24) this.flow(g, 24, 100, k < 5 * pass ? .8 * Math.sin(Math.PI * k / 5 / pass) : 0); }; X.pace = 1; let some = 3, was = performance.now(), usual = 17;
+    while (k < all) { // as much for each frame as the card can do on the side; more of it while someone waits
+      const t = performance.now(), here = S.scene === this, gap = t - was; was = t; if (here && !t0) t0 = t; if (here && t - t0 > 8000) break; if (gap < 100) usual += (Math.min(gap, usual * 1.1) - usual) * .1;
+      some = gap > (here ? 45 : usual * 1.4) ? Math.max(1, some * .6) : here ? Math.min(20, some * 1.5) : Math.min(8, some + .1); go(Math.floor(some)); this.read(g); on(k / all); await rest(); await turn();
+    }
+    X.cost = 1; for (let i = 0; i < 2; i++) { const t = performance.now(), n = k; go(6); const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); do await turn(); while (gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED); gl.deleteSync(f); X.cost = Math.min(X.cost, (performance.now() - t) / (k - n)); }
   },
   // move the water on by n steps, then the dye by the same time
   flow(g, n, re, spin) {

@@ -19,7 +19,7 @@ Ten things drawn at their real size and in their real motion, from a hydrogen at
 | Saturn’s ring | Planetary science | 8,085 blocks of ice that orbit, collide and pull on each other, solved live |
 | The sky | Earth science | Light at eight wavelengths through an atmosphere of true thickness, scattered many times |
 | Black hole | Astrophysics | Light rays traced through the Kerr metric |
-| Curved space | Mathematics | Exact tilings of hyperbolic, flat and spherical space, seen from inside |
+| Curved space | Mathematics | Exact tilings of hyperbolic, flat and spherical space, seen from inside and lit by a lamp in every room |
 
 ## Run it
 
@@ -28,26 +28,27 @@ npm start      # serves the folder at http://localhost:8080
 npm test       # checks the physics against known values (Node 22 or later)
 ```
 
-There is nothing to install or build. It needs a browser with WebGL2. Drag to turn, scroll to zoom, shift-drag to move, click to name things, left and right arrows to change part, space to pause.
+There is nothing to install or build. It needs a browser with WebGL2. Drag to turn, scroll to zoom, shift-drag to move, click to name things, left and right arrows to go from part to part and on to the next scene, space to pause.
 
 ## How it is put together
 
 - `js/main.js` is the page: routing, camera, controls, scale bar and the ruler.
 - `js/lessons.js` holds the words: every explanation, question and answer, what each answer's button does, and the short definitions. `js/guide.js` puts them on the page.
 - `js/scenes/` holds one file per scene, with its physics, its shaders and its note on what is real.
-- `js/device.js` and `js/swarm.js` are the transistor solver and its electrons. `js/fin.js` places its atoms, in background threads. `js/stream.js` holds the rules by which water moves, `js/ring.js` those of the ice in Saturn's ring (in a background thread), `js/kerr.js` follows one ray of light past the black hole.
+- `js/device.js` and `js/swarm.js` are the transistor solver and its electrons. `js/fin.js` places its atoms, in background threads. `js/stream.js` holds the rules by which water moves, `js/ring.js` those of the ice in Saturn's ring (in a background thread), `js/kerr.js` follows one ray of light past the black hole. `js/sea.js` raises the waves under the sky from the measured spectrum of a wind sea. `js/unpack.js` reads the data files (in a background thread).
 - `js/bodies.js` draws atoms, ions and nerve branches as exact spheres and cones, and blocks of ice with a rough surface. `js/post.js` does focus, sharpening over time, and tone. Scenes are drawn smaller than the screen and built up over several frames; `js/main.js` picks the size that keeps the motion smooth on each machine.
 - `data/` is what the scenes load. `tools/` holds the scripts that made it.
 
 ## What the tests check
 
-Normalisation and dipole moments of the hydrogen states; cell sizes and angles of the tilings; Rayleigh scattering and the air column; resting voltage, spike height, spike width and conduction speed of the neuron; slope, current and electron count of the transistor, from both the solver and the particles; how often the wake behind the rod swings, how hard the stream pushes on it, how long the still water behind it is, and that turning the rod stops the swinging; orbits, collisions, gravity, thickness and clumps of Saturn's ring, and that a moon grows farther out; the black hole's shadow, innermost orbit and conserved quantities; and the bending of light far from it. They also check the lessons: every part has its words, and every button and link leads somewhere.
+Normalisation and dipole moments of the hydrogen states; cell sizes and angles of the tilings, the 120 rooms of closed space and the glow of a lamp in mist; Rayleigh scattering and the air column; resting voltage, spike height, spike width and conduction speed of the neuron; slope, current and electron count of the transistor, from both the solver and the particles; how often the wake behind the rod swings, how hard the stream pushes on it, how long the still water behind it is, and that turning the rod stops the swinging; orbits, collisions, gravity, thickness and clumps of Saturn's ring, and that a moon grows farther out; the black hole's shadow, innermost orbit and conserved quantities; how light bends and how much later it arrives when it passes a mass, and that the steps the picture takes are fine enough; the height, steepness and speed of the waves at sea; and that the page reads its data files correctly. They also check the lessons: every part has its words, and every button and link leads somewhere.
 
 ## Sources
 
 - ATP synthase: PDB [6OQR](https://www.rcsb.org/structure/6OQR), [6OQV](https://www.rcsb.org/structure/6OQV), [6OQW](https://www.rcsb.org/structure/6OQW) (Sobti et al., 2020). Its membrane is the equilibrated POPE bilayer shipped with OpenMM.
 - Neuron: [Allen Cell Types Database](https://celltypes.brain-map.org/experiment/morphology/562381210), specimen 562381210, © Allen Institute for Brain Science. Its [terms](https://alleninstitute.org/terms-of-use/) allow noncommercial use with citation. Channel kinetics from Pospischil et al., 2008.
 - Stars: NASA [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851). Earth by day and night, and its [clouds](https://visibleearth.nasa.gov/images/57747/blue-marble-clouds): NASA.
+- Sea: wave heights from [Pierson and Moskowitz, 1964](https://doi.org/10.1029/JZ069i024p05181), steepness from [Cox and Munk, 1954](https://doi.org/10.1364/JOSA.44.000838).
 - Salt: simulated for this project with [OpenMM](https://openmm.org), SPC/E water and Joung–Cheatham ions.
 - Saturn's ring: how ice bounces, from Bridges, Hatzes and Lin, 1984. The motion follows the local patch method of Wisdom and Tremaine, 1988. Everything in `data/ring.bin` was computed for this project.
 - Type: STIX Two Text and Instrument Sans, both under the SIL Open Font License. The files and licenses are in `css/fonts/`.

@@ -1,4 +1,5 @@
 // Minimal WebGL2 layer: programs with reflected uniforms, textures, targets.
+import { pixels } from './unpack.js';
 export const TRI = `#version 300 es
 void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.-1.,0.,1.); }`;
 
@@ -8,6 +9,7 @@ export class GPU {
     if (!gl) throw new Error('This browser has no WebGL2.');
     if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('This graphics driver cannot render to floating-point textures.');
     gl.getExtension('OES_texture_float_linear'); this.early = !!gl.getExtension('EXT_conservative_depth');
+    this.side = gl.getExtension('KHR_parallel_shader_compile'); this.fresh = [];
     this.empty = gl.createVertexArray();
   }
   prog(fs, vs = TRI, name = '') {
@@ -16,7 +18,23 @@ export class GPU {
       const sh = gl.createShader(t); gl.shaderSource(sh, s.trim()); gl.compileShader(sh); gl.attachShader(p, sh); (p.sh ??= []).push(sh);
     }
     gl.linkProgram(p);
-    return { p, name, u: null };
+    const P = { p, name, u: null }; this.fresh.push(P); return P;
+  }
+  // Waits until the driver has finished every program asked for so far, without holding up the page
+  async linked() {
+    const { gl, side } = this, list = this.fresh.splice(0);
+    for (const P of list) { while (!P.u && side && !gl.getProgramParameter(P.p, side.COMPLETION_STATUS_KHR)) await turn(); if (!P.u) this.#reflect(P); }
+  }
+  // Runs `draw` until everything it draws with has been used once. The driver builds a program at its first use, which can take a tenth of a second
+  // during which nothing moves, so each run draws with only one program that is new, and the page gets a few frames in between.
+  async first(draw, go = () => true) {
+    const { gl } = this, how = ['drawArrays', 'drawArraysInstanced', 'drawElements'];
+    for (let more = true; more;) {
+      if (!go()) return false; let one = null; more = false;
+      for (const d of how) gl[d] = (...a) => { const P = this.now; if (P.drawn) return; if (one && one !== P) { more = true; return; } one = P; WebGL2RenderingContext.prototype[d].apply(gl, a); };
+      try { draw(); } finally { for (const d of how) delete gl[d]; } if (one) one.drawn = true; for (let i = 0; i < 4; i++) await turn();
+    }
+    return go();
   }
   #reflect(P) {
     const { gl } = this;
@@ -34,7 +52,7 @@ export class GPU {
   }
   use(P, vals = {}) {
     const { gl } = this; if (!P.u) this.#reflect(P);
-    gl.useProgram(P.p);
+    gl.useProgram(P.p); this.now = P;
     for (const k in vals) {
       const U = P.u[k]; if (!U) continue; const v = vals[k], l = U.loc;
       if (U.unit !== undefined) { gl.activeTexture(gl.TEXTURE0 + U.unit); gl.bindTexture(v.target, v.t); gl.uniform1i(l, U.unit); continue; }
@@ -65,6 +83,13 @@ export class GPU {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl[filter]);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl[wrap]); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl[wrapT || wrap]);
     return T;
+  }
+  // A large picture, handed to the graphics card a strip at a time
+  async picture(b, { wrap = 'CLAMP_TO_EDGE', mips = false } = {}, rest) {
+    const { gl } = this, t = gl.createTexture(), T = { t, w: b.width, h: b.height, fmt: 'RGBA8', target: gl.TEXTURE_2D }, set = (k, v) => gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[v]); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, mips ? 1 + Math.floor(Math.log2(Math.max(b.width, b.height))) : 1, gl.RGBA8, b.width, b.height);
+    set('MIN_FILTER', mips ? 'LINEAR_MIPMAP_LINEAR' : 'LINEAR'); set('MAG_FILTER', 'LINEAR'); set('WRAP_S', wrap); set('WRAP_T', 'CLAMP_TO_EDGE');
+    for (let y = 0; y < b.height; y += 256) { gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, b.width, Math.min(256, b.height - y), gl.RGBA, gl.UNSIGNED_BYTE, b); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); await (rest.most() < 5 ? turn() : rest()); }
+    if (mips) { gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); } b.close(); return T;
   }
   update(T, data) { const { gl } = this; gl.bindTexture(gl.TEXTURE_2D, T.t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, T.w, T.h, T.F[1], T.F[2], data); }
   target(w, h, fmts = ['RGBA16F'], { depth = false, filter = 'LINEAR', shadow = false } = {}) {
@@ -99,15 +124,20 @@ export class GPU {
   write(V, i, data) { const { gl } = this; gl.bindBuffer(gl.ARRAY_BUFFER, V.bufs[i]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); }
 }
 
+// ---- long work in slices ---------------------------------------------------------------------------------------
+export const turn = () => new Promise(r => requestAnimationFrame(() => setTimeout(r))); // until the next frame has been drawn
+// `await rest()` between the steps of long work: it returns at once until `most()` milliseconds are used up, then lets a frame pass
+export function slices(most) { let t = performance.now(); const rest = async () => { if (performance.now() - t < most()) return; await turn(); t = performance.now(); }; rest.most = most; return rest; }
+
 // ---- data: bytes stored in the RGB channels of a lossless PNG -------------------------------------------------
 const CT = { float32: Float32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array, int32: Int32Array };
+const inWorker = blob => new Promise(done => {
+  let w; const plain = () => { w?.terminate(); done(pixels(blob)); };
+  try { w = new Worker(new URL('./unpack.js', import.meta.url), { type: 'module' }); w.onmessage = e => { if (!e.data) return plain(); w.terminate(); done(e.data); }; w.onerror = plain; w.postMessage(blob); } catch { plain(); }
+});
 export async function unpack(base, onBytes) {
   const [meta, blob] = await Promise.all([bytes(base + '.json').then(b => b.text()).then(JSON.parse), bytes(base + '.png', onBytes)]);
-  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
-  const x = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' }); x.drawImage(bmp, 0, 0);
-  const d = x.getImageData(0, 0, c.width, c.height).data, n = c.width * c.height, out = new Uint8Array(n * 3);
-  for (let i = 0, j = 0, k = 0; i < n; i++, k += 4) { out[j++] = d[k]; out[j++] = d[k + 1]; out[j++] = d[k + 2]; }
+  const out = await inWorker(blob);
   const r = { meta };
   for (const k in meta.toc) { const [t, off, shape] = meta.toc[k]; r[k] = new CT[t](out.buffer, off, shape.reduce((a, b) => a * b, 1)); }
   return r;

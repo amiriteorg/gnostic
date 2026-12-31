@@ -47,10 +47,10 @@ export default {
     if (k >= 0) return { at: () => [s.x[k], s.y[k], s.z[k]], name: 'A free electron', text: () => `Moving at ${Math.round(Math.hypot(s.u[k], s.v[k], s.w[k]))} kilometres a second, until it bounces.` };
     best = .06; for (let i = 0; i < d.length; i += 4) { const x = d[i] / 500 - P[0]; if (x > .3 || x < -.3) continue; const e = Math.abs(Math.hypot(x, d[i + 1] / 500 - P[1], d[i + 2] / 500 - P[2]) - RAD[d[i + 3]]); if (e < best) { best = e; k = i; } }
     return k < 0 ? null : { at: [d[k] / 500, d[k + 1] / 500, d[k + 2] / 500], name: PART[d[k + 3]][0], text: PART[d[k + 3]][1] }; },
-  async init({ g, bodies }, on) {
-    const dev = new Device(); dev.vg = 0; dev.vd = .7; dev.converge(); X = { cur: null, wipe: 1 };
+  async init({ g, bodies }, on, rest) {
+    const dev = new Device(); dev.vg = 0; dev.vd = .7; for (let i = 0; i < 400 && dev.iterate() > 1e-5; i++) await rest(); X = { cur: null, wipe: 1 };
     const sets = await stack(dev, f => on(f * .96)); X.K = bodies.kind(ATOM, '', 'sphere');
-    X.raw = sets; X.sets = sets.map(d => ({ kind: X.K, n: d.length / 4, vao: g.vao([{ data: d, size: 4, int: true, loc: 0, div: 1 }]) }));
+    X.raw = sets; X.sets = []; for (const d of sets) { X.sets.push({ kind: X.K, n: d.length / 4, vao: g.vao([{ data: d, size: 4, int: true, loc: 0, div: 1 }]) }); await rest(); }
     X.psi = g.tex({ w: dev.nx, h: dev.nz, fmt: 'R32F', filter: 'NEAREST' }); X.pb = new Float32Array(dev.n); X.dev = dev; X.sw = new Swarm(dev, rng(5)); X.live = true; X.need = 60;
     X.ea = new Float32Array(2600 * 4); X.eb = new Float32Array(2600 * 4); X.el = { kind: bodies.kind(ELEC, '', 'cone'), n: 0, shadow: false, minPx: 1.1, vao: g.vao([{ data: X.ea, size: 4, loc: 0, div: 1, dynamic: true }, { data: X.eb, size: 4, loc: 1, div: 1, dynamic: true }]) }; on(1);
   },

@@ -1,7 +1,7 @@
 // Checks the equations behind the pictures against known results. Run: node --test test/
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import zlib from 'node:zlib';
-import { Swarm } from '../js/swarm.js';
-import { Device, VT } from '../js/device.js'; import { radial, polar } from '../js/scenes/hydrogen.js'; import { coxeter } from '../js/scenes/curved.js'; import { rayleigh } from '../js/scenes/sky.js'; import { isco, ham as Ham, dH, start, trace } from '../js/kerr.js'; import { LESSONS, WORDS } from '../js/lessons.js'; import { SCENES } from '../js/scenes/index.js'; import { mat, SI, HF, TI, W } from '../js/fin.js'; import { Cable } from '../js/scenes/neuron.js';
+import { Swarm } from '../js/swarm.js'; import { pixels } from '../js/unpack.js'; import { PATCH, raise, rate, steep, tall } from '../js/sea.js';
+import { Device, VT } from '../js/device.js'; import { radial, polar } from '../js/scenes/hydrogen.js'; import { coxeter, halo, lamps } from '../js/scenes/curved.js'; import { rayleigh } from '../js/scenes/sky.js'; import { isco, ham as Ham, dH, start, step, trace } from '../js/kerr.js'; import { LESSONS, WORDS } from '../js/lessons.js'; import { SCENES } from '../js/scenes/index.js'; import { mat, SI, HF, TI, W } from '../js/fin.js'; import { Cable } from '../js/scenes/neuron.js';
 const near = (a, b, tol, what = '') => assert.ok(Math.abs(a - b) <= tol, `${what} got ${a}, expected ${b} within ${tol}`);
 const integ = (f, a, b, n = 4000) => { const h = (b - a) / n; let s = f(a) + f(b); for (let i = 1; i < n; i++) s += f(a + i * h) * (i % 2 ? 4 : 2); return s * h / 3; };
 // data packed in PNG: a small decoder so that tests read the same file as the page
@@ -15,6 +15,13 @@ test('hydrogen: states are normalised and the 2p-1s and 3d-2p dipoles match the 
   const ang = 2 * Math.PI * integ(c => polar(1, 0, c) * c * polar(0, 0, c), -1, 1), dip = integ(r => r ** 3 * radial(2, 1, r) * radial(1, 0, r), 0, 60);
   near(dip * ang, 128 * Math.SQRT2 / 243, 1e-6, '<2p|z|1s>');
   near(1 / (1.0967758e7 * (1 - 1 / 4)) * 1e9, 121.57, .01, 'Lyman alpha'); near(1 / (1.0967758e7 * (1 / 4 - 1 / 9)) * 1e9, 656.47, .02, 'H alpha in vacuum');
+});
+test('curved space: every lamp in its room, and its glow in the mist summed exactly', () => {
+  const H = coxeter(5, 3, 4), E = coxeter(4, 3, 4), S = coxeter(5, 3, 3); assert.equal(lamps(S, 400).length, 120, 'closed space holds 120 rooms');
+  for (const [G, round] of [[H, 4], [E, 4], [S, 3]]) { const l = lamps(G, 12); near(l[round - 1][0], l[0][0], 1e-6, 'rooms round a beam'); assert.ok(l[round][0] > l[0][0] + .05, 'and no more than those'); }
+  for (const K of [-1, 0, 1]) { const sn = [Math.sinh, x => x, Math.sin][K + 1], cs = [Math.cosh, () => 1, Math.cos][K + 1], b = .2, n = 4e4, s0 = -.7, s1 = .9; let sum = 0; // the lamp stands at distance d from the line: cs d = cs b cs s
+    for (let i = 0; i < n; i++) { const s = s0 + (i + .5) * (s1 - s0) / n, d2 = K === 0 ? b * b + s * s : K * (1 - (cs(b) * cs(s)) ** 2); sum += (s1 - s0) / n / d2; } near(halo(K, b, s0, s1), sum, 1e-5 * sum, 'glow in the mist, curvature ' + K); near(sn(b) ** 2, K === 0 ? b * b : K * (1 - cs(b) ** 2), 1e-12); }
+  near((Math.sinh(5) / 5) ** 2, 220, 1, 'area reached by light after five units');
 });
 test('curved space: cell sizes, angles and joints match the known tessellations', () => {
   const H = coxeter(5, 3, 4), S = coxeter(5, 3, 3), E = coxeter(4, 3, 4); assert.deepEqual([H.K, S.K, E.K], [-1, 1, 0]); near(H.inr, .8084608, 1e-6, 'inradius of the right-angled dodecahedron'); near(S.inr, Math.PI / 10, 1e-9, '120-cell inradius is 18 degrees');
@@ -85,4 +92,20 @@ test('lessons: every part has its words, every button acts on something that exi
           for (const [k, v] of Object.entries({ ...a.from, ...a.p })) { assert.ok(known.has(k), `${at}: ${label}: ${k}`); if (C[k]?.options) assert.ok(C[k].options.some(o => String(o[0]) === String(v)), `${at}: ${label}: ${k}=${v}`); else if (C[k] && !(k === 'speed' && v < 0)) assert.ok(v >= C[k].min && v <= C[k].max, `${at}: ${label}: ${k}=${v}`); } } } });
   }
   for (const [re] of WORDS) assert.ok(!re.global, String(re)); console.log(`   ${q} questions`);
+});
+test('black hole: the shader\'s steps put a ray within a pixel or two of where far finer steps put it', () => {
+  const a = .9, wide = 2 * Math.tan(19 * Math.PI / 180), eye = [0, 24 * Math.sin(.1), 24 * Math.cos(.1)], z = eye.map(x => x / 24), off = []; let same = 0, n = 0;
+  for (let i = 0; i < 24; i++) for (let j = 0; j < 14; j++) { const u = ((i + .5) / 24 - .5) * wide * 1.5, v = ((j + .5) / 14 - .5) * wide, d = [u, v * z[2] - z[1], -v * z[1] - z[2]], l = Math.hypot(...d), e = d.map(x => x / l), A = trace(eye, e, a, null, 1), B = trace(eye, e, a, null, 8); n++; if (A.end === B.end) same++; if (A.end === 'sky' && B.end === 'sky') off.push(Math.hypot(...A.d.map((x, k) => x - B.d[k]))); }
+  off.sort((x, y) => x - y); const mid = off[off.length >> 1], most = off[Math.floor(off.length * .9)]; assert.equal(same, n); assert.ok(mid < wide / 1600 && most < 2.5 * wide / 1600, `${mid} ${most}`); console.log(`   half of all rays within ${(mid / wide * 1600).toFixed(2)} pixels, nine in ten within ${(most / wide * 1600).toFixed(2)}`);
+});
+test('black hole: light from behind the hole arrives later, by the delay Shapiro worked out', () => {
+  const x = 20000, b = 4000, time = (m, c) => { let { k, E } = start([c, 0, m], [0, 0, -1], 0), p = [c, 0, m], t = 0; while (p[2] > -m) { const s = step(p, k, E, 0, 2); if (s.p[2] < -m) return t + s.t * (p[2] + m) / (p[2] - s.p[2]); t += s.t; p = s.p; k = s.k; } }; // straight past at distance b
+  const path = u => 4 * Math.asinh(u) - 2 * u / Math.hypot(1, u), late = time(x, b) - time(x, 4 * b); near(late, path(x / b) - path(x / 4 / b), .05, 'extra delay from passing four times nearer');
+});
+test('sea: height and steepness are those measured in a wind of 5 metres a second', () => {
+  const r = PATCH.map((p, i) => raise(p, 11 + i)), high = 4 * Math.sqrt(r.reduce((s, x) => s + x.height, 0)), slope = r.reduce((s, x) => s + x.slope, 0); near(high, tall, .06, 'height of the larger waves'); assert.ok(slope > .7 * steep && slope < steep, `slope ${slope}`);
+  near(rate(2 * Math.PI / 23) / (2 * Math.PI / 23), 5.99, .01, 'speed of a 23 m wave'); const slow = Math.min(...Array.from({ length: 400 }, (_, i) => { const k = 2 * Math.PI / (.002 + i * .0002); return rate(k) / k; })); near(slow, .231, .01, 'slowest ripple'); console.log(`   waves ${high.toFixed(2)} m high, slope ${slope.toFixed(4)} of ${steep}`);
+});
+test('data: the page unpacks the same numbers as a plain reader', async () => {
+  for (const f of ['neuron', 'atpase']) { const m = JSON.parse(fs.readFileSync(`data/${f}.json`)), a = png('data/' + f), b = await pixels(new Blob([fs.readFileSync(`data/${f}.png`)])); for (const k in m.toc) { const n = a[k].byteLength, off = m.toc[k][1]; assert.equal(Buffer.compare(Buffer.from(a[k].buffer, a[k].byteOffset, n), Buffer.from(b.buffer, off, n)), 0, f + ' ' + k); } }
 });

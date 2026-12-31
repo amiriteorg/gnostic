@@ -38,7 +38,14 @@ vec3 g(vec2 u){ vec3 c=texture(uTex,u).rgb; if(uFirst>.5){ float m=max(c.r,max(c
 void main(){ vec2 u=gl_FragCoord.xy*uPx*2.; vec2 p=uPx; vec3 a=g(u+p*vec2(-1,-1))+g(u+p*vec2(1,-1))+g(u+p*vec2(-1,1))+g(u+p*vec2(1,1)); vec3 b=g(u+p*vec2(-2,0))+g(u+p*vec2(2,0))+g(u+p*vec2(0,-2))+g(u+p*vec2(0,2)); vec3 c=g(u+p*vec2(-2,-2))+g(u+p*vec2(2,-2))+g(u+p*vec2(-2,2))+g(u+p*vec2(2,2)); o=vec4(a*.125+g(u)*.125+b*.0625+c*.03125,1.); }`;
 const UP = HEAD + `uniform sampler2D uTex,uBase; uniform vec2 uPx; uniform float uMix; out vec4 o;
 void main(){ vec2 u=gl_FragCoord.xy*uPx*.5; vec2 p=uPx; vec3 s=texture(uTex,u).rgb*4.; s+=2.*(texture(uTex,u+vec2(p.x,0)).rgb+texture(uTex,u-vec2(p.x,0)).rgb+texture(uTex,u+vec2(0,p.y)).rgb+texture(uTex,u-vec2(0,p.y)).rgb); s+=texture(uTex,u+p).rgb+texture(uTex,u-p).rgb+texture(uTex,u+vec2(p.x,-p.y)).rgb+texture(uTex,u+vec2(-p.x,p.y)).rgb; o=vec4(mix(texelFetch(uBase,ivec2(gl_FragCoord.xy),0).rgb,s/16.,uMix),1.); }`;
-const OUT = HEAD + `
+// The last picture of the scene just left. On the way to larger things it shrinks into the middle of the new scene; on the way to smaller ones
+// it grows until the new scene, small at first, has come out of its middle. uJourney: size of the old picture, size of the new one, share of the old, streaking.
+const GONE = `uniform sampler2D uOld; uniform vec4 uJourney; uniform vec2 uMid;
+float oval(vec2 q,float size){ vec2 e=min(q,1.-q); float t=smoothstep(0.,.3,1.-size); return smoothstep(0.,clamp(1.4*(1.-size),.0001,.2),min(e.x,e.y))*(1.-smoothstep(mix(1.42,.3,t),mix(2.4,1.,t),length((q-uMid)/max(uMid,1.-uMid)))); }
+vec3 before(vec2 uv,float n,out float in1){ vec3 s=vec3(0); in1=0.; for(int i=0;i<9;i++){ float z=uJourney.x*exp2(uJourney.w*((float(i)+n)/9.-.5)); vec2 q=uMid+(uv-uMid)/z; float a=oval(q,uJourney.x); s+=texture(uOld,q).rgb*a; in1+=a; } s/=max(in1,1e-4); in1/=9.; return s; }
+float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }`;
+const LEFT = HEAD + GONE + `uniform vec2 uRes; uniform vec3 uBack; out vec4 o; void main(){ float k; vec3 c=before(gl_FragCoord.xy/uRes,grain(gl_FragCoord.xy),k); o=vec4(mix(uBack,c,k),1.); }`;
+const OUT = HEAD + GONE + `
 uniform sampler2D uTex,uBloom; uniform vec2 uRes,uSrc; uniform float uExp,uBloomK,uTone,uGrain,uVig,uFrame,uSharp,uFade; out vec4 o;
 vec3 agx(vec3 v){ const mat3 A=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
  const mat3 B=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
@@ -46,13 +53,14 @@ vec3 agx(vec3 v){ const mat3 A=mat3(.842479062253094,.0423282422610123,.04237565
  float l=dot(v,vec3(.2126,.7152,.0722)); v=l+1.25*(pow(max(v,0.),vec3(1.18))-l); return pow(max(B*v,0.),vec3(2.2)); }
 vec3 neutral(vec3 c){ float x=min(c.r,min(c.g,c.b)),f=x<.08?x-6.25*x*x:.04; c-=f; float p=max(c.r,max(c.g,c.b)); if(p<.76) return c; float d=.24,n=1.-d*d/(p+d-.76); c*=n/p; return mix(c,vec3(n),1.-1./(.15*(p-n)+1.)); }
 vec3 enc(vec3 c){ c=clamp(c,0.,1.); return mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); }
-void main(){ vec2 uv=gl_FragCoord.xy/uRes; vec2 p=1./uSrc; vec3 c=texture(uTex,uv).rgb;
+void main(){ vec2 at=gl_FragCoord.xy/uRes,uv=at; if(uJourney.z>0.) uv=clamp(uMid+(at-uMid)/uJourney.y,0.,1.); vec2 p=1./uSrc; vec3 c=texture(uTex,uv).rgb;
  if(uSharp>0.){ vec3 a=texture(uTex,uv+vec2(p.x,0)).rgb,b=texture(uTex,uv-vec2(p.x,0)).rgb,d=texture(uTex,uv+vec2(0,p.y)).rgb,e=texture(uTex,uv-vec2(0,p.y)).rgb; vec3 mn=min(c,min(min(a,b),min(d,e))),mx=max(c,max(max(a,b),max(d,e))); c=clamp(c+uSharp*(c-.25*(a+b+d+e)),mn,mx); }
  c=mix(c,texture(uBloom,uv).rgb,uBloomK)*uExp; vec2 q=uv-.5; c*=1.-uVig*dot(q,q)*1.6; c=uTone>.5?agx(c):neutral(c); c=enc(c)*uFade;
+ if(uJourney.z>0.){ float k; vec3 b=before(at,grain(gl_FragCoord.xy),k); float mine=oval(uMid+(at-uMid)/uJourney.y,uJourney.y); c=mix(c,b,k*mix(1.,uJourney.z,mine)); }
  float g=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(uFrame,64.),vec2(.06711056,.00583715))))-.5; o=vec4(c+g*(1./255.+uGrain),1.); }`;
 
 export class Post {
-  constructor(g) { this.g = g; this.P = { taa: g.prog(TAA, undefined, 'taa'), dof0: g.prog(DOF0, undefined, 'dof 0'), dof1: g.prog(DOF1, undefined, 'dof 1'), dof2: g.prog(DOF2, undefined, 'dof 2'), down: g.prog(DOWN, undefined, 'down'), up: g.prog(UP, undefined, 'up'), out: g.prog(OUT, undefined, 'out') }; }
+  constructor(g) { this.g = g; this.P = { taa: g.prog(TAA, undefined, 'taa'), dof0: g.prog(DOF0, undefined, 'dof 0'), dof1: g.prog(DOF1, undefined, 'dof 1'), dof2: g.prog(DOF2, undefined, 'dof 2'), down: g.prog(DOWN, undefined, 'down'), up: g.prog(UP, undefined, 'up'), out: g.prog(OUT, undefined, 'out'), left: g.prog(LEFT, undefined, 'left behind') }; this.last = null; this.old = null; }
   // w, h: size a scene is drawn at. W, H: size of the finished picture. Changing only the first keeps the history, so the switch is invisible.
   size(w, h, W, H) {
     const g = this.g;
@@ -63,7 +71,7 @@ export class Post {
     for (let i = 0; i < 6 && Math.min(W, H) > 8; i++) { W = W >> 1; H = H >> 1; this.dn.push(g.target(W, H, ['R11'])); if (i < 5) this.upT.push(g.target(W, H, ['R11'])); }
     this.reset = true;
   }
-  run(f, look, cw, ch) {
+  run(f, look, cw, ch, trip) {
     const g = this.g, { P } = this, res = [this.w, this.h];
     let cur = this.hdr.tex[0];
     if (look.aperture > 0) {
@@ -74,6 +82,16 @@ export class Post {
     [this.a, this.b] = [this.b, this.a]; this.reset = false; const src = this.a.tex[0];
     let t = src; this.dn.forEach((d, i) => { g.pass(P.down, d, { uTex: t, uPx: [1 / t.w, 1 / t.h], uFirst: i ? 0 : 1 }); t = d.tex[0]; });
     for (let i = this.dn.length - 2; i >= 0; i--) { const d = this.upT[i]; g.pass(P.up, d, { uTex: t, uBase: this.dn[i].tex[0], uPx: [1 / t.w, 1 / t.h], uMix: look.spread ?? .6 }); t = d.tex[0]; }
-    g.pass(P.out, null, { uTex: src, uBloom: t, uRes: [cw, ch], uSrc: [this.W, this.H], uExp: look.exposure ?? 1, uBloomK: look.bloom ?? .04, uTone: look.tone ?? 1, uGrain: look.grain ?? .006, uVig: look.vignette ?? .25, uSharp: look.sharp ?? .25, uFrame: f.frame, uFade: f.fade }, cw, ch);
+    this.show(P.out, { uTex: src, uBloom: t, uRes: [cw, ch], uSrc: [this.W, this.H], uExp: look.exposure ?? 1, uBloomK: look.bloom ?? .04, uTone: look.tone ?? 1, uGrain: look.grain ?? .006, uVig: look.vignette ?? .25, uSharp: look.sharp ?? .25, uFrame: f.frame, uFade: f.fade, ...this.way(trip) }, cw, ch);
   }
+  show(P, vals, cw, ch) { this.last = [P, vals]; this.g.pass(P, null, vals, cw, ch); }
+  way(trip) { return trip && this.old ? { uOld: this.old.tex[0], uJourney: trip.now, uMid: trip.mid } : { uOld: (this.old || this.a).tex[0], uJourney: [1, 1, 0, 0] }; }
+  // Holds on to the picture now on screen, whatever it is made of, so that the next scene can come out of it
+  keep(cw, ch) {
+    if (!this.last || cw < 2) return false; const { g } = this, { gl } = g, [P, vals] = this.last, T = g.target(cw, ch, ['RGBA8']); g.pass(P, T, vals); g.free(this.old); this.old = T;
+    gl.bindTexture(gl.TEXTURE_2D, T.tex[0].t); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); this.last = [this.P.left, { ...this.way({ now: [1, 1, 1, 0], mid: [.5, .5] }), uRes: [cw, ch], uBack: [0, 0, 0] }]; return true;
+  }
+  // The new scene is not ready yet: only the old picture, already on its way
+  wait(trip, back, cw, ch) { this.show(this.P.left, { ...this.way(trip), uRes: [cw, ch], uBack: back }, cw, ch); }
+  arrived() { this.g.free(this.old); this.old = null; }
 }
