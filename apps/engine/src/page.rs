@@ -1,0 +1,140 @@
+//! The engine in a page.
+use crate::{materials, status};
+use gnostic_engine::{desk::*, gpu::*};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+pub struct Engine {
+    desk: Desk,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    probe: Option<Spot>,
+}
+#[wasm_bindgen(js_name = materials)]
+pub fn all_materials() -> String {
+    materials().to_string()
+}
+#[wasm_bindgen]
+impl Engine {
+    /// On this canvas, with this world on the bench.
+    pub async fn open(canvas: web_sys::HtmlCanvasElement, text: String) -> Result<Engine, String> {
+        console_error_panic_hook::set_once();
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::BROWSER_WEBGPU,
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+        let size = [canvas.width().max(1), canvas.height().max(1)];
+        let surface =
+            instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas)).map_err(|e| e.to_string())?;
+        let gpu = Gpu::open(&instance, Some(&surface)).await?;
+        let mut config = surface
+            .get_default_config(&gpu.adapter, size[0], size[1])
+            .ok_or("The page got no picture surface.")?;
+        // The last step writes screen values by itself.
+        config.format = config.format.remove_srgb_suffix();
+        surface.configure(&gpu.device, &config);
+        let desk = Desk::new(gpu, config.format, &text)?;
+        Ok(Self { desk, surface, config, probe: None })
+    }
+    pub fn read(&mut self, text: &str) -> Result<(), String> {
+        self.desk.read(text)?;
+        self.probe = None;
+        Ok(())
+    }
+    pub fn fit(&mut self) {
+        self.desk.fit();
+    }
+    pub fn size(&mut self, w: u32, h: u32) {
+        (self.config.width, self.config.height) = (w.max(1), h.max(1));
+        self.surface.configure(&self.desk.gpu.device, &self.config);
+        self.desk.done = false;
+    }
+    /// The next picture, if the card is ready and something would change.
+    pub fn frame(&mut self) -> bool {
+        use wgpu::CurrentSurfaceTexture as Now;
+        if self.desk.done || !self.desk.ready() {
+            return false;
+        }
+        let target = match self.surface.get_current_texture() {
+            Now::Success(t) | Now::Suboptimal(t) => t,
+            _ => {
+                self.surface.configure(&self.desk.gpu.device, &self.config);
+                return false;
+            }
+        };
+        let drawn = self
+            .desk
+            .frame(&target.texture.create_view(&Default::default()), [self.config.width, self.config.height]);
+        self.desk.gpu.queue.present(target);
+        drawn
+    }
+    pub fn status(&self) -> String {
+        status(&self.desk, self.probe).to_string()
+    }
+    pub fn run(&mut self, on: bool) {
+        self.desk.running = on;
+        self.desk.done = false;
+    }
+    pub fn speed(&mut self, times: f64) {
+        self.desk.speed = times.clamp(1e-3, 3600.0);
+        self.desk.done = false;
+    }
+    pub fn light(&mut self) {
+        self.desk.look_with(Band::Light);
+    }
+    pub fn heat_camera(&mut self) {
+        self.desk.look_with(Band::Heat);
+    }
+    pub fn xray(&mut self, kev: f64) {
+        self.desk.look_with(Band::Xray(kev.clamp(10.0, 1000.0)));
+    }
+    /// Share of the way from the middle to the nearest edge; anything that is not a number closes the bodies again.
+    pub fn cut(&mut self, share: f64) {
+        self.desk.cut(share.is_finite().then_some(share));
+    }
+    pub fn turn(&mut self, dx: f64, dy: f64) {
+        self.desk.turn(dx, dy);
+    }
+    pub fn zoom(&mut self, by: f64) {
+        self.desk.zoom(by);
+    }
+    pub fn shift(&mut self, dx: f64, dy: f64) {
+        self.desk.shift(dx, dy);
+    }
+    /// Put the thermometer on what is there.
+    pub fn touch(&mut self, x: f64, y: f64) -> bool {
+        self.probe = self.desk.pick(x, y);
+        self.probe.is_some()
+    }
+    /// Put the thermometer on a place of a body, in metres in the body's own directions.
+    pub fn probe_at(&mut self, body: usize, x: f64, y: f64, z: f64) {
+        self.probe = (body < self.desk.world.bodies.len()).then_some(Spot { body, at: [x, y, z] });
+    }
+    /// Whether the last body stands inside another one.
+    pub fn crowded(&self) -> bool {
+        let n = self.desk.world.bodies.len();
+        n > 1 && (0..n - 1).any(|i| touching(&self.desk.world, i, n - 1))
+    }
+    pub fn over(&self, x: f64, y: f64) -> i32 {
+        self.desk.pick(x, y).map_or(-1, |s| s.body as i32)
+    }
+    /// Heat what is there with this many watts; 0 ends it.
+    pub fn torch(&mut self, x: f64, y: f64, watts: f64) -> bool {
+        let spot = if watts > 0.0 { self.desk.pick(x, y) } else { None };
+        self.desk.heat(spot, watts);
+        spot.is_some()
+    }
+    pub fn grab(&mut self, x: f64, y: f64) -> bool {
+        self.desk.grab(x, y)
+    }
+    pub fn drag(&mut self, x: f64, y: f64) {
+        self.desk.drag(x, y);
+    }
+    pub fn drop_it(&mut self) -> i32 {
+        self.desk.drop().map_or(-1, |i| i as i32)
+    }
+    pub fn stops(&mut self, by: f32) {
+        self.desk.stops = by;
+        self.desk.done = false;
+    }
+}

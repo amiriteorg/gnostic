@@ -1,0 +1,130 @@
+//! The engine on a graphics card.
+mod eye;
+mod fetch;
+mod heat;
+
+pub use eye::*;
+pub use fetch::*;
+pub use heat::*;
+
+/// The card. Copies stand for the same one.
+#[derive(Clone)]
+pub struct Gpu {
+    pub adapter: wgpu::Adapter,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+}
+impl Gpu {
+    pub async fn open(
+        instance: &wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+    ) -> Result<Self, String> {
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: surface,
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| format!("No usable graphics card: {e}"))?;
+        let has = adapter.limits();
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some("engine"),
+                required_limits: wgpu::Limits {
+                    max_storage_buffer_binding_size: has.max_storage_buffer_binding_size.min(1 << 28),
+                    max_buffer_size: has.max_buffer_size.min(1 << 28),
+                    ..wgpu::Limits::default().using_resolution(has)
+                },
+                required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| format!("The graphics card refused to start: {e}"))?;
+        Ok(Self { adapter, device, queue })
+    }
+    /// Without a window.
+    pub async fn alone() -> Result<Self, String> {
+        Self::open(&wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()), None).await
+    }
+    pub(crate) fn shader(&self, label: &str, text: &str) -> wgpu::ShaderModule {
+        self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some(label),
+            source: wgpu::ShaderSource::Wgsl(text.into()),
+        })
+    }
+    /// A buffer of this many bytes, never empty.
+    pub(crate) fn room(&self, label: &str, bytes: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
+        self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: bytes.max(64).next_multiple_of(16),
+            usage: usage | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+    pub(crate) fn filled<T: bytemuck::Pod>(
+        &self,
+        label: &str,
+        data: &[T],
+        usage: wgpu::BufferUsages,
+    ) -> wgpu::Buffer {
+        let b = self.room(label, size_of_val(data) as u64, usage);
+        self.queue.write_buffer(&b, 0, bytemuck::cast_slice(data));
+        b
+    }
+    /// One group of buffers for a program: `u` uniform, `d` uniform with an offset, `r` read, `w` read and written.
+    pub(crate) fn group(&self, kinds: &str, stages: wgpu::ShaderStages) -> wgpu::BindGroupLayout {
+        let entries: Vec<_> = kinds
+            .chars()
+            .enumerate()
+            .map(|(i, k)| wgpu::BindGroupLayoutEntry {
+                binding: i as u32,
+                visibility: stages,
+                ty: wgpu::BindingType::Buffer {
+                    ty: match k {
+                        'u' | 'd' => wgpu::BufferBindingType::Uniform,
+                        k => wgpu::BufferBindingType::Storage { read_only: k == 'r' },
+                    },
+                    has_dynamic_offset: k == 'd',
+                    min_binding_size: None,
+                },
+                count: None,
+            })
+            .collect();
+        self.device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries })
+    }
+    pub(crate) fn bind(
+        &self,
+        layout: &wgpu::BindGroupLayout,
+        all: &[wgpu::BindingResource<'_>],
+    ) -> wgpu::BindGroup {
+        let entries: Vec<_> = all
+            .iter()
+            .enumerate()
+            .map(|(i, r)| wgpu::BindGroupEntry { binding: i as u32, resource: r.clone() })
+            .collect();
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
+    }
+    pub(crate) fn program(
+        &self,
+        layout: &wgpu::BindGroupLayout,
+        module: &wgpu::ShaderModule,
+        name: &str,
+    ) -> wgpu::ComputePipeline {
+        let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(layout)],
+            immediate_size: 0,
+        });
+        self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some(name),
+            layout: Some(&layout),
+            module,
+            entry_point: Some(name),
+            compilation_options: Default::default(),
+            cache: None,
+        })
+    }
+}

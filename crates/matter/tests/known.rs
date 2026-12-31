@@ -1,0 +1,194 @@
+//! What follows from the stored measurements, held against other measurements that are not stored.
+use gnostic_matter::*;
+use std::collections::BTreeMap;
+
+fn m(id: &str) -> &'static Material {
+    Material::find(id).unwrap()
+}
+#[track_caller]
+fn near(what: &str, got: f64, want: f64, share: f64) {
+    println!("{what}: {got:.4}, known {want}");
+    assert!((got / want - 1.0).abs() <= share, "{what}: {got} is not within {share} of {want}");
+}
+
+#[test]
+fn a_black_body_obeys_stefan_and_wien() {
+    for t in [300.0, 1200.0, 3000.0] {
+        let n = 40_000;
+        let sum: f64 = (0..n)
+            .map(|i| {
+                let l = 1e-7 * (1e4_f64).powf((i as f64 + 0.5) / n as f64);
+                planck(l, t) * l * 1e4_f64.ln() / n as f64
+            })
+            .sum();
+        near("radiance", sum * std::f64::consts::PI, STEFAN * t.powi(4), 1e-3);
+    }
+}
+#[test]
+fn a_lamp_at_2856_kelvin_has_the_colour_of_illuminant_a() {
+    let [x, y, z] = colour(|l| planck(l, 2856.0));
+    near("x", x / (x + y + z), 0.4476, 1e-3);
+    near("y", y / (x + y + z), 0.4074, 1e-3);
+}
+#[test]
+fn daylight_is_white_on_a_screen() {
+    let [r, g, b] = screen(colour(|l| daylight(l * 1e9)));
+    near("green", g / r, 1.0, 2e-3);
+    near("blue", b / r, 1.0, 2e-3);
+}
+/// Straight out of a smooth surface, over all wavelengths of a black body as hot as the metal.
+fn straight(m: &Material, t: f64) -> f64 {
+    let (mut sum, mut all) = (0.0, 0.0);
+    for i in 0..160 {
+        let um = 300.0 / t * 200_f64.powf((i as f64 + 0.5) / 160.0);
+        let w = planck(um * 1e-6, t) * um;
+        sum += w * (1.0 - m.reflectance(um, t, 1.0));
+        all += w;
+    }
+    sum / all
+}
+/// Every bound says how well a metal does, not how well it should do. In the infrared, films made in ultrahigh vacuum
+/// throw back more than the stored data say (0.995 for 0.99) and polished plating less. Tungsten glows a tenth too bright.
+#[test]
+fn smooth_metals_glow_and_shine_as_others_measured() {
+    let mut sets: BTreeMap<(&str, &str), (Vec<f64>, f64)> = BTreeMap::new();
+    for l in include_str!("measured.txt").lines().filter(|l| !l.starts_with('#')) {
+        let w: Vec<&str> = l.split_whitespace().collect();
+        let f = |i: usize| w[i].parse::<f64>().unwrap();
+        let (a, t, um) = (m(w[0]), f(1), f(2));
+        let got = match (um, w[3]) {
+            (0.0, "1") => a.total_emittance(t, t, 1.0),
+            (0.0, _) => straight(a, t),
+            _ => 1.0 - a.reflectance(um, t, 1.0),
+        };
+        let (ratios, off) = sets.entry((w[0], w[5])).or_default();
+        ratios.push(got / f(4));
+        *off = off.max((got - f(4)).abs());
+    }
+    let mut seen = 0;
+    for ((metal, who), (mut r, off)) in sets {
+        r.sort_by(f64::total_cmp);
+        let middle = r[r.len() / 2];
+        println!(
+            "{metal:10} {who:15} {:3} values, ratio {middle:.2} ({:.2} to {:.2}), largest gap {off:.3}",
+            r.len(),
+            r[0],
+            r[r.len() - 1]
+        );
+        let (lo, hi, gap) = match (metal, who) {
+            ("tungsten", "Langmuir1916") => (0.98, 1.04, 0.04),
+            ("tungsten", "DeVos1954") => (1.05, 1.16, 0.085),
+            ("tungsten", "Wahlin1936" | "Deadmore1964") => (1.0, 1.08, 0.04),
+            ("tungsten", _) => (1.1, 1.25, 0.075),
+            ("iron", _) => (0.95, 1.05, 0.01),
+            ("platinum", _) => (1.0, 1.15, 0.065),
+            ("titanium", "Michels1949") => (0.65, 0.8, 0.28), // The same at 300 and 1000 K: wire with a skin, not bare metal.
+            ("titanium", _) => (0.9, 1.05, 0.035),
+            ("nickel", "Jain1967" | "Wahlin1942" | "Sully1952") => (0.95, 1.1, 0.02),
+            ("nickel", "Seban1965") => (0.7, 0.85, 0.065),
+            ("nickel", _) => (0.85, 0.95, 0.17),
+            ("chromium", _) => (0.9, 1.1, 0.03),
+            ("aluminium", _) => (0.8, 1.0, 0.035),
+            ("copper", "Roberts1960") => (0.95, 1.1, 0.032),
+            ("copper" | "gold" | "silver", "Zimmermann1955") => (0.3, 0.65, 0.015),
+            ("gold", "Davey1965" | "Worthing1926") => (0.9, 1.0, 0.19),
+            ("gold" | "silver", "Bennett1965") => (1.4, 1.75, 0.013),
+            _ => panic!("{metal} by {who} has no bounds"),
+        };
+        assert!((lo..=hi).contains(&middle), "{metal} by {who}: {middle}");
+        assert!(off < gap, "{metal} by {who}: {off}");
+        seen += r.len();
+    }
+    assert_eq!(seen, 466);
+}
+#[test]
+fn clear_glass_throws_back_four_percent_and_lets_the_rest_through() {
+    let g = m("glass");
+    near("reflectance", g.reflectance(0.55, ROOM, 1.0), 0.0426, 0.03);
+    // A 6 mm pane of clear float glass passes 88 to 89 percent of green light.
+    let r = g.reflectance(0.55, ROOM, 1.0);
+    let t = (-g.absorption(0.55, ROOM) * 0.006).exp();
+    near("6 mm pane", (1.0 - r) * (1.0 - r) * t / (1.0 - r * r * t * t), 0.885, 0.02);
+    // And nothing at all of what a heat camera sees.
+    assert!((-g.absorption(10.0, ROOM) * 0.001).exp() < 1e-6);
+}
+#[test]
+fn heat_content_agrees_with_tables() {
+    // J/kg/K at 298 K, and the heat of melting in kJ/kg.
+    for (id, cp, melt) in [
+        ("gold", 129.0, Some(63.7)),
+        ("silver", 235.0, Some(104.6)),
+        ("copper", 385.0, Some(206.0)),
+        ("aluminium", 897.0, Some(397.0)),
+        ("iron", 449.0, Some(247.0)),
+        ("tungsten", 132.0, None),
+        ("platinum", 133.0, Some(113.6)),
+        ("silicon", 712.0, None),
+        ("silica", 740.0, None),
+    ] {
+        near(id, m(id).heat_capacity(298.15).unwrap(), cp, 0.03);
+        if let Some(l) = melt {
+            let t = m(id).melts().unwrap();
+            let jump = m(id).enthalpy(t + 0.01).unwrap() - m(id).enthalpy(t - 0.01).unwrap();
+            near("  melting", jump / 1e3, l, 0.03);
+        }
+    }
+}
+#[test]
+fn temperature_and_heat_content_undo_each_other() {
+    for a in Material::all().iter().filter(|a| a.heat_table().is_some()) {
+        let top = a.hottest().unwrap();
+        let mut t = 250.0;
+        while t < top - 10.0 {
+            let (back, _) = a.temperature(a.enthalpy(t).unwrap()).unwrap();
+            assert!((back - t).abs() < 0.05, "{}: {t} came back as {back}", a.id);
+            t += 7.3;
+        }
+        let mut last = f64::MIN;
+        for r in a.heat_table().unwrap() {
+            assert!(r[1] >= last, "{} loses heat while it warms up at {} K", a.id, r[0]);
+            last = r[1];
+        }
+    }
+}
+#[test]
+fn half_of_the_xrays_get_through_a_known_thickness() {
+    // ln 2 over the attenuation that NIST lists for 100 keV.
+    near("aluminium, mm", 693.147 / m("aluminium").xray(100.0), 15.07, 0.01);
+    near("iron, mm", 693.147 / m("iron").xray(100.0), 2.368, 0.01);
+    near("water, mm", 693.147 / m("water").xray(100.0), 40.7, 0.01);
+}
+#[test]
+fn nothing_reflects_more_than_all_light() {
+    for a in Material::all() {
+        for t in [300.0, 900.0, 1800.0] {
+            for i in 0..200 {
+                let um = 0.26 * 380_f64.powf(i as f64 / 199.0);
+                for c in [0.01, 0.3, 1.0] {
+                    let r = a.reflectance(um, t, c);
+                    assert!((0.0..=1.0).contains(&r), "{} at {um} µm, {t} K, {c}: {r}", a.id);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn things_boil_where_handbooks_say() {
+    // Nothing about boiling was entered: it follows from the heat and the order of solid, liquid and gas. CRC Handbook values,
+    // as listed in Wikipedia's "Boiling points of the elements (data page)".
+    for (id, kelvin) in [
+        ("silver", 2435.0),
+        ("copper", 2835.0),
+        ("aluminium", 2792.0),
+        ("iron", 3134.0),
+        ("chromium", 2944.0),
+        ("nickel", 3186.0),
+        ("titanium", 3560.0),
+        ("silicon", 3538.0),
+    ] {
+        near(id, m(id).boils().unwrap(), kelvin, 0.025);
+    }
+    // From an equation that was fitted at lower temperatures.
+    near("gold", m("gold").boils().unwrap(), 3129.0, 0.04);
+}

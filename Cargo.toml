@@ -11,6 +11,8 @@ license = "MIT"
 authors = ["Apostate Research"]
 
 [workspace.dependencies]
+gnostic-matter = { path = "crates/matter" }
+gnostic-engine = { path = "crates/engine" }
 gnostic-units = { path = "crates/units" }
 gnostic-frames = { path = "crates/frames" }
 gnostic-world = { path = "crates/world" }
@@ -58,6 +60,10 @@ opt-level = 3
 [profile.dev.package.gnostic-coupler]
 opt-level = 3
 [profile.dev.package.gnostic-dram]
+opt-level = 3
+[profile.dev.package.gnostic-engine]
+opt-level = 3
+[profile.dev.package.gnostic-matter]
 opt-level = 3
 [profile.dev.package.gnostic-experiments]
 opt-level = 3

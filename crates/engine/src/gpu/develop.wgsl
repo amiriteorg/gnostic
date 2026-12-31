@@ -1,0 +1,135 @@
+// From grainy samples to a picture: samples of earlier frames are carried along to where their surface is now, and what
+// is still grainy is smoothed among neighbours on the same surface, by no more than its own uncertainty.
+struct Eye { eye: vec3f, p0: f32, into: vec3f, p1: f32, right: vec3f, p2: f32, up: vec3f, p3: f32 }
+struct Settings {
+  now: Eye,
+  was: Eye,
+  size: vec2u, step: u32, still: u32,
+  // Most samples that a pixel remembers; the brightest single sample allowed.
+  most: f32, cap: f32, fresh: f32, p: f32,
+  // Size of the last picture, which may have been another.
+  before: vec2u, q: vec2u,
+}
+@group(0) @binding(0) var<uniform> P: Settings;
+@group(0) @binding(1) var<storage, read> a: array<vec4f>;
+@group(0) @binding(2) var<storage, read> seen: array<vec4f>;
+@group(0) @binding(3) var<storage, read> old: array<vec4f>;
+@group(0) @binding(4) var<storage, read> old_seen: array<vec4f>;
+@group(0) @binding(5) var<storage, read_write> out: array<vec4f>;
+@group(0) @binding(6) var<storage, read_write> work: array<vec4f>;
+@group(0) @binding(7) var<storage, read_write> square: array<f32>;
+@group(0) @binding(8) var<storage, read> old_square: array<f32>;
+
+fn direction(s: vec4f) -> vec3f {
+  let z = sqrt(max(1.0 - dot(s.xy, s.xy), 0.0));
+  return vec3f(s.xy, select(-z, z, (u32(max(s.w, 0.0)) & 1u) == 1u));
+}
+fn place(e: Eye, id: vec2f, size: vec2u, t: f32) -> vec3f {
+  let p = (id + 0.5) / vec2f(size) * 2.0 - 1.0;
+  return e.eye + normalize(e.into + e.right * p.x - e.up * p.y) * t;
+}
+
+@compute @workgroup_size(8, 8)
+fn blend(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= P.size)) { return; }
+  let i = id.x + P.size.x * id.y;
+  var new_ = a[i];
+  if (P.cap > 0.0 && new_.y > P.cap) { new_ *= vec4f(vec3f(P.cap / new_.y), (P.cap / new_.y) * (P.cap / new_.y)); }
+  var past = vec4f(0.0);
+  var past2 = 0.0;
+  let s = seen[i];
+  if (P.still == 1u) {
+    past = old[i];
+    past2 = old_square[i];
+  } else if (P.most > 0.0) {
+    // Where this spot was in the last picture.
+    var q: vec3f;
+    if (s.w >= 0.0) { q = place(P.now, vec2f(id.xy), P.size, s.z); } else { q = place(P.now, vec2f(id.xy), P.size, 1e4); }
+    let v = q - P.was.eye;
+    let z = dot(v, P.was.into) / dot(P.was.into, P.was.into);
+    if (z > 0.0) {
+      let x = vec2f(dot(v, P.was.right) / dot(P.was.right, P.was.right), -dot(v, P.was.up) / dot(P.was.up, P.was.up)) / z;
+      let at = (x * 0.5 + 0.5) * vec2f(P.before) - 0.5;
+      let c = floor(at);
+      let f = at - c;
+      var w = 0.0;
+      var n = 0.0;
+      for (var k = 0; k < 4; k++) {
+        let g = vec2i(c) + vec2i(k & 1, k >> 1);
+        if (any(g < vec2i(0)) || any(g >= vec2i(P.before))) { continue; }
+        let j = u32(g.x) + P.before.x * u32(g.y);
+        let o = old_seen[j];
+        if ((s.w < 0.0) != (o.w < 0.0)) { continue; }
+        if (s.w >= 0.0) {
+          if ((u32(s.w) >> 1u) != (u32(o.w) >> 1u)) { continue; }
+          let r = place(P.was, vec2f(g), P.before, o.z) - q;
+          if (abs(dot(r, direction(s))) > 0.004 * s.z + 0.2 * length(r) || dot(direction(s), direction(o)) < 0.8) { continue; }
+        }
+        let b = select(1.0 - f, f, vec2(k & 1, k >> 1) == vec2(1));
+        let m = b.x * b.y;
+        past += vec4f(old[j].xyz * m, old[j].w * m);
+        past2 += old_square[j] * m;
+        w += m;
+      }
+      if (w > 0.02) { past = vec4f(past.xyz / w, past.w / w * min(w * 1.5, 1.0)); past2 /= w; } else { past = vec4f(0.0); past2 = 0.0; }
+    }
+  }
+  let have = min(past.w, max(P.most, 0.0));
+  let count = have + P.fresh;
+  let light = (past.xyz * have + new_.xyz * P.fresh) / count;
+  let sq = (past2 * have + new_.w * P.fresh) / count;
+  out[i] = vec4f(light, count);
+  square[i] = sq;
+  // How uncertain the mean still is.
+  var unsure = max(sq - light.y * light.y, 0.0) / max(count - 1.0, 1.0);
+  if (count < 8.0) { unsure = max(unsure, light.y * light.y / count); }
+  work[i] = vec4f(light, unsure);
+}
+
+// `a` is the last round here, `out` the next.
+@compute @workgroup_size(8, 8)
+fn smooth_(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= P.size)) { return; }
+  let i = id.x + P.size.x * id.y;
+  let c = a[i];
+  let s = seen[i];
+  // The uncertainty itself is uncertain: take it from a few pixels.
+  var u = 0.0;
+  var uw = 0.0;
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let g = vec2i(id.xy) + vec2i(x, y);
+      if (any(g < vec2i(0)) || any(g >= vec2i(P.size))) { continue; }
+      let w = 1.0 / f32(1 << u32(abs(x) + abs(y)));
+      u += w * a[u32(g.x) + P.size.x * u32(g.y)].w;
+      uw += w;
+    }
+  }
+  let doubt = sqrt(max(u / uw, 0.0));
+  if (doubt <= 1e-4 * c.y || s.w < 0.0) { out[i] = c; return; }
+  let n = direction(s);
+  let q = place(P.now, vec2f(id.xy), P.size, s.z);
+  let grain = s.z * length(P.now.right) / length(P.now.into) * 2.0 / f32(P.size.x) * f32(P.step);
+  var sum = vec4f(c.xyz, c.w * 0.140625) * 0.140625;
+  var w = 0.140625;
+  for (var y = -2; y <= 2; y++) {
+    for (var x = -2; x <= 2; x++) {
+      if (x == 0 && y == 0) { continue; }
+      let g = vec2i(id.xy) + vec2i(x, y) * i32(P.step);
+      if (any(g < vec2i(0)) || any(g >= vec2i(P.size))) { continue; }
+      let j = u32(g.x) + P.size.x * u32(g.y);
+      let o = seen[j];
+      if (o.w < 0.0 || (u32(s.w) >> 1u) != (u32(o.w) >> 1u)) { continue; }
+      let l = a[j];
+      let kernel = array(0.375, 0.25, 0.0625);
+      let r = place(P.now, vec2f(g), P.size, o.z) - q;
+      let flat_ = exp(-abs(dot(r, n)) / (0.35 * grain));
+      let same = pow(max(dot(n, direction(o)), 0.0), 48.0);
+      let close = exp(-abs(l.y - c.y) / (2.5 * doubt + 1e-9));
+      let k = kernel[abs(x)] * kernel[abs(y)] * flat_ * same * close;
+      sum += vec4f(l.xyz * k, l.w * k * k);
+      w += k;
+    }
+  }
+  out[i] = vec4f(sum.xyz / w, sum.w / (w * w));
+}

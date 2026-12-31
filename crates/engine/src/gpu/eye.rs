@@ -1,0 +1,806 @@
+//! Instruments on the card: an eye behind a lens, a heat camera and X-rays, all looking at the same bodies.
+use super::{Fetch, Gpu, Heater};
+use crate::{MOST, World, room::Room, shape::Side, vec::*, world::Body};
+use bytemuck::{Pod, Zeroable};
+use gnostic_matter::{Material, daylight, observer, planck};
+
+/// Lengths on the card are centimetres.
+const CM: f64 = 100.0;
+const SEEN: usize = 81;
+const WARM: usize = 61;
+const LEVELS: usize = 12;
+/// What the heat camera receives, in micrometres.
+pub const HEAT_BAND: [f64; 2] = [7.5, 13.5];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Band {
+    Light,
+    /// 7.5 to 13.5 µm, where common heat cameras see.
+    Heat,
+    /// Photons of this many keV.
+    Xray(f64),
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub eye: V,
+    pub target: V,
+    /// Half the picture's width at a distance of one.
+    pub wide: f64,
+    /// Radius of the lens in metres; 0 shows everything sharp.
+    pub lens: f64,
+}
+impl Camera {
+    /// From the front and a little above, so that everything fits.
+    pub fn of(w: &World) -> Self {
+        let (mid, r) = w.extent();
+        Self { eye: mad(mid, unit([-0.35, -1.0, 0.42]), 5.2 * r), target: mid, wide: 0.26, lens: 0.0 }
+    }
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+struct Lamp {
+    mid: [f32; 3],
+    area: f32,
+    u: [f32; 3],
+    bright: f32,
+    v: [f32; 3],
+    p0: f32,
+    out: [f32; 3],
+    p1: f32,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct ViewData {
+    eye: [f32; 3],
+    lens: f32,
+    into: [f32; 3],
+    focus: f32,
+    right: [f32; 3],
+    room: f32,
+    up: [f32; 3],
+    ambient: f32,
+    size: [u32; 2],
+    frame: u32,
+    samples: u32,
+    bodies: u32,
+    band: u32,
+    bounces: u32,
+    lamps: u32,
+    low: f32,
+    high: f32,
+    bench: f32,
+    bare: u32,
+    lamp: [Lamp; 3],
+    hot: u32,
+    hots: u32,
+    p: [u32; 2],
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+struct SideData {
+    a: [f32; 3],
+    c: f32,
+    m: [f32; 3],
+    kind: u32,
+    b: [f32; 3],
+    p0: f32,
+    tip: [f32; 3],
+    p1: f32,
+    way: [f32; 3],
+    p2: f32,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+struct BodyData {
+    x: [f32; 3],
+    first: u32,
+    y: [f32; 3],
+    keep: u32,
+    z: [f32; 3],
+    sides: u32,
+    at: [f32; 3],
+    reach: f32,
+    lo: [f32; 3],
+    cell: u32,
+    step: [f32; 3],
+    kelvin: f32,
+    n: [u32; 3],
+    face: u32,
+    rough: f32,
+    edge: f32,
+    clear: u32,
+    xray: f32,
+    mid: [f32; 3],
+    p: f32,
+    span: [f32; 3],
+    p1: f32,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default, PartialEq, Pod, Zeroable)]
+struct Seat {
+    eye: [f32; 4],
+    into: [f32; 4],
+    right: [f32; 4],
+    up: [f32; 4],
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+struct Settings {
+    now: Seat,
+    was: Seat,
+    size: [u32; 2],
+    step: u32,
+    still: u32,
+    most: f32,
+    cap: f32,
+    fresh: f32,
+    p: f32,
+    before: [u32; 2],
+    q: [u32; 2],
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+struct Show {
+    out: [f32; 2],
+    size: [f32; 2],
+    exposure: f32,
+    band: u32,
+    low: f32,
+    high: f32,
+    body: f32,
+    glare: f32,
+    p: [f32; 2],
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+struct Halo {
+    size: [u32; 2],
+    small: [u32; 2],
+    way: [i32; 2],
+    p: [u32; 2],
+}
+fn f3(v: V) -> [f32; 3] {
+    v.map(|x| x as f32)
+}
+fn f4(v: V) -> [f32; 4] {
+    [v[0] as f32, v[1] as f32, v[2] as f32, 0.0]
+}
+
+/// The pictures of one size.
+struct Canvas {
+    size: [u32; 2],
+    fresh: wgpu::Buffer,
+    seen: [wgpu::Buffer; 2],
+    light: [wgpu::Buffer; 2],
+    square: [wgpu::Buffer; 2],
+    work: [wgpu::Buffer; 2],
+    small: [wgpu::Buffer; 3],
+    fetch: Fetch,
+}
+/// How a frame is to be made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    pub size: [u32; 2],
+    pub samples: u32,
+    pub bounces: u32,
+    pub band: Band,
+    /// Samples that a pixel may remember while temperatures or bodies change.
+    pub memory: f32,
+    /// Rounds of smoothing; 0 leaves the samples as they are.
+    pub smooth: u32,
+}
+/// Colours of the last step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Develop {
+    /// Kelvin at the dark and the bright end of the heat camera's scale.
+    pub scale: [f64; 2],
+    /// Share of the light that the lens scatters.
+    pub glare: f32,
+    /// Over what the camera chose by itself.
+    pub stops: f32,
+}
+impl Default for Develop {
+    fn default() -> Self {
+        Self { scale: [290.0, 500.0], glare: 0.04, stops: 0.0 }
+    }
+}
+/// A cut that opens every body: what lies on the side the normal points to is taken away.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Section {
+    /// Level, towards who looks at it.
+    pub normal: V,
+    /// Where each body is cut: 0 through its middle, 1 at its near end.
+    pub share: f64,
+}
+impl Section {
+    /// Place and direction of the cut through one body. Something long is cut lengthwise.
+    pub fn plane(&self, b: &Body) -> (V, V) {
+        let s = &b.part.solid;
+        let size = sub(s.hi, s.lo);
+        let long = (0..3).max_by(|a, b| size[*a].total_cmp(&size[*b])).unwrap_or(0);
+        let next = (0..3).filter(|k| *k != long).map(|k| size[k]).fold(0.0, f64::max);
+        let axis = b.pose.axes[long];
+        let mut n = self.normal;
+        if size[long] > 1.4 * next && axis[2].abs() < 0.7 {
+            let across = mad(n, axis, -dot(n, axis));
+            if len(across) > 0.2 {
+                n = unit([across[0], across[1], 0.0]);
+            }
+        }
+        let half: f64 = (0..3).map(|k| 0.5 * size[k] * dot(n, b.pose.axes[k]).abs()).sum();
+        (mad(b.pose.outer(mul(add(s.lo, s.hi), 0.5)), n, self.share * half), n)
+    }
+}
+
+struct Programs {
+    look: wgpu::ComputePipeline,
+    look_group: wgpu::BindGroupLayout,
+    blend: wgpu::ComputePipeline,
+    blend_group: wgpu::BindGroupLayout,
+    smooth: wgpu::ComputePipeline,
+    shrink: wgpu::ComputePipeline,
+    blur: wgpu::ComputePipeline,
+    halo_group: wgpu::BindGroupLayout,
+    paint: wgpu::RenderPipeline,
+    paint_group: wgpu::BindGroupLayout,
+}
+pub struct Eye {
+    programs: Programs,
+    sides: wgpu::Buffer,
+    bodies: wgpu::Buffer,
+    optic: wgpu::Buffer,
+    scale: wgpu::Buffer,
+    view: wgpu::Buffer,
+    settings: wgpu::Buffer,
+    show: wgpu::Buffer,
+    halo: wgpu::Buffer,
+    canvas: Option<Canvas>,
+    base: ViewData,
+    count: u32,
+    /// Which of the two pictures is the newest.
+    turn: usize,
+    shown: usize,
+    seat: Seat,
+    band: Option<Band>,
+    stale: bool,
+    held: f32,
+    pub exposure: f32,
+    metered: bool,
+    lux: f64,
+    /// Kelvin of the hottest place of every body, as far as known: what glows is looked for on purpose.
+    pub hottest: Vec<f64>,
+}
+/// Bytes between two uniforms.
+const APART: u64 = 256;
+const ROUNDS: u32 = 6;
+
+impl Eye {
+    pub fn new(gpu: &Gpu, w: &World, heater: &Heater, format: wgpu::TextureFormat) -> Self {
+        use wgpu::BufferUsages as U;
+        let programs = Programs::new(gpu, format);
+        let me = Self {
+            programs,
+            sides: gpu.room("sides", size_of::<SideData>() as u64 * 32 * MOST as u64, U::STORAGE),
+            bodies: gpu.room("bodies", size_of::<BodyData>() as u64 * MOST as u64, U::STORAGE),
+            optic: optics(gpu, w),
+            scale: gpu.filled("scale", &heat_scale(), U::STORAGE),
+            view: gpu.room("view", size_of::<ViewData>() as u64, U::UNIFORM),
+            settings: gpu.room("settings", APART * (ROUNDS as u64 + 1), U::UNIFORM),
+            show: gpu.room("show", size_of::<Show>() as u64, U::UNIFORM),
+            halo: gpu.room("halo", APART * 3, U::UNIFORM),
+            canvas: None,
+            base: base(w),
+            count: 0,
+            turn: 0,
+            shown: 0,
+            seat: Seat::default(),
+            band: None,
+            stale: true,
+            held: 0.0,
+            exposure: 0.0,
+            metered: false,
+            lux: w.lux,
+            hottest: w.bodies.iter().map(|b| b.kelvin).collect(),
+        };
+        me.place(gpu, w, heater, None, 80.0);
+        me
+    }
+    /// Look at another world from now on.
+    pub fn turn_to(&mut self, gpu: &Gpu, w: &World, heater: &Heater) {
+        self.optic = optics(gpu, w);
+        self.base = base(w);
+        self.lux = w.lux;
+        self.hottest = w.bodies.iter().map(|b| b.kelvin).collect();
+        self.metered = false;
+        self.stale = true;
+        self.place(gpu, w, heater, None, 80.0);
+    }
+    /// Tell the card where all bodies are.
+    pub fn place(&self, gpu: &Gpu, w: &World, heater: &Heater, section: Option<Section>, kev: f64) {
+        let mut faces: Vec<&'static Material> = vec![];
+        let (mut sides, mut bodies) = (vec![], vec![]);
+        for (b, f) in w.bodies.iter().zip(&heater.fields) {
+            let m = b.part.face();
+            let face = faces.iter().position(|q| std::ptr::eq(*q, m)).unwrap_or_else(|| {
+                faces.push(m);
+                faces.len() - 1
+            });
+            let first = sides.len() as u32;
+            let s = &b.part.solid;
+            sides.extend(s.keep.iter().map(|q| side(q, 0)));
+            for c in &s.cut {
+                sides.extend(
+                    c.iter().enumerate().map(|(i, q)| side(q, 1 | (u32::from(i + 1 == c.len()) << 1))),
+                );
+            }
+            if let Some(c) = section {
+                let (at, n) = c.plane(b);
+                // The piece that is taken away lies beyond the plane.
+                sides.push(side(&Side::plane(mul(b.pose.inner_way(n), -1.0), b.pose.inner(at)), 1 | 2 | 8));
+            }
+            let mid = mul(add(s.lo, s.hi), 0.5);
+            let least = [0, 1, 2].map(|k| s.hi[k] - s.lo[k]).into_iter().fold(f64::MAX, f64::min);
+            let clear =
+                |um: f64| b.part.skin.is_none() && !m.metal && m.absorption(um, b.kelvin) * least < 25.0;
+            let mut d = BodyData {
+                x: f3(b.pose.axes[0]),
+                y: f3(b.pose.axes[1]),
+                z: f3(b.pose.axes[2]),
+                at: f3(mul(b.pose.at, CM)),
+                first,
+                keep: s.keep.len() as u32,
+                sides: sides.len() as u32 - first,
+                reach: (0.5 * len(sub(s.hi, s.lo)) * CM * 1.0001) as f32,
+                mid: f3(mul(b.pose.outer(mid), CM)),
+                span: f3(mul(sub(s.hi, s.lo), CM * 1.0002)),
+                cell: u32::MAX,
+                kelvin: b.kelvin as f32,
+                face: face as u32,
+                rough: b.part.rough as f32,
+                edge: (b.part.edge * CM) as f32,
+                clear: u32::from(clear(0.55)) | u32::from(clear(10.0)) << 1,
+                xray: (b.part.material.xray(kev) / CM) as f32,
+                ..Default::default()
+            };
+            if let Some(f) = f {
+                d.cell = f.first;
+                d.lo = f3(mul(f.grid.lo, CM));
+                d.step = f3(mul(f.grid.step, CM));
+                d.n = f.grid.n.map(|n| n as u32);
+            }
+            bodies.push(d);
+        }
+        assert!(sides.len() <= 32 * MOST);
+        gpu.queue.write_buffer(&self.sides, 0, bytemuck::cast_slice(&sides));
+        gpu.queue.write_buffer(&self.bodies, 0, bytemuck::cast_slice(&bodies));
+    }
+    /// Something in the scene changed for good: forget all samples.
+    pub fn forget(&mut self) {
+        self.stale = true;
+    }
+    /// Samples behind every pixel of the last picture, at most.
+    pub fn held(&self) -> f32 {
+        self.held
+    }
+    /// One more picture. `alive` says that temperatures or bodies have changed since the last one.
+    pub fn frame(
+        &mut self,
+        gpu: &Gpu,
+        e: &mut wgpu::CommandEncoder,
+        heater: &Heater,
+        c: &Camera,
+        f: &Frame,
+        alive: bool,
+    ) {
+        let [w, h] = f.size;
+        // A picture of another size still knows most of what this one needs.
+        let mut past = None;
+        if self.canvas.as_ref().is_none_or(|c| c.size != f.size) {
+            past = self.canvas.replace(Canvas::new(gpu, f.size));
+            self.stale |= past.is_none();
+        }
+        let into = unit(sub(c.target, c.eye));
+        let right = unit(cross(into, [0.0, 0.0, 1.0]));
+        let up = cross(right, into);
+        let (right, up) = (mul(right, c.wide), mul(up, c.wide * h as f64 / w as f64));
+        let seat = Seat { eye: f4(mul(c.eye, CM)), into: f4(into), right: f4(right), up: f4(up) };
+        let fresh_band = self.band != Some(f.band);
+        let same = |a: &Seat, b: &Seat| a.eye == b.eye && a.into == b.into && a.right == b.right;
+        let still = same(&seat, &self.seat) && past.is_none();
+        let most = if self.stale || fresh_band {
+            0.0
+        } else if past.is_some() {
+            f.memory.min(12.0)
+        } else if alive {
+            f.memory
+        } else if still {
+            1e7
+        } else {
+            f.memory.min(24.0)
+        };
+        self.held = self.held.min(most) + f.samples as f32;
+        self.count = self.count.wrapping_add(1);
+        let (band, low, high) = match f.band {
+            Band::Light => (0, 0.0, 0.0),
+            Band::Heat => (1, HEAT_BAND[0], HEAT_BAND[1]),
+            Band::Xray(_) => (2, 0.0, 0.0),
+        };
+        // From 500 °C on a body can light others.
+        let hot =
+            self.hottest.iter().enumerate().filter(|(_, t)| **t > 770.0).fold(0, |m, (i, _)| m | 1u32 << i);
+        let view = ViewData {
+            eye: f3(mul(c.eye, CM)),
+            lens: (c.lens * CM) as f32,
+            into: f3(into),
+            focus: (len(sub(c.target, c.eye)) * CM) as f32,
+            right: f3(right),
+            up: f3(up),
+            size: f.size,
+            frame: self.count,
+            samples: f.samples,
+            bodies: heater.fields.len() as u32,
+            band,
+            bounces: f.bounces,
+            low: low as f32,
+            high: high as f32,
+            hot,
+            hots: hot.count_ones(),
+            ..self.base
+        };
+        gpu.queue.write_buffer(&self.view, 0, bytemuck::bytes_of(&view));
+        let settings = Settings {
+            now: seat,
+            was: self.seat,
+            size: f.size,
+            still: u32::from(still),
+            most,
+            // A lucky way that finds a lamp in a mirror of a mirror would leave a white dot for long.
+            cap: if f.smooth > 0 && band == 0 && self.exposure > 0.0 { 40.0 / self.exposure } else { 0.0 },
+            fresh: f.samples as f32,
+            before: past.as_ref().map_or(f.size, |p| p.size),
+            ..Default::default()
+        };
+        for i in 0..=ROUNDS {
+            let s = Settings { step: 1 << i.saturating_sub(1), ..settings };
+            gpu.queue.write_buffer(&self.settings, APART * i as u64, bytemuck::bytes_of(&s));
+        }
+        let small = [w.div_ceil(8), h.div_ceil(8)];
+        for (i, way) in [[0, 0], [1, 0], [0, 1]].into_iter().enumerate() {
+            let s = Halo { size: f.size, small, way, p: [0; 2] };
+            gpu.queue.write_buffer(&self.halo, APART * i as u64, bytemuck::bytes_of(&s));
+        }
+        let (new, old) = (1 - self.turn, self.turn);
+        let k = self.canvas.as_ref().expect("made above");
+        let from = past.as_ref().unwrap_or(k);
+        let slice = |buffer, i: u64, size: usize| {
+            wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer,
+                offset: APART * i,
+                size: wgpu::BufferSize::new(size as u64),
+            })
+        };
+        let p = &self.programs;
+        let look = gpu.bind(
+            &p.look_group,
+            &[&self.view, &self.sides, &self.bodies, &heater.state, &self.optic, &k.fresh, &k.seen[new]]
+                .map(|b| b.as_entire_binding()),
+        );
+        let first = slice(&self.settings, 0, size_of::<Settings>());
+        let rest = [
+            &k.fresh,
+            &k.seen[new],
+            &from.light[old],
+            &from.seen[old],
+            &k.light[new],
+            &k.work[0],
+            &k.square[new],
+            &from.square[old],
+        ]
+        .map(|b| b.as_entire_binding());
+        let blend = gpu.bind(&p.blend_group, &[&[first][..], &rest[..]].concat());
+        let mut pass = e.begin_compute_pass(&Default::default());
+        let tiles = [w.div_ceil(8), h.div_ceil(8)];
+        let mut go = |p: &wgpu::ComputePipeline, g: &wgpu::BindGroup, [x, y]: [u32; 2]| {
+            pass.set_pipeline(p);
+            pass.set_bind_group(0, g, &[]);
+            pass.dispatch_workgroups(x, y, 1);
+        };
+        go(&p.look, &look, tiles);
+        go(&p.blend, &blend, tiles);
+        let group = p.smooth.get_bind_group_layout(0);
+        let rounds = f.smooth.min(ROUNDS);
+        for i in 0..rounds {
+            let (from, to) = (&k.work[i as usize % 2], &k.work[1 - i as usize % 2]);
+            let entries = [
+                (0, slice(&self.settings, i as u64 + 1, size_of::<Settings>())),
+                (1, from.as_entire_binding()),
+                (2, k.seen[new].as_entire_binding()),
+                (5, to.as_entire_binding()),
+            ]
+            .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource });
+            let g = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &group,
+                entries: &entries,
+            });
+            go(&p.smooth, &g, tiles);
+        }
+        self.shown = rounds as usize % 2;
+        let less = small.map(|v| v.div_ceil(8));
+        let round =
+            [(&k.work[self.shown], &k.small[0]), (&k.small[0], &k.small[1]), (&k.small[1], &k.small[2])];
+        for (i, (from, to)) in round.into_iter().enumerate() {
+            let g = gpu.bind(
+                &p.halo_group,
+                &[
+                    slice(&self.halo, i as u64, size_of::<Halo>()),
+                    from.as_entire_binding(),
+                    to.as_entire_binding(),
+                ],
+            );
+            go(if i == 0 { &p.shrink } else { &p.blur }, &g, less);
+        }
+        drop(pass);
+        k.fetch.send(e, &k.small[0]);
+        self.turn = new;
+        self.seat = seat;
+        self.band = Some(f.band);
+        self.stale = false;
+        self.metered &= !fresh_band;
+    }
+    /// After the commands of [`Self::frame`] were handed over: ask for what the light meter needs, and use what came.
+    pub fn meter(&mut self, seconds: f64) {
+        let Some(k) = &self.canvas else { return };
+        if let Some(mut light) = k.fetch.take::<[f32; 4]>()
+            && self.band == Some(Band::Light)
+        {
+            light.truncate(k.size[0].div_ceil(8) as usize * k.size[1].div_ceil(8) as usize);
+            let mut y: Vec<f32> = light.iter().map(|l| l[1]).filter(|y| y.is_finite()).collect();
+            y.sort_by(f32::total_cmp);
+            if !y.is_empty() {
+                let mean = (y.iter().map(|v| (v.max(1e-9)).ln()).sum::<f32>() / y.len() as f32).exp();
+                let top = y[(y.len() - 1) * 985 / 1000];
+                // As a photographer measures it: by the light that falls on the bench, so that dark things stay dark. Without
+                // much light, by the picture itself. And whatever is large and glows may be twice as bright as white.
+                let falls = std::f32::consts::PI / self.lux.max(1e-6) as f32;
+                let want = falls.min(0.12 / mean.max(1e-9)).min(2.0 / top.max(1e-9)).clamp(1e-9, 1e6);
+                if self.metered {
+                    let k = 1.0 - (-seconds * 3.0).exp() as f32;
+                    self.exposure *= (want / self.exposure).powf(k);
+                } else {
+                    self.exposure = want;
+                    self.metered = true;
+                }
+            }
+        }
+        k.fetch.ask();
+    }
+    pub fn paint(
+        &self,
+        gpu: &Gpu,
+        e: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        out: [u32; 2],
+        d: &Develop,
+    ) {
+        let Some(k) = &self.canvas else { return };
+        let (band, high) = match self.band {
+            Some(Band::Heat) => (1, d.scale[1]),
+            Some(Band::Xray(_)) => (2, 6.0),
+            _ => (0, 0.0),
+        };
+        let show = Show {
+            out: out.map(|v| v as f32),
+            size: k.size.map(|v| v as f32),
+            exposure: self.exposure * 2f32.powf(d.stops),
+            band,
+            low: d.scale[0] as f32,
+            high: high as f32,
+            glare: d.glare,
+            ..Default::default()
+        };
+        gpu.queue.write_buffer(&self.show, 0, bytemuck::bytes_of(&show));
+        let g = gpu.bind(
+            &self.programs.paint_group,
+            &[&self.show, &k.work[self.shown], &k.seen[self.turn], &self.scale, &k.small[2]]
+                .map(|b| b.as_entire_binding()),
+        );
+        let colour = wgpu::RenderPassColorAttachment {
+            view: target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        };
+        let mut pass = e.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(colour)],
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.programs.paint);
+        pass.set_bind_group(0, &g, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    /// Mean of all samples in every pixel, unsmoothed: X, Y, Z, or band radiance in W/m²/sr, or the share of X-rays that
+    /// arrive. Waits, so only for programs without a screen.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn light(&self, gpu: &Gpu) -> Result<Vec<[f32; 4]>, String> {
+        super::wait_for(gpu, &self.canvas.as_ref().ok_or("nothing was drawn")?.light[self.turn])
+    }
+}
+fn side(s: &Side, kind: u32) -> SideData {
+    let (tip, way) = s.tip.unwrap_or_default();
+    SideData {
+        a: [s.a[0], s.a[1], s.a[2]].map(|v| (v / CM) as f32),
+        m: [s.a[3], s.a[4], s.a[5]].map(|v| (v / CM) as f32),
+        b: f3(s.b),
+        c: (s.c * CM) as f32,
+        kind: kind | if s.tip.is_some() { 4 } else { 0 },
+        tip: f3(mul(tip, CM)),
+        way: f3(way),
+        ..Default::default()
+    }
+}
+/// The index of refraction of every surface in this world, by wavelength and temperature; then the eye and the daylight.
+fn optics(gpu: &Gpu, w: &World) -> wgpu::Buffer {
+    let mut faces: Vec<&'static Material> = vec![];
+    for b in &w.bodies {
+        if !faces.iter().any(|f| std::ptr::eq(*f, b.part.face())) {
+            faces.push(b.part.face());
+        }
+    }
+    let mut optic = vec![];
+    for m in &faces {
+        for l in 0..LEVELS {
+            let t = 250.0 + 300.0 * l as f64;
+            let um =
+                (0..SEEN).map(|i| 0.38 + 0.005 * i as f64).chain((0..WARM).map(|i| 7.5 + 0.1 * i as f64));
+            optic.extend(um.map(|um| {
+                let i = m.index(um, t);
+                [i.n as f32, i.k as f32]
+            }));
+        }
+    }
+    for i in 0..SEEN {
+        let nm = 380.0 + 5.0 * i as f64;
+        let [x, y, z] = observer(nm);
+        optic.extend([[x as f32, y as f32], [z as f32, daylight(nm) as f32]]);
+    }
+    gpu.filled("optic", &optic, wgpu::BufferUsages::STORAGE)
+}
+fn base(w: &World) -> ViewData {
+    let room = Room::of(w);
+    ViewData {
+        room: w.room as f32,
+        ambient: room.walls as f32,
+        lamps: if w.lux > 0.0 { 3 } else { 0 },
+        bench: room.bench as f32,
+        bare: u32::from(w.bare),
+        lamp: room.lamps.map(|l| Lamp {
+            mid: f3(mul(l.mid, CM)),
+            area: (l.area() * CM * CM) as f32,
+            u: f3(mul(l.u, CM)),
+            v: f3(mul(l.v, CM)),
+            out: f3(l.out),
+            bright: l.bright as f32,
+            ..Default::default()
+        }),
+        ..Zeroable::zeroed()
+    }
+}
+/// What a black body sends into the heat camera, W/m²/sr.
+pub fn heat_radiance(kelvin: f64) -> f64 {
+    let [lo, hi] = HEAT_BAND;
+    let n = 120;
+    (0..n).map(|i| planck((lo + (hi - lo) * (i as f64 + 0.5) / n as f64) * 1e-6, kelvin) * 1e-6).sum::<f64>()
+        * (hi - lo)
+        / n as f64
+}
+/// Kelvin of a black body at even steps of the root of the radiance.
+fn heat_scale() -> Vec<[f32; 4]> {
+    let kelvin: Vec<f64> = (0..600).map(|i| 120.0 * (4300.0f64 / 120.0).powf(i as f64 / 599.0)).collect();
+    let root: Vec<f64> = kelvin.iter().map(|k| heat_radiance(*k).sqrt()).collect();
+    let most = root[599];
+    (0..1024)
+        .map(|i| {
+            let x = most * i as f64 / 1023.0;
+            let j = root.partition_point(|r| *r <= x).clamp(1, 599);
+            let f = ((x - root[j - 1]) / (root[j] - root[j - 1])).clamp(0.0, 1.0);
+            [(kelvin[j - 1] + (kelvin[j] - kelvin[j - 1]) * f) as f32, most as f32, 0.0, 0.0]
+        })
+        .collect()
+}
+impl Canvas {
+    fn new(gpu: &Gpu, size: [u32; 2]) -> Self {
+        use wgpu::BufferUsages as U;
+        let n = size[0] as u64 * size[1] as u64;
+        let small = 16 * size[0].div_ceil(8) as u64 * size[1].div_ceil(8) as u64;
+        let make = |label, bytes| gpu.room(label, bytes, U::STORAGE | U::COPY_SRC);
+        Self {
+            size,
+            fresh: make("fresh", 16 * n),
+            seen: [0, 1].map(|_| make("seen", 16 * n)),
+            light: [0, 1].map(|_| make("light", 16 * n)),
+            square: [0, 1].map(|_| make("square", 4 * n)),
+            work: [0, 1].map(|_| make("work", 16 * n)),
+            small: [0, 1, 2].map(|_| make("small", small)),
+            fetch: Fetch::new(gpu, small),
+        }
+    }
+}
+impl Programs {
+    fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
+        use wgpu::ShaderStages as At;
+        let eye = gpu.shader("eye", include_str!("eye.wgsl"));
+        let develop = gpu.shader("develop", include_str!("develop.wgsl"));
+        let halo = gpu.shader("halo", include_str!("halo.wgsl"));
+        let paint = gpu.shader("paint", include_str!("paint.wgsl"));
+        let look_group = gpu.group("urrrrww", At::COMPUTE);
+        let blend_group = gpu.group("urrrrwwwr", At::COMPUTE);
+        let halo_group = gpu.group("urw", At::COMPUTE);
+        let paint_group = gpu.group("urrrr", At::FRAGMENT);
+        let layout = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&paint_group)],
+            immediate_size: 0,
+        });
+        Self {
+            look: gpu.program(&look_group, &eye, "look"),
+            blend: gpu.program(&blend_group, &develop, "blend"),
+            smooth: gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("smooth"),
+                layout: None,
+                module: &develop,
+                entry_point: Some("smooth_"),
+                compilation_options: Default::default(),
+                cache: None,
+            }),
+            shrink: gpu.program(&halo_group, &halo, "shrink"),
+            blur: gpu.program(&halo_group, &halo, "blur"),
+            paint: gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("paint"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &paint,
+                    entry_point: Some("corner"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &paint,
+                    entry_point: Some("paint"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(format.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            }),
+            look_group,
+            blend_group,
+            halo_group,
+            paint_group,
+        }
+    }
+}
+/// Which body a way from the camera meets first, where, and in the body's own coordinates.
+pub fn point_at(w: &World, o: V, d: V, section: Option<Section>) -> Option<(usize, V, f64)> {
+    let mut best: Option<(usize, V, f64)> = None;
+    for (i, b) in w.bodies.iter().enumerate() {
+        let mut s = b.part.solid.clone();
+        if let Some(c) = section {
+            let (at, n) = c.plane(b);
+            s.cut.push(vec![Side::plane(mul(b.pose.inner_way(n), -1.0), b.pose.inner(at))]);
+        }
+        let (p, q) = (b.pose.inner(o), b.pose.inner_way(d));
+        if let Some(m) = s.meet(p, q, 0.0, false)
+            && best.is_none_or(|b| m.t < b.2)
+        {
+            best = Some((i, mad(p, q, m.t), m.t));
+        }
+    }
+    best
+}

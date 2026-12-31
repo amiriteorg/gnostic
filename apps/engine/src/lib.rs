@@ -1,0 +1,70 @@
+//! What a page or a window needs to know, in words that JavaScript understands too.
+use gnostic_engine::{desk::*, gpu::Band};
+use gnostic_matter::Material;
+use serde_json::{Value, json};
+
+#[cfg(target_arch = "wasm32")]
+mod page;
+#[cfg(target_arch = "wasm32")]
+pub use page::*;
+
+fn digits(x: f64, n: i32) -> f64 {
+    if x == 0.0 || !x.is_finite() {
+        return if x == 0.0 { 0.0 } else { f64::NAN };
+    }
+    let k = 10f64.powi(n - 1 - x.abs().log10().floor() as i32);
+    (x * k).round() / k
+}
+/// Everything that may change from one picture to the next.
+pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
+    let (share, samples, held, exposure) = d.stage();
+    let bodies: Vec<_> = d
+        .world
+        .bodies
+        .iter()
+        .zip(&d.now)
+        .map(|(b, n)| {
+            json!({
+                "name": b.name, "line": b.line, "material": b.part.material.id,
+                "least": n.least, "most": n.most, "mean": n.mean, "liquid": n.liquid, "lost": n.lost,
+                "at": [b.pose.at[0] * 1e3, b.pose.at[1] * 1e3],
+            })
+        })
+        .collect();
+    json!({
+        "time": d.time, "running": d.running, "speed": d.speed, "pace": d.pace, "done": d.done,
+        "share": share, "samples": samples, "held": held, "exposure": exposure, "boxes": d.boxes(),
+        "scale": d.scale, "room": d.world.room, "bodies": bodies,
+        "band": match d.band { Band::Light => "light", Band::Heat => "heat", Band::Xray(_) => "xray" },
+        "probe": probe.and_then(|p| at(d, p)),
+    })
+}
+/// What is known about one place on one body.
+pub fn at(d: &Desk, s: Spot) -> Option<Value> {
+    let b = d.world.bodies.get(s.body)?;
+    let m = b.part.material;
+    let t = d.kelvin(s);
+    let place = d.find(s);
+    let cut = |v: Option<f64>| v.map(|v| digits(v, 3));
+    Some(json!({
+        "body": s.body, "line": b.line, "name": b.name, "material": m.name, "id": m.id, "formula": m.formula, "metal": m.metal,
+        "skin": b.part.skin.map(|m| m.name.clone()),
+        "kelvin": t, "phase": phase(m, t, d.world.air), "apparent": d.apparent(s), "glows": digits(d.glows(s.body, t), 2),
+        "conductivity": cut(m.conductivity(t)), "capacity": cut(m.heat_capacity(t)), "resistivity": cut(m.resistivity(t)),
+        "density": m.density, "melts": m.melts(), "boils": m.boils(), "hottest": m.hottest(), "known": m.conducts(),
+        "x": place.map(|p| p.0), "y": place.map(|p| p.1), "free": place.is_some_and(|p| p.2),
+    }))
+}
+/// All materials with the papers their numbers come from.
+pub fn materials() -> Value {
+    Material::all()
+        .iter()
+        .map(|m| {
+            let s = &m.sources;
+            json!({
+                "id": m.id, "name": m.name, "formula": m.formula, "metal": m.metal, "melts": m.melts(), "known": m.conducts(), "note": m.note,
+                "sources": { "optics": s.optics, "heat": s.heat, "conductivity": s.conductivity, "resistivity": s.resistivity, "xray": s.xray },
+            })
+        })
+        .collect()
+}

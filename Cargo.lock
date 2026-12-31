@@ -829,6 +829,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "gnostic-bench"
+version = "0.1.0"
+dependencies = [
+ "console_error_panic_hook",
+ "gnostic-engine",
+ "gnostic-matter",
+ "pollster",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
 name = "gnostic-board"
 version = "0.1.0"
 dependencies = [
@@ -906,6 +922,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "gnostic-engine"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "gnostic-matter",
+ "pollster",
+ "web-time",
+ "wgpu",
+]
+
+[[package]]
 name = "gnostic-experiments"
 version = "0.1.0"
 dependencies = [
@@ -929,6 +956,14 @@ name = "gnostic-frames"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "gnostic-matter"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

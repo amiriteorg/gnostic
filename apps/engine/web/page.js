@@ -1,0 +1,142 @@
+import init, { Engine, materials } from './gnostic_bench.js';
+import { SCENES, THINGS } from './scenes.js';
+
+const $ = s => document.querySelector(s), view = $('#view'), box = $('#world');
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const say = x => $('#load').replaceChildren(...[].concat(x).map(t => make('p', { textContent: t })));
+const C = k => k - 273.15, whole = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }), few = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
+const degrees = k => `${whole.format(C(k)).replace('-', '−')} °C`;
+let engine, known, now, scene = 0, chosen = -1, tool = 'look', watts = 400, kev = 80, speed = 1, cutting = 0;
+
+// ---- the bench as text: every control changes a line of it, and the engine reads it again
+const lines = () => box.value.split('\n');
+const words = l => l.replace(/[,×]/g, m => m === ',' ? ' ' : ' x ').split(/\s+/).filter(Boolean);
+const UNITS = ['m', 'cm', 'mm', 'um', 'µm'], ENDS = ['left', 'right', 'front', 'back', 'bottom', 'top'];
+function parts(line) { // where the material and the temperature at the start stand
+  const w = words(line), u = w.findIndex(x => UNITS.includes(x)), two = known.find(m => m.name.toLowerCase() === `${w[u + 1]} ${w[u + 2]}`.toLowerCase());
+  const warm = w.findIndex((x, i) => i > u && /^-?[\d.]+$/.test(x) && /^(°?C|K)$/.test(w[i + 1] || '') && !ENDS.includes(w[i - 1]));
+  return { w, u, many: two ? 2 : 1, warm };
+}
+function put(i, change) { const l = lines(), p = parts(l[i]); change(p); l[i] = p.w.join(' '); box.value = l.join('\n'); return reread(); }
+const word = (w, key, ...values) => { const i = w.indexOf(key); if (i < 0) w.push(key, ...values); else w.splice(i + 1, values.length, ...values); };
+function reread(fit = false) {
+  try { engine.read(box.value); } catch (e) { $('#wrong').textContent = e; $('#words').open = true; return false; }
+  $('#wrong').textContent = ''; $('#pin').hidden = true; if (fit) engine.fit(); if (cutting) engine.cut(1 - 2 * cutting); tell(true); return true;
+}
+
+// ---- controls
+function see(what) {
+  for (const b of $('#see').children) b.setAttribute('aria-pressed', b.dataset.see === what);
+  what === 'heat' ? engine.heat_camera() : what === 'xray' ? engine.xray(kev) : engine.light();
+  $('#legend').hidden = what !== 'heat'; $('#kev').hidden = what !== 'xray'; tell();
+}
+function use(what) { tool = what; for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === what); $('#watts').hidden = what !== 'heat'; view.className = what === 'heat' ? 'torch' : ''; }
+function slide(id, value, show, act) { const l = $(id), i = l.querySelector('input'), o = l.querySelector('output'); const set = (x, quiet) => { i.value = x; o.textContent = show(+x); if (!quiet) act(+x); }; i.oninput = () => set(i.value); set(value, true); return set; }
+const log = (lo, hi) => ({ of: x => lo * (hi / lo) ** x, at: v => Math.log(v / lo) / Math.log(hi / lo) });
+const FAST = log(.01, 100), POWER = log(20, 5000), KEV = log(20, 500), times = x => `${x < 1 ? few.format(x) : x < 10 ? few.format(Math.round(x * 10) / 10) : whole.format(x)}×`;
+let setFast, setCut;
+function run(on) { engine.run(on); $('#play').className = on ? '' : 'off'; $('#play').setAttribute('aria-label', on ? 'Stop time' : 'Let time go on'); }
+const api = {
+  see, reset: () => load(scene), speed: x => setFast(FAST.at(x)), cut: x => setCut(x), again: () => { reread(); run(true); }, rewrite: f => { box.value = f(box.value); reread(); run(true); },
+  probe: (body, at) => { engine.probe_at(body, ...at); use('look'); tell(); },
+};
+function load(i, text) {
+  scene = i; chosen = -1; const s = SCENES[i]; cutting = 0; setCut(0, true); engine.cut(NaN);
+  for (const [k, b] of [...$('#scenes').children].entries()) b.setAttribute('aria-current', k === i);
+  $('#title').textContent = s ? s.name : 'Your own bench'; $('#text').replaceChildren(...(s ? s.text : ['Everything here can be changed. Click a thing in the list below, add another, or write the whole bench down in words.']).map(t => make('p', { textContent: t })));
+  $('#acts').replaceChildren(...(s ? s.acts : []).map(([t, f]) => make('button', { className: 'act', type: 'button', textContent: t, onclick: () => f(api) })));
+  box.value = text ?? s.world; see('light'); setFast(FAST.at(1)); run(true); return reread(true);
+}
+
+// ---- what is on the bench
+function choose(i) { chosen = chosen === i ? -1 : i; tell(true); }
+function editor() {
+  const e = $('#edit'), b = now.bodies[chosen]; e.hidden = !b; if (!b) return e.replaceChildren();
+  const p = parts(lines()[b.line]), m = known.find(m => m.id === b.material), start = p.warm < 0 ? C(now.room) : +p.w[p.warm] - (p.w[p.warm + 1] === 'K' ? 273.15 : 0), k = p.w.indexOf('finish');
+  const pick = make('select', { onchange: () => put(b.line, q => q.w.splice(q.u + 1, q.many, pick.value)) }, ...known.map(m => make('option', { value: m.id, textContent: m.name, selected: m.id === b.material })));
+  const warm = make('input', { type: 'number', min: -70, max: 3700, step: 10, value: Math.round(start), onchange: () => put(b.line, q => { q.warm < 0 ? q.w.splice(q.u + 1 + q.many, 0, warm.value, 'C') : q.w.splice(q.warm, 2, warm.value, 'C'); }) });
+  const looks = ['mirror', 'polished', 'satin', 'matte', 'rough'], look = make('select', { onchange: () => put(b.line, q => word(q.w, 'finish', look.value)) }, ...looks.map(x => make('option', { textContent: x, value: x, selected: x === (k < 0 ? 'satin' : p.w[k + 1]) })));
+  e.replaceChildren(make('label', { className: 'wide' }, 'Material', pick), make('label', {}, 'Starts at, °C', warm), make('label', {}, 'Finish', look), make('dl'),
+    make('p', { className: 'row' }, make('button', { className: 'act quiet', type: 'button', textContent: 'Take it away', onclick: () => { const l = lines(); l.splice(b.line, 1); box.value = l.join('\n'); chosen = -1; reread(); } })));
+  if (!m.known) e.append(make('p', { className: 'wide', style: 'grid-column:1/-1;margin:0;color:var(--dim)', textContent: `This collection has no complete heat data for ${m.name.toLowerCase()}, so it keeps its temperature.` }));
+}
+function facts() {
+  const b = now.bodies[chosen], dl = $('#edit dl'); if (!b || !dl) return;
+  const rows = [['Coldest place', degrees(b.least)], ['Hottest place', degrees(b.most)]];
+  if (Math.abs(b.lost) > .005) rows.push(['Gives to the room', `${few.format(b.lost).replace('-', '−')} W`]); if (b.liquid > .0005) rows.push(['Molten', `${whole.format(b.liquid * 100)} %`]);
+  dl.replaceChildren(...rows.flatMap(([a, c]) => [make('dt', { textContent: a }), make('dd', { textContent: c })]));
+}
+function glow(k) { const t = Math.min(1, Math.max(0, (C(k) - 480) / 900)); return k < 750 ? '#6b6f73' : `hsl(${8 + 40 * t} 100% ${34 + 34 * t}%)`; }
+function tell(all = false) {
+  now = JSON.parse(engine.status()); const list = $('#bodies');
+  if (all || list.children.length !== now.bodies.length) { list.replaceChildren(...now.bodies.map((b, i) => make('button', { type: 'button', onclick: () => choose(i) }, make('i'), make('span', { textContent: b.name }), make('em')))); if (!now.bodies.length) list.append(make('p', { textContent: 'Nothing yet.' })); editor(); }
+  now.bodies.forEach((b, i) => { const r = list.children[i]; r.setAttribute('aria-pressed', i === chosen); r.children[0].style.background = glow(b.most); r.children[2].textContent = Math.abs(b.most - b.least) > 8 ? `${whole.format(C(b.least))} to ${degrees(b.most)}` : degrees(b.mean); });
+  facts();
+  const slow = now.running && now.speed > now.pace * 1.15 && now.time > 1 && now.pace > 0;
+  $('#clock').textContent = clock(now.time); $('#fast output').textContent = slow && now.boxes ? `${times(now.pace)} of ${times(speed)}` : times(speed); $('#legend').children[1].textContent = degrees(now.scale[0]); $('#legend').children[2].textContent = degrees(now.scale[1]);
+  pin();
+}
+const clock = s => s < 60 ? `${s.toFixed(1)} s` : s < 3600 ? `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s` : `${(s / 3600).toFixed(1)} h`;
+function pin() {
+  const p = now.probe, e = $('#pin'); e.hidden = !p || p.x == null; if (e.hidden) return; const w = view.clientWidth, h = view.clientHeight;
+  e.style.transform = `translate(${p.x * w}px,${p.y * h}px)`; e.style.opacity = p.free ? 1 : .35; e.className = p.x * w > w - 270 ? 'left' : ''; e.querySelector('b').textContent = degrees(p.kelvin);
+  const bits = [`${p.skin ? `${p.material} under ${p.skin.toLowerCase()}` : p.material}${p.phase ? `, ${p.phase}` : ''}.`];
+  if (now.band === 'heat') bits.push(Math.abs(p.apparent - p.kelvin) > 3 ? `It sends out only ${whole.format(p.glows * 100)} % of what something black would. A heat camera takes it for ${degrees(p.apparent)}.` : 'The heat camera is nearly right here.');
+  else if (p.conductivity) bits.push(`Conducts ${few.format(p.conductivity)} W/m/K, stores ${whole.format(p.capacity)} J/kg/K.`);
+  e.querySelector('span').textContent = bits.join(' ');
+}
+
+// ---- pointer
+const fingers = new Map(); let held = null, travelled = 0, gap = 0;
+const place = e => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+view.onpointerdown = e => {
+  view.setPointerCapture(e.pointerId); const p = place(e); fingers.set(e.pointerId, p); travelled = 0; if (fingers.size > 1) { if (held === 'heat') engine.torch(0, 0, 0); held = 'two'; gap = 0; return; }
+  held = e.button === 2 || e.button === 1 || e.shiftKey ? 'shift' : tool === 'move' && engine.grab(...p) ? 'move' : tool === 'heat' && engine.torch(...p, watts) ? 'heat' : 'turn';
+};
+view.onpointermove = e => {
+  const p = place(e), was = fingers.get(e.pointerId); if (!was) { if (e.pointerType === 'mouse' && tool !== 'heat') view.classList.toggle('point', engine.over(...p) >= 0); return; }
+  const dx = p[0] - was[0], dy = p[1] - was[1], wide = view.clientWidth / view.clientHeight; travelled += Math.hypot(dx * view.clientWidth, dy * view.clientHeight); fingers.set(e.pointerId, p);
+  if (held === 'two') { const [a, b] = [...fingers.values()]; if (!b) return; const g = Math.hypot((a[0] - b[0]) * wide, a[1] - b[1]); if (gap) engine.zoom(gap / g); gap = g; engine.shift(dx / 2, dy / 2 / wide); }
+  else if (held === 'turn') engine.turn(dx * 4.5, dy * 3); else if (held === 'shift') engine.shift(dx, dy / wide); else if (held === 'move') engine.drag(...p); else if (held === 'heat') engine.torch(...p, watts);
+};
+const up = e => {
+  if (!fingers.delete(e.pointerId)) return; const p = place(e);
+  if (held === 'heat') engine.torch(0, 0, 0);
+  if (held === 'move') { const i = engine.drop_it(); if (i >= 0) { const b = JSON.parse(engine.status()).bodies[i], l = lines(), q = parts(l[b.line]), k = q.w.indexOf('at'), xy = b.at.map(v => String(Math.round(v * 10) / 10)); if (k < 0) q.w.push('at', ...xy); else q.w.splice(k + 1, 2, ...xy); l[b.line] = q.w.join(' '); box.value = l.join('\n'); } }
+  if (travelled < 5 && held !== 'two' && e.type === 'pointerup') { if (!engine.touch(...p)) $('#pin').hidden = true; tell(); }
+  held = fingers.size ? 'two' : null; gap = 0;
+};
+view.onpointerup = up; view.onpointercancel = up; view.oncontextmenu = e => e.preventDefault();
+view.addEventListener('wheel', e => { e.preventDefault(); engine.zoom(Math.exp(e.deltaY * (e.deltaMode ? .05 : .0016))); }, { passive: false });
+view.onkeydown = e => {
+  const k = { ArrowLeft: () => engine.turn(-.1, 0), ArrowRight: () => engine.turn(.1, 0), ArrowUp: () => engine.turn(0, .06), ArrowDown: () => engine.turn(0, -.06), '+': () => engine.zoom(.9), '=': () => engine.zoom(.9), '-': () => engine.zoom(1.1), ' ': () => run(!now.running), 1: () => see('light'), 2: () => see('heat'), 3: () => see('xray') }[e.key];
+  if (k && !e.metaKey && !e.ctrlKey) { e.preventDefault(); k(); }
+};
+
+// ---- start
+function measure() { const k = Math.min(devicePixelRatio || 1, 2), w = Math.max(1, Math.round(view.clientWidth * k)), h = Math.max(1, Math.round(view.clientHeight * k)); if (w !== view.width || h !== view.height) { view.width = w; view.height = h; engine?.size(w, h); } }
+function sources() {
+  const all = new Map(); for (const m of known) for (const [what, list] of Object.entries(m.sources)) for (const s of list) { const k = all.get(s) || new Set(); k.add(m.name); all.set(s, k); }
+  $('#sources').replaceChildren(make('p', {}, make('b', { textContent: 'Measurements from' })), make('ul', {}, ...[...all].map(([s, m]) => make('li', { textContent: `${s} (${m.size > 6 ? `${m.size} materials` : [...m].join(', ')})` }))));
+}
+async function start() {
+  if (!navigator.gpu) return say(['This page computes on your graphics card through WebGPU, which this browser does not offer.', 'It works in current versions of Chrome, Edge and Safari.']);
+  measure(); await init(); known = JSON.parse(materials()); sources(); $('#known').textContent = `Materials: ${known.map(m => m.id).join(', ')}.`;
+  $('#scenes').append(...SCENES.map((s, i) => make('button', { type: 'button', textContent: s.name, onclick: () => load(i) })));
+  $('#add>div').append(...THINGS.map(([n, t]) => make('button', { className: 'act quiet', type: 'button', textContent: n, onclick: () => {
+    // The first free place, going round the middle.
+    const old = box.value.trimEnd(); for (let k = 0; k < 40; k++) { const r = k ? 8 + 3.4 * k : 0, a = 2.4 * k; box.value = `${old}\n${t} at ${Math.round(r * Math.cos(a))} ${Math.round(r * Math.sin(a) * .7)}`; try { engine.read(box.value); } catch (e) { break; } if (!engine.crowded()) break; } reread(true); } })));
+  let text = null; try { text = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : null; } catch { /* a broken link starts the first bench */ }
+  engine = await Engine.open(view, SCENES[0].world);
+  setFast = slide('#fast', FAST.at(1), x => times(speed = FAST.of(x)), x => engine.speed(FAST.of(x))); setCut = slide('#open', 0, x => x ? '' : 'off', x => { cutting = x; engine.cut(x ? 1 - 2 * x : NaN); });
+  slide('#watts', POWER.at(watts), x => `${few.format(watts = POWER.of(x))} W`, () => {}); slide('#kev', KEV.at(kev), x => `${whole.format(kev = KEV.of(x))} keV`, () => engine.xray(kev));
+  for (const b of $('#see').children) b.onclick = () => see(b.dataset.see); for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => use(b.dataset.tool);
+  $('#play').onclick = () => run(!now.running); $('#again').onclick = () => api.again(); $('#reread').onclick = () => reread(true);
+  $('#share').onclick = async () => { const u = `${location.origin}${location.pathname}#${encodeURIComponent(box.value)}`; history.replaceState(null, '', u); try { await navigator.clipboard.writeText(u); $('#share').textContent = 'Copied'; } catch { $('#share').textContent = 'It is in the address bar'; } setTimeout(() => { $('#share').textContent = 'Copy a link to it'; }, 2000); };
+  new ResizeObserver(measure).observe(view);
+  if (text) load(-1, text); else load(0);
+  let last = 0, first = true;
+  const frame = t => { if (engine.frame() && first) { first = false; } if (t - last > 120) { last = t; tell(); if (now.held > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame); };
+  requestAnimationFrame(frame); globalThis.bench = { engine, api, load, status: () => now };
+}
+start().catch(e => { console.error(e); say(['The engine could not start.', String(e.message || e)]); });

@@ -1,0 +1,31 @@
+[package]
+name = "gnostic-bench"
+description = "The Gnostic engine in a window and in a browser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gnostic-engine = { workspace = true }
+gnostic-matter = { workspace = true }
+serde_json = { workspace = true }
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "wgsl", "metal", "dx12", "vulkan", "webgpu"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = { workspace = true }
+winit = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook = "0.1"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }

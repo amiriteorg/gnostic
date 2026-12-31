@@ -1,0 +1,191 @@
+//! What things are made of: measured properties with their sources, and what follows from them.
+//!
+//! A material stores only what somebody measured: refractive index and absorption from ultraviolet to far infrared, heat
+//! content, heat conduction, electrical resistance, density, X-ray attenuation. Colour, gloss, glow, how well it radiates
+//! heat and how it looks to a heat camera are computed from those numbers and are never entered by hand.
+mod light;
+mod optics;
+mod table;
+
+pub use light::*;
+pub use optics::*;
+pub use table::*;
+
+use serde::Deserialize;
+use std::sync::OnceLock;
+
+/// Pressure of the air in Pa.
+pub const ATMOSPHERE: f64 = 101_325.0;
+/// Kelvin of a room, where most of the optical constants were measured.
+pub const ROOM: f64 = 293.15;
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Sources {
+    #[serde(default)]
+    pub optics: Vec<String>,
+    #[serde(default)]
+    pub heat: Vec<String>,
+    #[serde(default)]
+    pub conductivity: Vec<String>,
+    #[serde(default)]
+    pub resistivity: Vec<String>,
+    #[serde(default)]
+    pub xray: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Material {
+    pub id: String,
+    pub name: String,
+    pub formula: String,
+    /// kg/m³ at room temperature.
+    pub density: f64,
+    pub metal: bool,
+    /// Wavelength in micrometres, refractive index, extinction coefficient.
+    nk: Vec<[f64; 3]>,
+    /// Plasma frequency and damping of the free electrons at room temperature, both per second.
+    drude: Option<[f64; 2]>,
+    /// K, J/kg above room temperature. A temperature that comes twice is a change of phase.
+    enthalpy: Option<Vec<[f64; 2]>>,
+    /// Name, from K, to K.
+    #[serde(default)]
+    pub phases: Vec<(String, f64, f64)>,
+    /// K, Pa of the saturated vapour, kg/m²/s that leave a clean surface in a vacuum, J/kg that they take along.
+    vapour: Option<Vec<[f64; 4]>>,
+    conductivity: Option<Vec<[f64; 2]>>,
+    resistivity: Option<Vec<[f64; 2]>>,
+    /// keV, m²/kg.
+    #[serde(default)]
+    xray: Vec<[f64; 2]>,
+    #[serde(default)]
+    pub note: String,
+    pub sources: Sources,
+}
+
+impl Material {
+    pub fn all() -> &'static [Material] {
+        static ALL: OnceLock<Vec<Material>> = OnceLock::new();
+        ALL.get_or_init(|| serde_json::from_str(include_str!("../data/matter.json")).expect("matter.json"))
+    }
+    /// Something that does not exist, with properties that never change: for checking a solver against a formula.
+    /// `melt` is a temperature and the heat it takes there.
+    pub fn ideal(density: f64, cp: f64, k: f64, melt: Option<[f64; 2]>) -> &'static Material {
+        let h = |t: f64| cp * (t - ROOM);
+        let mut heat = vec![[1.0, h(1.0)]];
+        let mut phases = vec![("solid".to_owned(), 1.0, 10_000.0)];
+        if let Some([t, l]) = melt {
+            heat.extend([[t, h(t)], [t, h(t) + l], [10_000.0, h(10_000.0) + l]]);
+            phases = vec![("solid".to_owned(), 1.0, t), ("liquid".to_owned(), t, 10_000.0)];
+        } else {
+            heat.push([10_000.0, h(10_000.0)]);
+        }
+        Box::leak(Box::new(Material {
+            id: "ideal".into(),
+            name: "Ideal".into(),
+            formula: String::new(),
+            density,
+            metal: false,
+            nk: vec![[0.25, 1.0, 1.0], [100.0, 1.0, 1.0]],
+            drude: None,
+            enthalpy: Some(heat),
+            phases,
+            vapour: None,
+            conductivity: Some(vec![[1.0, k], [10_000.0, k]]),
+            resistivity: None,
+            xray: vec![],
+            note: String::new(),
+            sources: Sources::default(),
+        }))
+    }
+    /// By id, name or formula.
+    pub fn find(word: &str) -> Option<&'static Material> {
+        let w = word.to_lowercase();
+        Self::all().iter().find(|m| m.id == w || m.name.to_lowercase() == w || m.formula.to_lowercase() == w)
+    }
+    /// Whether its temperature can be computed: heat content and conduction are both known.
+    pub fn conducts(&self) -> bool {
+        self.enthalpy.is_some() && self.conductivity.is_some()
+    }
+    /// J/kg above room temperature. `None` without a measurement.
+    pub fn enthalpy(&self, kelvin: f64) -> Option<f64> {
+        self.enthalpy.as_deref().map(|t| along(t, kelvin))
+    }
+    /// K, and how far the change of phase has gone that is under way at this heat content, from 0 to 1.
+    pub fn temperature(&self, joules: f64) -> Option<(f64, f64)> {
+        self.enthalpy.as_deref().map(|t| back(t, joules))
+    }
+    /// J/kg/K, without the latent heats.
+    pub fn heat_capacity(&self, kelvin: f64) -> Option<f64> {
+        self.enthalpy.as_deref().map(|t| slope(t, kelvin))
+    }
+    /// W/m/K.
+    pub fn conductivity(&self, kelvin: f64) -> Option<f64> {
+        self.conductivity.as_deref().map(|t| hold(t, kelvin))
+    }
+    /// Ohm metres.
+    pub fn resistivity(&self, kelvin: f64) -> Option<f64> {
+        self.resistivity.as_deref().map(|t| hold(t, kelvin))
+    }
+    /// Heat conduction added up from absolute zero to this temperature, W/m: its differences drive the flow of heat even
+    /// where conduction changes with temperature.
+    pub fn conduction(&self, kelvin: f64) -> Option<f64> {
+        let t = self.conductivity.as_deref()?;
+        let mut sum = t[0][1] * t[0][0].min(kelvin);
+        for w in t.windows(2) {
+            let ([a, u], [b, v]) = (w[0], w[1]);
+            if kelvin <= a || a == b {
+                continue;
+            }
+            let e = kelvin.min(b);
+            sum += (e - a) * (u + 0.5 * (v - u) * (e - a) / (b - a));
+        }
+        let [end, last] = t[t.len() - 1];
+        Some(sum + last * (kelvin - end).max(0.0))
+    }
+    pub fn conductivity_table(&self) -> Option<&[[f64; 2]]> {
+        self.conductivity.as_deref()
+    }
+    /// The heat table as it was measured, for the solver.
+    pub fn heat_table(&self) -> Option<&[[f64; 2]]> {
+        self.enthalpy.as_deref()
+    }
+    /// K where it melts, if that lies within the measured range.
+    pub fn melts(&self) -> Option<f64> {
+        self.phases.iter().find(|p| p.0 == "liquid").map(|p| p.1)
+    }
+    /// Pressure of the saturated vapour in Pa, how much leaves a clean surface in a vacuum in kg/m²/s (Hertz, Knudsen and
+    /// Langmuir), and the heat that takes in J/kg.
+    pub fn vapour(&self, kelvin: f64) -> Option<[f64; 3]> {
+        let t = self.vapour.as_deref()?;
+        let i = t.partition_point(|r| r[0] <= kelvin).clamp(1, t.len() - 1);
+        let (a, b) = (t[i - 1], t[i]);
+        // Straight lines over one over the temperature, as Clausius and Clapeyron have it.
+        let f = (1.0 / kelvin - 1.0 / a[0]) / (1.0 / b[0] - 1.0 / a[0]);
+        let log = |k: usize| (a[k].ln() + (b[k] / a[k]).ln() * f).exp();
+        Some([log(1), log(2), a[3] + (b[3] - a[3]) * f.clamp(0.0, 1.0)])
+    }
+    /// K where the vapour pushes back the air. Graphite does not melt before that.
+    pub fn boils(&self) -> Option<f64> {
+        let t = self.vapour.as_deref()?;
+        let (mut lo, mut hi) = (t[0][0], t[t.len() - 1][0]);
+        if self.vapour(hi)?[0] < ATMOSPHERE {
+            return None;
+        }
+        for _ in 0..50 {
+            let mid = 0.5 * (lo + hi);
+            if self.vapour(mid)?[0] < ATMOSPHERE { lo = mid } else { hi = mid }
+        }
+        Some(lo)
+    }
+    /// Highest temperature with a measured heat content.
+    pub fn hottest(&self) -> Option<f64> {
+        self.enthalpy.as_deref().and_then(|t| t.last()).map(|r| r[0])
+    }
+    pub fn phase(&self, kelvin: f64) -> Option<&str> {
+        self.phases.iter().rfind(|p| kelvin >= p.1).or(self.phases.first()).map(|p| p.0.as_str())
+    }
+    /// Share of X-rays taken out per metre, for photons of this many keV.
+    pub fn xray(&self, kev: f64) -> f64 {
+        self.density * log_log(&self.xray, kev)
+    }
+}

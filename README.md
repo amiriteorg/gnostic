@@ -10,6 +10,8 @@ One read of a computer memory, from the whole circuit board down to a single mem
 
 These are not illustrations. Each picture is worked out from the parts' shapes and materials by following light through them, as a camera or a light microscope would see them. Below 0.29 mm light can show nothing finer, so a computed electron microscope takes over (last picture).
 
+This branch also holds [the engine](crates/engine/README.md), a bench for real materials that runs at [gnostic.sh/engine](https://gnostic.sh/engine/).
+
 ## What is real in this
 
 - **The board and the memory are invented.** They were designed for this project, so that every connection is known. The chip says "Not a real part" on its lid.

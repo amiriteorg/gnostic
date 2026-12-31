@@ -1,0 +1,416 @@
+//! A world: things on a bench, the air and the light around them. It can be written down in a few words.
+use crate::{shape::Solid, vec::*};
+use gnostic_matter::Material;
+
+pub const ZERO: f64 = 273.15;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Drive {
+    /// One end is kept at this temperature, as in a bath.
+    Hold { end: End, kelvin: f64 },
+    /// This much heat goes in at one end, in watts.
+    Feed { end: End, watts: f64 },
+}
+/// One end of a body along one of its own axes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct End {
+    pub axis: usize,
+    pub far: bool,
+}
+
+/// A piece made of one material.
+#[derive(Clone, Debug)]
+pub struct Part {
+    pub solid: Solid,
+    pub material: &'static Material,
+    /// Something else that covers it, too thin to matter for its heat and too thick to see through.
+    pub skin: Option<&'static Material>,
+    /// Slope of the surface's small unevenness; 0 is a perfect mirror.
+    pub rough: f64,
+    /// Radius of its edges in metres.
+    pub edge: f64,
+}
+impl Part {
+    /// What meets the light.
+    pub fn face(&self) -> &'static Material {
+        self.skin.unwrap_or(self.material)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Body {
+    pub name: String,
+    pub part: Part,
+    pub pose: Pose,
+    /// Temperature at the start.
+    pub kelvin: f64,
+    pub drives: Vec<Drive>,
+    /// Amperes along its x axis.
+    pub current: f64,
+    /// Line of the text that describes it, from 0.
+    pub line: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct World {
+    pub bodies: Vec<Body>,
+    /// Temperature of the room: its walls, its bench and its air.
+    pub room: f64,
+    /// `false` for a vacuum.
+    pub air: bool,
+    /// Light that falls on the bench, in lux.
+    pub lux: f64,
+    /// No bench: bodies float in the room.
+    pub bare: bool,
+}
+impl Default for World {
+    fn default() -> Self {
+        Self { bodies: vec![], room: ZERO + 20.0, air: true, lux: 600.0, bare: false }
+    }
+}
+
+struct Words<'a> {
+    all: Vec<&'a str>,
+    at: usize,
+}
+impl<'a> Words<'a> {
+    fn peek(&self) -> Option<&'a str> {
+        self.all.get(self.at).copied()
+    }
+    fn next(&mut self) -> Option<&'a str> {
+        self.at += 1;
+        self.all.get(self.at - 1).copied()
+    }
+    fn number(&mut self) -> Option<f64> {
+        let n = self.peek()?.parse().ok().filter(|n: &f64| n.is_finite())?;
+        self.at += 1;
+        Some(n)
+    }
+    fn need(&mut self, what: &str) -> Result<f64, String> {
+        self.number()
+            .ok_or_else(|| format!("expected {what} after “{}”", self.all[self.at.saturating_sub(1)]))
+    }
+    /// Kelvin from a number and its unit.
+    fn kelvin(&mut self, n: f64) -> Option<f64> {
+        let k = match self.peek()? {
+            "C" | "°C" => n + ZERO,
+            "K" => n,
+            _ => return None,
+        };
+        self.at += 1;
+        Some(k)
+    }
+    fn temperature(&mut self) -> Result<f64, String> {
+        let n = self.need("a temperature")?;
+        let k = self.kelvin(n).ok_or("a temperature needs C or K")?;
+        warm(k)
+    }
+    /// Several lengths with one unit, in metres.
+    fn lengths(&mut self) -> Result<Vec<f64>, String> {
+        let mut out = vec![self.need("a size")?];
+        while self.peek() == Some("x") {
+            self.at += 1;
+            out.push(self.need("a size")?);
+        }
+        let unit = match self.next() {
+            Some("m") => 1.0,
+            Some("cm") => 1e-2,
+            Some("mm") => 1e-3,
+            Some("um" | "µm") => 1e-6,
+            other => {
+                return Err(format!("a size needs a unit such as mm, not “{}”", other.unwrap_or("nothing")));
+            }
+        };
+        if out.iter().any(|v| *v <= 0.0) {
+            return Err("a size must be more than nothing".into());
+        }
+        Ok(out.into_iter().map(|v| v * unit).collect())
+    }
+    fn material(&mut self) -> Result<&'static Material, String> {
+        let first = self.next().ok_or("a body needs a material")?;
+        // Two words first: silica glass, window glass.
+        let two = format!("{first} {}", self.peek().unwrap_or(""));
+        if let Some(m) = Material::find(&two) {
+            self.at += 1;
+            return Ok(m);
+        }
+        Material::find(first).ok_or_else(|| {
+            let all: Vec<_> = Material::all().iter().map(|m| m.id.as_str()).collect();
+            format!("“{first}” is not among the known materials: {}", all.join(", "))
+        })
+    }
+    fn end(&mut self) -> Result<End, String> {
+        let e = |axis, far| Ok(End { axis, far });
+        match self.next() {
+            Some("left") => e(0, false),
+            Some("right") => e(0, true),
+            Some("front") => e(1, false),
+            Some("back") => e(1, true),
+            Some("bottom") => e(2, false),
+            Some("top") => e(2, true),
+            _ => Err("say which end: left, right, front, back, bottom or top".into()),
+        }
+    }
+}
+fn warm(k: f64) -> Result<f64, String> {
+    if (200.0..=4000.0).contains(&k) {
+        Ok(k)
+    } else {
+        Err("temperatures from 200 K to 4000 K are known here".into())
+    }
+}
+
+fn solid(kind: &str, w: &mut Words) -> Result<Option<Solid>, String> {
+    let wants = match kind {
+        "ball" | "cube" => 1,
+        "rod" | "wire" | "disc" | "cone" | "prism" | "lens" => 2,
+        "block" | "tube" | "ring" | "cup" | "nut" => 3,
+        _ => return Ok(None),
+    };
+    let s = w.lengths()?;
+    if s.len() != wants {
+        return Err(format!("a {kind} needs {wants} size{}", if wants == 1 { "" } else { "s" }));
+    }
+    let fits = |ok: bool, why: &str| if ok { Ok(()) } else { Err(why.to_owned()) };
+    Ok(Some(match kind {
+        "ball" => Solid::ball(s[0]),
+        "cube" => Solid::block([s[0]; 3]),
+        "block" => Solid::block([s[0], s[1], s[2]]),
+        "rod" | "wire" => Solid::rod(s[0], s[1]),
+        "disc" => Solid::disc(s[0], s[1]),
+        "cone" => Solid::cone(s[0], s[1]),
+        "prism" => Solid::prism(s[0], s[1]),
+        "lens" => {
+            fits(2.0 * s[1] > s[0], "the faces of a lens bend too much for its width")?;
+            Solid::lens(s[0], s[1])
+        }
+        "tube" | "ring" | "nut" => {
+            fits(s[1] < s[0], "the hole must be smaller than the body")?;
+            match kind {
+                "tube" => Solid::tube(s[0], s[1], s[2]),
+                "ring" => Solid::ring(s[0], s[1], s[2]),
+                _ => Solid::nut(s[0], s[1], s[2]),
+            }
+        }
+        _ => {
+            fits(2.0 * s[2] < s[0] && s[2] < s[1], "the wall must be thinner than the cup")?;
+            Solid::cup(s[0], s[1], s[2])
+        }
+    }))
+}
+
+impl World {
+    /// One thing in each line, for example `ball 20 mm iron 1200 C at -30 0 finish satin`. The shape and its size come
+    /// first, then the material, then anything else in any order. `#` starts a remark.
+    pub fn read(text: &str) -> Result<Self, String> {
+        let mut world = Self::default();
+        for (i, line) in text.lines().enumerate() {
+            let line = line.split('#').next().unwrap_or("").replace('×', " x ").replace(',', " ");
+            let mut w = Words { all: line.split_whitespace().collect(), at: 0 };
+            let Some(first) = w.next() else { continue };
+            let told = |e: String| format!("Line {}: {e}.", i + 1);
+            match first {
+                "air" | "room" => {
+                    world.room = w.temperature().map_err(told)?;
+                }
+                "vacuum" => world.air = false,
+                "floating" => world.bare = true,
+                "light" => {
+                    world.lux = if w.peek() == Some("off") { 0.0 } else { w.need("lux").map_err(told)? };
+                    if !(0.0..=200_000.0).contains(&world.lux) {
+                        return Err(told("light between 0 and 200000 lux".into()));
+                    }
+                }
+                kind => {
+                    let mut b = Self::body(kind, &mut w, world.room).map_err(told)?;
+                    b.line = i;
+                    world.bodies.push(b);
+                }
+            }
+        }
+        if world.bodies.len() > crate::MOST {
+            return Err(format!("At most {} bodies fit in one world.", crate::MOST));
+        }
+        Ok(world)
+    }
+    /// The middle of all bodies, and a distance from it that holds them all.
+    pub fn extent(&self) -> (V, f64) {
+        let balls: Vec<(V, f64)> = self
+            .bodies
+            .iter()
+            .map(|b| {
+                let s = &b.part.solid;
+                (b.pose.outer(mul(add(s.lo, s.hi), 0.5)), 0.5 * len(sub(s.hi, s.lo)))
+            })
+            .collect();
+        if balls.is_empty() {
+            return ([0.0; 3], 0.05);
+        }
+        let lo: V = std::array::from_fn(|k| balls.iter().map(|b| b.0[k] - b.1).fold(f64::MAX, f64::min));
+        let hi: V = std::array::from_fn(|k| balls.iter().map(|b| b.0[k] + b.1).fold(f64::MIN, f64::max));
+        let mid = mul(add(lo, hi), 0.5);
+        (mid, balls.iter().map(|b| len(sub(b.0, mid)) + b.1).fold(0.0, f64::max))
+    }
+    fn body(kind: &str, w: &mut Words, room: f64) -> Result<Body, String> {
+        let solid = solid(kind, w)?.ok_or_else(|| {
+            format!(
+                "“{kind}” is not a shape. Known are ball, cube, block, rod, wire, tube, disc, ring, cup, cone, prism, lens and nut"
+            )
+        })?;
+        let material = w.material()?;
+        let least = [0, 1, 2].map(|k| solid.hi[k] - solid.lo[k]).into_iter().fold(f64::MAX, f64::min);
+        let mut part = Part { solid, material, skin: None, rough: 0.12, edge: 0.03 * least };
+        if !material.metal {
+            part.rough = 0.0;
+        }
+        let mut b = (None, room, vec![], 0.0);
+        let (mut at, mut up) = ([0.0; 2], None);
+        let mut pose = Pose::default();
+        while let Some(word) = w.peek() {
+            if let Some(n) = w.number() {
+                b.1 = w
+                    .kelvin(n)
+                    .ok_or_else(|| format!("what is {n}? A temperature needs C or K"))
+                    .and_then(warm)?;
+                continue;
+            }
+            w.at += 1;
+            match word {
+                "at" => {
+                    at = [w.need("a place")? * 1e-3, w.need("two numbers")? * 1e-3];
+                    up = w.number().map(|z| z * 1e-3);
+                }
+                "turn" => {
+                    let by = w.need("degrees")?.to_radians();
+                    let axis = match w.peek() {
+                        Some("x") => [1.0, 0.0, 0.0],
+                        Some("y") => [0.0, 1.0, 0.0],
+                        Some("z") => [0.0, 0.0, 1.0],
+                        _ => [0.0; 3],
+                    };
+                    w.at += usize::from(axis != [0.0; 3]);
+                    pose = pose.turned(if axis == [0.0; 3] { [0.0, 0.0, 1.0] } else { axis }, by);
+                }
+                "stand" => pose = pose.turned([0.0, 1.0, 0.0], -std::f64::consts::FRAC_PI_2),
+                "finish" => {
+                    part.rough =
+                        match w.next() {
+                            Some("mirror") => 0.0,
+                            Some("polished") => 0.03,
+                            Some("satin") => 0.12,
+                            Some("matte") => 0.3,
+                            Some("rough") => 0.5,
+                            Some(n) => n.parse().ok().filter(|v| (0.0..=1.0).contains(v)).ok_or(
+                                "a finish is mirror, polished, satin, matte, rough or a number up to 1",
+                            )?,
+                            None => return Err("which finish?".into()),
+                        }
+                }
+                "skin" => part.skin = Some(w.material()?),
+                "edge" => part.edge = w.need("millimetres")?.clamp(0.0, 1e3 * least) * 1e-3,
+                "hold" => {
+                    let end = w.end()?;
+                    b.2.push(Drive::Hold { end, kelvin: w.temperature()? });
+                }
+                "feed" => {
+                    let end = w.end()?;
+                    let watts = w.need("watts")?;
+                    w.at += usize::from(w.peek() == Some("W"));
+                    b.2.push(Drive::Feed { end, watts });
+                }
+                "current" => {
+                    b.3 = w.need("amperes")?;
+                    w.at += usize::from(w.peek() == Some("A"));
+                    if part.solid.wire.is_none() || material.resistivity(ZERO).is_none() {
+                        return Err("a current needs a metal rod, wire, tube or block".into());
+                    }
+                }
+                "name" => b.0 = w.next().map(str::to_owned),
+                _ => return Err(format!("“{word}” means nothing here")),
+            }
+        }
+        if !b.2.is_empty() || b.3 != 0.0 {
+            material
+                .conducts()
+                .then_some(())
+                .ok_or(format!("the heat of {} was never measured in this collection", material.name))?;
+        }
+        pose.at = [at[0], at[1], 0.0];
+        pose.at[2] = up.unwrap_or(0.0) - lowest(&part.solid, &pose);
+        let name = b.0.unwrap_or_else(|| format!("{} {kind}", material.name));
+        Ok(Body { name, part, pose, kelvin: b.1, drives: b.2, current: b.3, line: 0 })
+    }
+}
+
+/// Height of a body's lowest point, seen from its middle.
+pub fn lowest(s: &Solid, pose: &Pose) -> f64 {
+    let p = Pose { at: [0.0; 3], ..*pose };
+    let (mut best, mut mid) = (f64::MAX, [0.0; 2]);
+    let r = len(s.hi).max(len(s.lo));
+    let mut reach = r;
+    for _ in 0..6 {
+        let from = mid;
+        for i in 0..41 * 41 {
+            let [x, y] = [i % 41, i / 41].map(|q| (q as f64 / 20.0 - 1.0) * reach);
+            let o = [from[0] + x, from[1] + y, -2.0 * r];
+            if let Some(m) = s.meet(p.inner(o), p.inner_way([0.0, 0.0, 1.0]), 0.0, false)
+                && m.t - 2.0 * r < best - 1e-12
+            {
+                (best, mid) = (m.t - 2.0 * r, [o[0], o[1]]);
+            }
+        }
+        reach *= 0.1;
+    }
+    best
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_world_in_a_few_words() {
+        let w = World::read(
+            "room 20 C\nlight 500 lux\n# a hot ball\nball 20 mm iron 1200 C at -30 0 finish satin skin magnetite\n\
+             rod 8 x 120 mm copper hold left 100 C at 0 30\nprism 25 × 60 mm silica glass turn 30\nwire 0.2x50 mm W current 3 A",
+        );
+        // Sizes may also be written without spaces only when they stay readable.
+        assert!(w.is_err());
+        let w = World::read(
+            "ball 20 mm iron 1200 C at -30 0 skin magnetite\nblock 10 x 20 x 30 mm silica glass 300 K stand",
+        )
+        .unwrap();
+        assert_eq!(w.bodies.len(), 2);
+        let b = &w.bodies[0];
+        assert!((b.kelvin - 1473.15).abs() < 1e-9 && (b.pose.at[2] - 0.01).abs() < 1e-6, "{:?}", b.pose);
+        assert_eq!(b.part.face().id, "magnetite");
+        assert!((w.bodies[1].pose.at[2] - 0.005).abs() < 1e-6, "{:?}", w.bodies[1].pose);
+    }
+    #[test]
+    fn mistakes_are_explained() {
+        for (text, word) in [
+            ("bal 20 mm iron", "not a shape"),
+            ("ball 20 mm unobtainium", "known materials"),
+            ("ball 20 iron", "unit"),
+            ("ball 20 mm iron 9000 C", "4000 K"),
+            ("ball 20 mm iron 100", "C or K"),
+            ("tube 10 x 12 x 50 mm iron", "smaller"),
+            ("rod 5 x 50 mm silica current 2 A", "metal"),
+            ("ball 20 mm iron nonsense", "nonsense"),
+        ] {
+            let e = World::read(text).unwrap_err();
+            assert!(e.contains(word) && e.starts_with("Line 1"), "{text}: {e}");
+        }
+    }
+    #[test]
+    fn bodies_stand_on_the_bench() {
+        for (s, turn, want) in [
+            (Solid::ball(0.02), 0.0, -0.01),
+            (Solid::rod(0.01, 0.1), 0.0, -0.005),
+            (Solid::prism(0.02, 0.05), 0.0, -0.02 / (2.0 * 3f64.sqrt())),
+            (Solid::block([0.02, 0.02, 0.02]), 45.0, -0.01 * 2f64.sqrt()),
+        ] {
+            let p = Pose::default().turned([1.0, 0.0, 0.0], f64::to_radians(turn));
+            assert!((lowest(&s, &p) - want).abs() < 2e-6, "{} {}", s.name, lowest(&s, &p));
+        }
+    }
+}
