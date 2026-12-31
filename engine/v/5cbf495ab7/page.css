@@ -57,7 +57,8 @@ details>div{padding:0 0 14px;font-size:15px}
 #see{position:absolute;top:18px;left:50%;transform:translateX(-50%)}
 .float{position:absolute;top:66px;left:50%;transform:translateX(-50%);width:260px;padding:8px 16px 4px;border-radius:14px;background:#101112d9;font-size:14.5px}
 .float label{display:grid;grid-template-columns:1fr auto}.float input{grid-column:1/-1;width:100%}
-#hint{margin:0;width:min(400px,92%);padding:9px 16px;line-height:1.4;text-align:center;text-wrap:balance;pointer-events:none}
+#hint,#trouble{margin:0;width:min(400px,92%);padding:9px 16px;line-height:1.4;text-align:center;text-wrap:balance;pointer-events:none}
+#trouble{color:#ff9d7a;z-index:2}
 #legend{position:absolute;top:70px;left:50%;transform:translateX(-50%);width:300px;display:grid;grid-template-columns:1fr auto;font-size:14px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
 #legend i{grid-column:1/-1;height:9px;border-radius:5px;background:linear-gradient(90deg,#000004,#2b0b5c,#731a6e,#ba3655,#ed6926,#fbad1a,#fcffa4);box-shadow:0 0 0 1px #fff4}
 #tools{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;justify-content:center;pointer-events:none}#tools>*{pointer-events:auto}

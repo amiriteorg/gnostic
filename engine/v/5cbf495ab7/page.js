@@ -44,11 +44,17 @@ function group(g) {
   for (const b of $('#groups').children) b.setAttribute('aria-pressed', b.textContent === g);
   for (const [k, b] of [...$('#scenes').children].entries()) b.hidden = SCENES[k].group !== g;
 }
-function load(i, text) {
-  scene = i; chosen = -1; const s = SCENES[i]; cutting = 0; setCut(0, true); engine.cut(NaN);
-  for (const [k, b] of [...$('#scenes').children].entries()) b.setAttribute('aria-current', k === i);
+let early = 0;
+// What the panel says about a scene.
+function head(i) {
+  const s = SCENES[i]; for (const [k, b] of [...$('#scenes').children].entries()) b.setAttribute('aria-current', k === i);
   if (s) { group(s.group); const l = $('#scenes'), b = l.children[i]; l.scrollLeft = b.offsetLeft - l.offsetLeft - (l.clientWidth - b.offsetWidth) / 2; }
-  $('#title').textContent = s ? s.name : 'Your own bench'; $('#text').replaceChildren(...(s ? s.text : ['Everything here can be changed. Click a thing in the list below, add another, or write the whole bench down in words.']).map(t => make('p', { textContent: t })));
+  $('#title').textContent = s ? s.name : 'Your own bench'; $('#text').replaceChildren(...(s ? s.text : ['Everything here can be changed. Click a thing in the list below, add another, or write the whole bench down in words.']).map(t => make('p', { textContent: t.replace(/ °C/g, '\u00a0°C') })));
+}
+function load(i, text) {
+  // Chosen before the engine was ready: it starts with this one.
+  if (!setCut) { early = i; return head(i); }
+  scene = i; chosen = -1; const s = SCENES[i]; cutting = 0; setCut(0, true); engine.cut(NaN); head(i);
   $('#acts').replaceChildren(...(s ? s.acts : []).map(([t, f]) => make('button', { className: 'act', type: 'button', textContent: t, onclick: () => f(api) })));
   box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); run(true); return reread(true);
 }
@@ -131,25 +137,46 @@ function sources() {
   const all = new Map(); for (const m of known) for (const [what, list] of Object.entries(m.sources)) for (const s of list) { const k = all.get(s) || new Set(); k.add(m.name); all.set(s, k); }
   $('#sources').replaceChildren(make('p', {}, make('b', { textContent: 'Measurements from' })), make('ul', {}, ...[...all].map(([s, m]) => make('li', { textContent: `${s} (${m.size > 6 ? `${m.size} materials` : [...m].join(', ')})` }))));
 }
+// Every law on the bench is a program that has to be translated for this graphics card first, and wgpu has that done one after
+// the other. Here the browser does all of them at the same time, in the background; until then wgpu holds something to stand in.
+const made = { all: [], done: 0 };
+function together() {
+  for (const kind of ['Compute', 'Render']) {
+    const name = `create${kind}Pipeline`, device = GPUDevice.prototype, pass = globalThis[`GPU${kind}PassEncoder`].prototype;
+    const make = device[name], later = device[`${name}Async`], set = pass.setPipeline;
+    device[name] = function (d) {
+      const p = { real: null, getBindGroupLayout: i => p.real.getBindGroupLayout(i) };
+      // What cannot be translated is asked for once more in the plain way, so that the error is heard.
+      made.all.push(later.call(this, d).catch(() => make.call(this, d)).then(r => { p.real = r; made.done += 1; }));
+      return p;
+    };
+    pass.setPipeline = function (p) { set.call(this, p.real ?? p); };
+  }
+}
+async function translated() {
+  const told = setInterval(() => say([`Getting your graphics card ready: ${made.done} of ${made.all.length}`, 'The first visit takes longest.']), 250);
+  await Promise.all(made.all); clearInterval(told);
+}
 async function start() {
   if (!navigator.gpu) return say(['This page computes on your graphics card through WebGPU, which this browser does not offer.', 'It works in current versions of Chrome, Edge and Safari.']);
   measure(); await init(); known = JSON.parse(materials()); sources(); $('#known').textContent = `Materials: ${known.map(m => m.id).join(', ')}.`;
   $('#scenes').append(...SCENES.map((s, i) => make('button', { type: 'button', textContent: s.name, onclick: () => load(i) })));
   $('#groups').append(...new Set(SCENES.map(s => s.group)).values().map(g => make('button', { type: 'button', textContent: g, onclick: () => load(SCENES.findIndex(s => s.group === g)) })));
   $('#add>div').append(...THINGS.map(([n, t]) => make('button', { className: 'act quiet', type: 'button', textContent: n, onclick: () => {
+    if (!setCut) return;
     // The first free place, going round the middle.
     const old = box.value.trimEnd(); for (let k = 0; k < 40; k++) { const r = k ? 8 + 3.4 * k : 0, a = 2.4 * k; box.value = `${old}\n${t} at ${Math.round(r * Math.cos(a))} ${Math.round(r * Math.sin(a) * .7)}`; try { engine.read(box.value); } catch (e) { break; } if (!engine.crowded()) break; } reread(true); } })));
   let text = null; try { text = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : null; } catch { /* a broken link starts the first bench */ }
-  engine = await Engine.open(view, SCENES[0].world);
+  head(text ? -1 : early); together(); engine = await Engine.open(view, SCENES[0].world, translated);
   setFast = slide('#fast', FAST.at(1), x => times(speed = FAST.of(x)), x => engine.speed(FAST.of(x))); setCut = slide('#open', 0, x => x ? '' : 'off', x => { cutting = x; engine.cut(x ? 1 - 2 * x : NaN); });
   slide('#watts', POWER.at(watts), x => `${few.format(watts = POWER.of(x))} W`, () => {}); slide('#kev', KEV.at(kev), x => `${whole.format(kev = KEV.of(x))} keV`, () => engine.xray(kev));
   for (const b of $('#see').children) b.onclick = () => see(b.dataset.see); for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => use(b.dataset.tool);
   $('#play').onclick = () => run(!now.running); $('#again').onclick = () => api.again(); $('#reread').onclick = () => reread(true);
   $('#share').onclick = async () => { const u = `${location.origin}${location.pathname}#${encodeURIComponent(box.value)}`; history.replaceState(null, '', u); try { await navigator.clipboard.writeText(u); $('#share').textContent = 'Copied'; } catch { $('#share').textContent = 'It is in the address bar'; } setTimeout(() => { $('#share').textContent = 'Copy a link to it'; }, 2000); };
   new ResizeObserver(measure).observe(view); cover(); if (matchMedia('(pointer: coarse)').matches) $('#hint').textContent = $('#hint').textContent.replace('scroll to lift it', 'slide a second finger up to lift it');
-  if (text) load(-1, text); else load(0);
+  if (text) load(-1, text); else load(early);
   let last = 0, drawn = 0;
-  const frame = t => { if (engine.frame()) drawn += 1; if (t - last > 120) { last = t; tell(); if (drawn > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame); };
+  const frame = t => { if (engine.frame()) drawn += 1; if (t - last > 120) { last = t; tell(); const bad = engine.trouble(); if (bad) { console.error(bad); $('#trouble').hidden = false; } if (drawn > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame); };
   requestAnimationFrame(frame); globalThis.bench = { engine, api, load, status: () => now };
 }
 start().catch(e => { console.error(e); say(['The engine could not start.', String(e.message || e)]); });
