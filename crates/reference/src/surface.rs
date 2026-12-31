@@ -1,16 +1,18 @@
 //! What a place on a surface looks like, once grain, cloth, plating and films are taken into account. For the eye only.
 use crate::{
     Kind, Matter, Pattern, Ray, Rgb, Scene, Solid,
-    matter::{fresnel_clear, fresnel_metal, unit},
+    matter::{fresnel_clear, fresnel_metal, kept_inside, unit},
     relief::{STEEP, askew, cloth, flake, grain, mesh, noise},
     solid::Hit,
 };
 use gnostic_frames::{Vec3, add, dot, scale, sub};
 
-/// Under a film where nothing lies within its depth, as on its cut edge: what its own pigment throws back, and from
-/// how deep.
+/// Way there and back through a film, in thicknesses: straight up to the eye and down under a lamp at 45 degrees.
+pub const THERE_AND_BACK: f64 = 2.1;
+/// Beyond this much absorption a film is as dark as one without end.
+const OPAQUE: f64 = 20.0;
+/// Under a film, what is neither paint nor metal.
 const DEEP: Rgb = [0.045, 0.05, 0.04];
-const SHALLOW: f64 = 22e-6;
 pub const RESIN: Rgb = [0.32, 0.225, 0.095];
 /// Resin between the filaments of a yarn, darker for the many faces around it.
 pub const PACKED: Rgb = [0.19, 0.145, 0.07];
@@ -19,12 +21,30 @@ pub const PACKED: Rgb = [0.19, 0.145, 0.07];
 pub const LYING: Rgb = [0.42, 0.355, 0.215];
 pub const STANDING: Rgb = [0.60, 0.56, 0.45];
 /// A level face of laminate, over glass and over a gap of the cloth.
-pub const OVER_GLASS: Rgb = [0.40, 0.345, 0.20];
-pub const OVER_GAP: Rgb = [0.31, 0.26, 0.145];
+pub const OVER_GLASS: Rgb = [0.386, 0.340, 0.140];
+pub const OVER_GAP: Rgb = [0.299, 0.256, 0.101];
+/// Light that enters a laminate wanders before it leaves. What gets under copper is lost, and this is the share of red, green
+/// and blue where copper lies all around: `bench/E05/look/laminate.py`.
+const UNDER_COPPER: Rgb = [0.958, 0.929, 0.618];
+/// The colour below the skin of a laminate with this share of copper around it. What leaves it shrinks, and that is more than
+/// the colour itself, because light bounces between the two.
+pub fn darkened(c: Rgb, kept: f64, around: f64) -> Rgb {
+    [0, 1, 2].map(|k| {
+        let out = c[k] / (1.0 - c[k] * kept) * (1.0 - UNDER_COPPER[k] * around);
+        out / (1.0 + out * kept)
+    })
+}
 /// The line where plating grew on foil, etched a little deeper than either.
 pub const SEAM: Rgb = [0.10, 0.045, 0.025];
 
 const BARED: f64 = 5e-8;
+
+/// How far a line on a cut strays, in waves of 31 and of 5.2 µm. Across, a drilled wall is rough; up, the side of a foil that was
+/// bonded is; what was etched, printed or soldered is smoother.
+const WALL: [f64; 2] = [7e-6, 2e-6];
+const TEETH: [f64; 2] = [1.5e-6, 3e-6];
+const PLAIN: [f64; 2] = [1.5e-6, 0.7e-6];
+const WAVES: [f64; 2] = [31e-6, 5.2e-6];
 
 /// What polishing leaves of the bumps and patches a material has inside.
 const POLISHED: f64 = 0.3;
@@ -32,8 +52,6 @@ const POLISHED: f64 = 0.3;
 /// any height, so all smaller circles are there too.
 pub const BALLS: [f64; 5] = [64e-6, 41e-6, 26e-6, 16e-6, 9.5e-6];
 pub const BALL: Rgb = [0.062, 0.063, 0.066];
-/// The black resin between them where it is cut and polished.
-pub const BINDER: Rgb = [0.0075, 0.0072, 0.007];
 /// Share of its cells' area that one size of balls covers.
 const COVERS: f64 = 0.096;
 /// Dark grains in solder: their spacing, how large a crowd of them is, and their colour.
@@ -60,8 +78,8 @@ fn smooth(x: f64) -> f64 {
 pub(crate) fn left(size: f64, spread: f64) -> f64 {
     if spread <= 0.0 { 1.0 } else { smooth((size / spread - 1.0) / 2.0) }
 }
-/// Slope of a film on which dust still lies: that beside a track is ten times as steep.
-const STEEPEST: f64 = 0.015;
+/// Slope of a film on which dust still lies: steeper than between tracks, and gentler than right beside copper.
+const STEEPEST: f64 = 0.06;
 impl Scene {
     /// `spread` is the width of a pixel here, in metres.
     pub fn face(&self, h: &Hit, at: Vec3, along: Vec3, spread: f64) -> Face {
@@ -79,21 +97,35 @@ impl Scene {
         {
             return bare(k, facing(h.shade, h.normal, along));
         }
-        let near = left(6e-6, spread);
-        let drawn = self.grains.get(k as usize).is_some_and(|g| g.pattern != Pattern::None);
-        if h.cut && drawn && near > 0.0 {
+        let near = WAVES.map(|x| left(x, spread));
+        let drawn = |k: u32| self.grains.get(k as usize).map_or(Pattern::None, |g| g.pattern);
+        let own = drawn(k);
+        if h.cut && own != Pattern::None && near[0] > 0.0 {
             // Two materials never meet in a perfect line. Look a little beside this place, along the cut.
-            let far = [1.5e-6, 0.7e-6].map(|x| x * near);
-            let stray = [0u32, 2].map(|c| {
-                far[0] * noise(at.map(|x| x / 31e-6), 41 + c).0
-                    + far[1] * noise(at.map(|x| x / 5.2e-6), 42 + c).0
+            let rough = matches!(own, Pattern::Laminate | Pattern::Copper);
+            let drilled = own == Pattern::Laminate || own == Pattern::Copper && solid.seam > 0.0;
+            let stray = [(drilled, WALL, 41), (rough, TEETH, 43)].map(|(yes, far, salt)| {
+                let far = if yes { far } else { PLAIN };
+                [0, 1]
+                    .map(|i| near[i] * far[i] * noise(at.map(|x| x / WAVES[i]), salt + i as u32).0)
+                    .iter()
+                    .sum()
             });
             let off = [stray[0], stray[0], stray[1]];
             let off = sub(off, scale(h.normal, dot(off, h.normal)));
             const LIFT: f64 = 1e-6;
             let ray = Ray { from: add(at, add(off, scale(h.normal, LIFT))), along: scale(h.normal, -1.0) };
-            if let Some(o) =
-                self.hit_without(&ray, 0.0, 2.0 * LIFT, None).filter(|o| o.cut && o.cell.is_none())
+            // Copper is this rough towards the laminate only, and the laminate not where the edge of a foil was etched.
+            let fits = |o: &Solid| match (own, drawn(o.matter)) {
+                (Pattern::Copper, other) => matches!(other, Pattern::Laminate | Pattern::Copper),
+                (Pattern::Laminate, Pattern::Copper) => {
+                    o.seam > 0.0 || (at[2] - o.centre[2]).abs() > o.half[2]
+                }
+                _ => true,
+            };
+            if let Some(o) = self
+                .hit_without(&ray, 0.0, 2.0 * LIFT, None)
+                .filter(|o| o.cut && o.cell.is_none() && fits(&self.solids[o.solid as usize]))
             {
                 solid = &self.solids[o.solid as usize];
                 k = solid.matter;
@@ -101,21 +133,24 @@ impl Scene {
         }
         let (mut matter, normal) = self.finish(k, solid, at, h.shade, h.cut, spread);
         let normal = facing(normal, h.normal, along);
-        if let Matter::Film { absorb, index, rough, deep } = matter {
+        if let Matter::Film { absorb, index, rough, deep, own } = matter {
             // Into the film, and straight on to whatever lies under it.
             let c = -dot(along, normal);
             let (_, t) = fresnel_clear(c, index);
             let ray =
                 Ray { from: at, along: unit(add(scale(along, 1.0 / index), scale(normal, c / index - t))) };
             let sink = -dot(ray.along, h.normal);
-            let own = self.solids[h.solid as usize].matter;
-            let under = self.hit_without(&ray, 1e-9, deep / sink.max(0.2), Some(own));
-            let (colour, d) = under.map_or((DEEP, SHALLOW), |u| {
+            let mask = self.solids[h.solid as usize].matter;
+            let under = self.hit_without(&ray, 1e-9, deep / sink.max(0.2), Some(mask));
+            // Where nothing lies within its depth, as on its cut edge, only its own pigment is seen.
+            let (colour, veil) = under.map_or((own, [0.0; 3]), |u| {
                 let s = &self.solids[u.solid as usize];
                 let (m, _) = self.finish(s.matter, s, ray.at(u.t), u.shade, u.cut, spread);
-                (body(&m), u.t * sink)
+                let (below, veil) = (body(&m), absorb.map(|a| (a * u.t * sink).min(OPAQUE)));
+                // The film will dim all of it. What the pigment adds on the way is enlarged by as much.
+                ([0, 1, 2].map(|k| below[k] + own[k] * ((THERE_AND_BACK * veil[k]).exp() - 1.0)), veil)
             });
-            matter = Matter::Coated { colour, index, rough, veil: absorb.map(|a| a * d) };
+            matter = Matter::Coated { colour, index, rough, veil };
         }
         Face { matter, normal }
     }
@@ -184,7 +219,7 @@ impl Scene {
         }
         match g.pattern {
             Pattern::Laminate | Pattern::Covered if g.pattern == Pattern::Laminate || n[2].abs() <= 0.7 => {
-                if let Matter::Coated { colour, .. } = &mut m {
+                if let Matter::Coated { colour, index, .. } = &mut m {
                     let strong = left(260e-6, spread);
                     let level = n[2].abs() > 0.7;
                     // A level face is resin, and the cloth shines through from below it.
@@ -203,6 +238,11 @@ impl Scene {
                         (mix(RESIN, glass, c.glass), mix(RESIN, mix(LYING, STANDING, 0.5), 0.6))
                     };
                     *colour = mix(mean, here, strong).map(|c| c * shade);
+                    if let (true, Some(r)) =
+                        (n[2] > 0.7, self.relief.as_ref().filter(|r| !r.around.is_empty()))
+                    {
+                        *colour = darkened(*colour, kept_inside(*index), r.copper([at[0], at[1]]));
+                    }
                 }
             }
             Pattern::Copper if cut => {
@@ -220,8 +260,10 @@ impl Scene {
                 }
             }
             Pattern::Filled if cut => {
-                if let Matter::Coated { colour, .. } = &mut m {
-                    let mut here = BINDER;
+                if let (Matter::Coated { colour, .. }, Matter::Coated { colour: resin, .. }) =
+                    (&mut m, &self.matters[k as usize])
+                {
+                    let mut here = *resin;
                     for (n, size) in BALLS.into_iter().enumerate() {
                         let w = left(0.6 * size, spread);
                         let (deep, own) = if w > 0.0 {

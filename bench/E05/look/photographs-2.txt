@@ -1,0 +1,30 @@
+# Ratios of two surfaces side by side, in green
+copper to laminate, both under mask  photographs 1.15 to 4.41 (9)     before 1.89 says nothing  now 1.51 says nothing  {'J.smith': 1.58, 'Dllu': 2.22, 'Giovanna 27': 1.45, 'Phiarc': 4.41, 'Semmens': 1.34, 'oskay': 1.15, 'Khimich': 3.19, 'Slick': 1.19, 'marsupium': 2.32}
+compound to mask over copper         photographs 0.13 to 0.65 (5)     before 0.37 says nothing  now 0.36 says nothing  {'J.smith': 0.65, 'Dllu': 0.19, 'Phiarc': 0.13, 'Slick': 0.39, 'marsupium': 0.18}
+gold to mask over copper             photographs 0.37 to 2.92 (2)     before 1.92 says nothing  now 1.69 says nothing  {'J.smith': 2.92, 'Phiarc': 0.37}
+legend to mask over copper           photographs 2.63 to 6.69 (4)     before 3.79 says nothing  now 3.86 says nothing  {'Dllu': 6.69, 'Semmens': 6.6, 'oskay': 3.79, 'Khimich': 2.63}
+laser marks to compound              photographs 2.20 to 12.94 (6)    before 2.31 says nothing  now 2.31 says nothing  {'J.smith': 3.36, 'Dllu': 6.39, 'Slick': 4.98, 'Spekking': 12.94, 'Mister rf': 2.2, 'Samtoucan': 4.22}
+capacitor to legend                  photographs 0.16 to 0.45 (4)     before 0.22 says nothing  now 0.22 says nothing  {'Dllu': 0.16, 'Semmens': 0.45, 'oskay': 0.36, 'Khimich': 0.29}
+
+# Hue in degrees, after something white in the picture is set to neutral
+mask over copper                     photographs 137 to 162 (5)       before 146 no miss; now 143 no miss {'J.smith': 137, 'Dllu': 156, 'Semmens': 162, 'oskay': 143, 'Khimich': 145}
+mask over laminate                   photographs 145 to 170 (5)       before 144 no miss, all on one side; now 143 no miss, all on one side {'J.smith': 170, 'Dllu': 151, 'Semmens': 168, 'oskay': 156, 'Khimich': 145}
+
+# Across a track under mask: hue of the track, hue beside it
+track is this much yellower than beside it: photographs {'Phiarc': 33, 'J.smith': 69, 'Dllu': 11, 'Slick': 80, 'oskay': 6} before -1 no miss, all on one side; now 15 no miss
+
+# Contacts of an edge connector
+share of the pitch that is gold: photographs {'J.smith': 0.81, 'D-Kuru': 0.71, 'Spekking': 0.82, 'Mister rf': 0.76} ours 0.63, from the board file, no miss, all on one side
+gold to what lies in the gap, green: photographs {'J.smith': 12.0, 'D-Kuru': 5.6, 'Spekking': 38.3, 'Mister rf': 16.0} ours 2.8 says nothing
+
+# Metal ends of capacitors: brightest twentieth to the middle; spread of the brightness between 1/60 and 1/6 of the body's width
+brightest to middle    photographs 1.22 to 5.20 (6)     ours 4.80 says nothing {'Phiarc, large': 1.83, 'Phiarc, small': 2.22, 'Giovanna 27': 5.2, 'marsupium': 1.22, 'Samtoucan': 1.87, 'Khimich': 4.35}
+small-scale contrast   photographs 0.12 to 0.61 (6)     ours 0.46 says nothing {'Phiarc, large': 0.19, 'Phiarc, small': 0.41, 'Giovanna 27': 0.61, 'marsupium': 0.12, 'Samtoucan': 0.21, 'Khimich': 0.34}
+
+# Polished sections, lit through the lens: against copper in the same picture, in green
+laminate   photographs 0.01 to 0.13 (6)     ours 0.08 says nothing {'Grosshardt 5b': 0.133, 'Grosshardt 8a': 0.075, 'Kiernich 13': 0.054, 'Kiernich 14b': 0.034, 'Gabriela P.': 0.013, 'Doranga 14A': 0.026}
+solder     photographs 0.71 to 1.40 (4)     ours 1.35 MISS {'Grosshardt 8c': 1.402, 'Grosshardt 8a': 1.395, 'Gabriela P.': 0.714, 'Doranga 14A': 1.147}
+
+# Rough edges in sections: nine tenths of the edge lie within this share of the metal's thickness
+bonded face of a foil           photographs 0.07 to 0.22 (4)     ours 0.07 says nothing {'Grosshardt 5b': 0.22, 'Kiernich 13b': 0.07, 'Gabriela P.': 0.14, 'Doranga 14A': 0.07}
+drilled wall behind its plating photographs 0.13 to 0.31 (3)     ours 0.18 says nothing, all on one side {'Kiernich 13b': 0.31, 'Grosshardt 5b': 0.13, 'Gabriela P.': 0.17}

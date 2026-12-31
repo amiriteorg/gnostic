@@ -1,0 +1,73 @@
+# Green light of one patch, in shares of its value from close by; beyond: how far it leaves the line through its two neighbours
+wall: 0.4761 from close by, 0.746 of it from far away; largest step beyond the trend 0.41 %, by the rule a hit
+  pixel   1.00 um   1.0000   +0.00 %
+  pixel   1.10 um   0.9940   -0.41 %
+  pixel   1.21 um   0.9962   +0.24 %
+  pixel   1.33 um   0.9935   -0.35 %
+  pixel   1.46 um   0.9978   +0.14 %
+  pixel   1.61 um   0.9994   +0.20 %
+  pixel   1.77 um   0.9970   -0.08 %
+  pixel   1.95 um   0.9961   +0.38 %
+  pixel   2.14 um   0.9877   -0.23 %   reference over screen 1.0008
+  pixel   2.36 um   0.9840   -0.23 %
+  pixel   2.59 um   0.9847   +0.22 %
+  pixel   2.85 um   0.9811   -0.17 %
+  pixel   3.14 um   0.9807   +0.11 %
+  pixel   3.45 um   0.9782   +0.01 %
+  pixel   3.80 um   0.9755   -0.01 %
+  pixel   4.18 um   0.9729   -0.03 %
+  pixel   4.59 um   0.9709   +0.01 %   reference over screen 1.0018
+  pixel   5.05 um   0.9686   +0.18 %
+  pixel   5.56 um   0.9630   -0.06 %
+  pixel   6.12 um   0.9585   +0.04 %
+  pixel   6.73 um   0.9533   +0.11 %
+  pixel   7.40 um   0.9461   -0.13 %
+  pixel   8.14 um   0.9413   +0.13 %
+  pixel   8.95 um   0.9341   -0.03 %
+  pixel   9.85 um   0.9275   +0.13 %   reference over screen 0.9981
+  pixel  10.83 um   0.9184   +0.02 %
+  pixel  11.92 um   0.9090   +0.11 %
+  pixel  13.11 um   0.8974   -0.11 %
+  pixel  14.42 um   0.8878   +0.16 %
+  pixel  15.86 um   0.8753   +0.06 %
+  pixel  17.45 um   0.8618   +0.02 %
+  pixel  19.19 um   0.8479   +0.26 %
+  pixel  21.11 um   0.8297   -0.12 %   reference over screen 1.0025
+  pixel  23.23 um   0.8135   +0.34 %
+  pixel  25.55 um   0.7918   -0.07 %
+  pixel  28.10 um   0.7712   +0.31 %
+  pixel  30.91 um   0.7459   +0.00 %
+foil: 0.0494 from close by, 0.954 of it from far away; largest step beyond the trend 0.99 %, by the rule a hit
+  pixel   1.50 um   1.0000   +0.00 %
+  pixel   1.65 um   0.9958   -0.85 %
+  pixel   1.82 um   1.0088   +0.99 %
+  pixel   2.00 um   1.0019   -0.41 %
+  pixel   2.20 um   1.0031   +0.40 %
+  pixel   2.42 um   0.9965   -0.50 %
+  pixel   2.66 um   0.9999   +0.48 %
+  pixel   2.92 um   0.9936   -0.65 %
+  pixel   3.22 um   1.0003   +0.25 %   reference over screen 0.9930
+  pixel   3.54 um   1.0021   +0.21 %
+  pixel   3.89 um   0.9997   -0.03 %
+  pixel   4.28 um   0.9979   -0.06 %
+  pixel   4.71 um   0.9973   -0.03 %
+  pixel   5.18 um   0.9974   -0.05 %
+  pixel   5.70 um   0.9984   +0.63 %
+  pixel   6.27 um   0.9869   -0.66 %
+  pixel   6.89 um   0.9884   +0.37 %   reference over screen 0.9911
+  pixel   7.58 um   0.9827   -0.21 %
+  pixel   8.34 um   0.9810   -0.06 %
+  pixel   9.17 um   0.9803   -0.02 %
+  pixel  10.09 um   0.9800   +0.12 %
+  pixel  11.10 um   0.9775   +0.02 %
+  pixel  12.21 um   0.9745   -0.23 %
+  pixel  13.43 um   0.9761   +0.25 %
+  pixel  14.77 um   0.9729   +0.10 %   reference over screen 0.9990
+  pixel  16.25 um   0.9676   -0.20 %
+  pixel  17.88 um   0.9662   -0.18 %
+  pixel  19.66 um   0.9683   +0.23 %
+  pixel  21.63 um   0.9660   +0.12 %
+  pixel  23.79 um   0.9615   -0.13 %
+  pixel  26.17 um   0.9593   +0.09 %
+  pixel  28.79 um   0.9556   -0.14 %
+  pixel  31.67 um   0.9545   +0.00 %   reference over screen 0.9968

@@ -53,6 +53,8 @@ pub enum Matter {
         index: f64,
         rough: f64,
         deep: f64,
+        /// What its own pigment scatters back: the colour below the skin of a film without end.
+        own: Rgb,
     },
 }
 

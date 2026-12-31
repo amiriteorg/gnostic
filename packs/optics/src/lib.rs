@@ -214,7 +214,7 @@ impl Studies {
                 Surface::Plain(Looks::Conductor { eta, k, rough }) => Matter::Conductor { eta, k, rough },
                 Surface::Plain(Looks::Glass(index)) => Matter::Glass { index, absorb: [0.0; 3] },
                 Surface::Plain(Looks::Film { absorb, index, rough, deep }) => {
-                    Matter::Film { absorb, index, rough, deep }
+                    Matter::Film { absorb, index, rough, deep, own: [0.0; 3] }
                 }
                 Surface::Plain(Looks::Sheet { rough, share }) => {
                     Matter::Layered { table: oxide(f)?, thick: share, rough }

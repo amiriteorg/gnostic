@@ -1,0 +1,57 @@
+# Boards 53 and 3 show mask over copper, mask over laminate and bare laminate. Per wavelength one absorption has to explain both;
+# left over is light that the mask itself throws back. Its strength per mm at 550 nm, and the error (rms, 440 to 780 nm)
+strength                                 0.0    0.2    0.4    0.6    0.8    1.0    1.3    1.7    2.2    3.0
+small particles      stray off: all  53  0.0107 0.0101 0.0098 0.0099 0.0102 0.0108 0.0117 0.0131 0.0148 0.0171   least at 0.4
+small particles      stray off: all   3  0.0113 0.0100 0.0087 0.0076 0.0067 0.0061 0.0054 0.0051 0.0057 0.0074   least at 1.7
+small particles      stray off: half 53  0.0124 0.0114 0.0107 0.0104 0.0103 0.0106 0.0112 0.0123 0.0140 0.0163   least at 0.8
+small particles      stray off: half  3  0.0142 0.0125 0.0111 0.0098 0.0087 0.0078 0.0068 0.0059 0.0057 0.0068   least at 2.2
+small particles      stray off: none 53  0.0140 0.0127 0.0118 0.0113 0.0109 0.0108 0.0111 0.0120 0.0134 0.0157   least at 1.0
+small particles      stray off: none  3  0.0171 0.0153 0.0138 0.0123 0.0111 0.0100 0.0087 0.0074 0.0068 0.0070   least at 2.2
+same for all colours stray off: all  53  0.0107 0.0106 0.0106 0.0107 0.0111 0.0114 0.0121 0.0133 0.0147 0.0171   least at 0.2
+same for all colours stray off: all   3  0.0113 0.0102 0.0091 0.0081 0.0071 0.0063 0.0052 0.0044 0.0042 0.0053   least at 2.2
+same for all colours stray off: half 53  0.0124 0.0120 0.0118 0.0117 0.0117 0.0119 0.0123 0.0130 0.0143 0.0163   least at 0.6
+same for all colours stray off: half  3  0.0142 0.0129 0.0117 0.0106 0.0095 0.0085 0.0072 0.0059 0.0049 0.0049   least at 3.0
+same for all colours stray off: none 53  0.0140 0.0135 0.0131 0.0128 0.0127 0.0126 0.0127 0.0132 0.0141 0.0159   least at 1.0
+same for all colours stray off: none  3  0.0171 0.0158 0.0145 0.0133 0.0122 0.0112 0.0098 0.0082 0.0067 0.0055   least at 3.0
+
+# Absorption per mm that follows from the boards the fit has seen, and the error on those and on the unseen ones [11, 12, 21, 48, 52]
+stray off: all                 the boards themselves    copper 0.023 0.161 0.050  laminate 0.011 0.073 0.023  ratio 2.21  hues 132 131
+stray off: all  scatters 0.00       35.3  5.3 13.4   copper 0.024 0.155 0.051  laminate 0.009 0.083 0.018  ratio 1.87  hues 133 127, on a track of 0.2 mm 123  rms 0.0053  unseen 0.0390
+stray off: all  scatters 0.40       36.9  6.3 19.2   copper 0.023 0.153 0.048  laminate 0.010 0.087 0.027  ratio 1.76  hues 131 133, on a track of 0.2 mm 121  rms 0.0069  unseen 0.0406
+stray off: all  scatters 0.80       38.5  7.4 25.9   copper 0.023 0.151 0.045  laminate 0.011 0.091 0.032  ratio 1.67  hues 130 136, on a track of 0.2 mm 118  rms 0.0093  unseen 0.0421
+stray off: all  scatters 1.20       40.2  8.4 33.5   copper 0.022 0.149 0.042  laminate 0.012 0.094 0.035  ratio 1.59  hues 129 137, on a track of 0.2 mm 117  rms 0.0114  unseen 0.0434
+stray off: all  scatters 0.02 free  35.4  5.3 13.7   copper 0.024 0.155 0.051  laminate 0.009 0.083 0.019  ratio 1.87  hues 133 128, on a track of 0.2 mm 123  rms 0.0053  unseen 0.0391
+stray off: half                the boards themselves    copper 0.028 0.168 0.073  laminate 0.017 0.080 0.047  ratio 2.10  hues 139 148
+stray off: half scatters 0.00       32.0  4.7  8.1   copper 0.031 0.165 0.079  laminate 0.011 0.088 0.027  ratio 1.88  hues 142 133, on a track of 0.2 mm 130  rms 0.0093  unseen 0.0381
+stray off: half scatters 0.40       33.2  5.7 12.3   copper 0.030 0.162 0.076  laminate 0.013 0.092 0.039  ratio 1.77  hues 141 140, on a track of 0.2 mm 128  rms 0.0065  unseen 0.0390
+stray off: half scatters 0.80       34.5  6.7 16.9   copper 0.030 0.160 0.073  laminate 0.014 0.095 0.047  ratio 1.68  hues 140 144, on a track of 0.2 mm 127  rms 0.0072  unseen 0.0403
+stray off: half scatters 1.20       35.9  7.7 21.8   copper 0.029 0.158 0.070  laminate 0.015 0.099 0.052  ratio 1.60  hues 139 147, on a track of 0.2 mm 125  rms 0.0091  unseen 0.0417
+stray off: half scatters 0.49 free  33.5  5.9 13.3   copper 0.030 0.162 0.076  laminate 0.013 0.093 0.041  ratio 1.75  hues 141 141, on a track of 0.2 mm 128  rms 0.0065  unseen 0.0393
+stray off: none                the boards themselves    copper 0.034 0.176 0.097  laminate 0.023 0.088 0.070  ratio 2.00  hues 147 164
+stray off: none scatters 0.00       29.3  4.2  4.7   copper 0.037 0.174 0.107  laminate 0.014 0.092 0.036  ratio 1.89  hues 151 137, on a track of 0.2 mm 136  rms 0.0152  unseen 0.0387
+stray off: none scatters 0.40       30.4  5.1  8.1   copper 0.037 0.171 0.104  laminate 0.015 0.096 0.051  ratio 1.78  hues 150 146, on a track of 0.2 mm 135  rms 0.0100  unseen 0.0383
+stray off: none scatters 0.80       31.5  6.1 11.7   copper 0.037 0.169 0.101  laminate 0.016 0.100 0.061  ratio 1.69  hues 149 152, on a track of 0.2 mm 134  rms 0.0076  unseen 0.0391
+stray off: none scatters 1.20       32.6  7.1 15.5   copper 0.036 0.167 0.098  laminate 0.018 0.104 0.068  ratio 1.61  hues 148 155, on a track of 0.2 mm 133  rms 0.0078  unseen 0.0403
+stray off: none scatters 0.95 free  31.9  6.4 13.0   copper 0.036 0.168 0.100  laminate 0.017 0.102 0.064  ratio 1.66  hues 149 153, on a track of 0.2 mm 133  rms 0.0075  unseen 0.0395
+taken: scatters 0.8, absorbs [34.5  6.7 16.9] per mm; a mask without end is 0.013 0.121 0.114
+
+# Every comparison with spectra: before (20 and 30 um, no light of its own), after. A miss lies outside the boards' range with and without stray light
+mask over copper, red                  as read -0.005 to 0.146, middle 0.037      subtracted -0.016 to 0.135, middle 0.025      n 12  before 0.031 fits                 after 0.030 fits
+mask over copper, green                as read 0.132 to 0.254, middle 0.181       subtracted 0.117 to 0.239, middle 0.166       n 12  before 0.164 fits                 after 0.160 fits
+mask over copper, blue                 as read 0.057 to 0.122, middle 0.097       subtracted 0.010 to 0.074, middle 0.050       n 12  before 0.081 fits one of the two  after 0.073 fits
+mask over copper, hue                  as read 108 to 154, middle 145             subtracted 97 to 136, middle 129              n 12  before 142 fits one of the two  after 140 fits one of the two
+mask over laminate, red                as read 0.005 to 0.054, middle 0.021       subtracted -0.007 to 0.042, middle 0.010      n 12  before 0.005 fits one of the two  after 0.014 fits
+mask over laminate, green              as read 0.044 to 0.131, middle 0.083       subtracted 0.029 to 0.116, middle 0.068       n 12  before 0.086 fits                 after 0.095 fits
+mask over laminate, blue               as read 0.051 to 0.094, middle 0.066       subtracted 0.003 to 0.047, middle 0.019       n 12  before 0.033 fits one of the two  after 0.047 fits one of the two
+mask over laminate, hue                as read 153 to 208, middle 159             subtracted 106 to 142, middle 131             n 12  before 141 fits one of the two  after 144 MISS
+copper to laminate, green              as read 1.48 to 2.50, middle 1.80          subtracted 1.55 to 3.02, middle 1.98          n  9  before 1.92 fits                 after 1.68 fits
+bare laminate over our plane: 0.223 0.192 0.081 | three boards: 0.375 0.236 0.066; 0.253 0.181 0.042; 0.253 0.226 0.148
+
+# Three channels in place of the spectrum: mask over copper, three absorptions that are right at 36 um. Error, CIEDE2000
+thickness in um:      10    14    18    21    25    30    36    45    55
+board 46              2.5   2.1   1.7   1.5   1.1   0.7   0.2   0.7   1.4
+board 53              4.4   3.6   2.9   2.4   1.7   0.9   0.1   1.1   2.2
+board 35              0.9   0.6   0.4   0.2   0.1   0.1   0.1   0.3   0.5
+board 14              2.6   2.2   1.8   1.5   1.1   0.6   0.1   0.7   1.4
+board  3              6.8   5.1   3.3   2.1   0.7   0.8   2.2   3.6   4.5
+for scale, two boards of different products: middle 6.0, 1.4 to 15.2

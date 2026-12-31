@@ -487,7 +487,7 @@ mod tests {
     }
     #[test]
     fn a_film_without_grain_can_be_cut_and_seen() {
-        let film = Matter::Film { absorb: [1e4; 3], index: 1.5, rough: 0.1, deep: 0.2 };
+        let film = Matter::Film { absorb: [1e4; 3], index: 1.5, rough: 0.1, deep: 0.2, own: [0.1; 3] };
         let boxes = vec![
             solid(Kind::Box, [0.0, 0.0, 0.05], [1.0, 1.0, 0.05], 0),
             solid(Kind::Box, [0.0, 0.0, -0.5], [1.0, 1.0, 0.5], 1),

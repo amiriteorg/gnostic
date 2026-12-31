@@ -89,21 +89,28 @@ fn plies_of(out: &mut Vec<Cloth>, [bottom, thickness]: [f64; 2], s: Style, plies
     }
 }
 
-/// Thickness of the mask over bare laminate. Over copper it is the board file's.
-const OVER_LAMINATE: f64 = 30.0 * UM;
-/// How far the wet film evened out what lies under it.
-const LEVELLED: f64 = 42.0 * UM;
+/// Thickness of the dry mask where nothing lies below it. With this the middle of a track 0.2 mm wide keeps the 20 µm that the
+/// board file gives for copper.
+const COAT: f64 = 35.0 * UM;
+/// Share of the wet coat that stays when it dries. The rest leaves, and the face sinks more where the coat was thicker.
+const SOLIDS: f64 = 0.55;
+/// How far the wet coat evens itself out, as the width of a bell curve, and how much of that curve's curvature is taken off
+/// again: together they follow the levelling equation to 0.3 to 0.8 µm, `bench/E05/look/mask.py`.
+const LEVELLED: f64 = 466.0 * UM;
+const SHARPER: f64 = 0.597;
 const STEP: f64 = 40.0 * UM;
 /// Height of the cloth's check in the mask. No measurement was found: just enough to be seen under a grazing lamp.
 const WEAVE: f64 = 0.35 * UM;
-/// Height of the mask's upper face. It was liquid once: it steps down beside copper over a tenth of a millimetre, thins
-/// over the copper's edges, sinks into closed vias and shows the cloth below it as waves.
+/// Height of the mask's upper face, and how much copper the light in the laminate meets. The mask was liquid once: it flowed off
+/// the tracks into the spaces beside them, then dried and sank. It sinks into closed vias and shows the cloth below it as waves.
 fn film(b: &Board) -> Relief {
-    let (mask, copper) = (b.layer("F.Mask"), b.layer("F.Cu"));
+    let copper = b.layer("F.Cu");
     let [low, high] = b.outline;
     let count = [0, 1].map(|k| ((high[k] - low[k]) / STEP).round() as usize + 1);
     let at = |i: usize, j: usize| [low[0] + i as f64 * STEP, low[1] + j as f64 * STEP];
     let mut cover = vec![0.0f64; count[0] * count[1]];
+    // Places beside the rim of a filled area, and how far away it is.
+    let mut rim = std::collections::HashMap::new();
     for c in b.on("F.Cu") {
         let (mid, reach) = match &c.shape {
             Shape::Disc { at, r } => (*at, *r),
@@ -112,6 +119,22 @@ fn film(b: &Board) -> Relief {
                 ([0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])], 0.5 * crate::shape::apart(*a, *b) + r)
             }
             Shape::Area(p) => {
+                rim.clear();
+                for (k, a) in p.iter().enumerate() {
+                    let b = p[(k + 1) % p.len()];
+                    let near = |k: usize, v: f64| ((v - low[k]) / STEP).max(0.0) as usize;
+                    let [x, y] = [0, 1].map(|k| {
+                        near(k, a[k].min(b[k]) - 2.0 * STEP)
+                            ..=near(k, a[k].max(b[k]) + 3.0 * STEP).min(count[k] - 1)
+                    });
+                    for j in y {
+                        for i in x.clone() {
+                            let far = Shape::Track { a: *a, b, r: 0.0 }.outside(at(i, j));
+                            let least = rim.entry([i, j]).or_insert(far);
+                            *least = far.min(*least);
+                        }
+                    }
+                }
                 let ends = p.iter().fold([[f64::MAX; 2], [f64::MIN; 2]], |[low, high], q| {
                     [[0, 1].map(|k| low[k].min(q[k])), [0, 1].map(|k| high[k].max(q[k]))]
                 });
@@ -119,47 +142,30 @@ fn film(b: &Board) -> Relief {
                 (mid, 0.5 * crate::shape::apart(ends[0], ends[1]))
             }
         };
-        let from = [0, 1].map(|k| ((mid[k] - reach - low[k]) / STEP - 1.0).max(0.0) as usize);
-        let to = [0, 1].map(|k| (((mid[k] + reach - low[k]) / STEP + 2.0) as usize).min(count[k] - 1));
+        let from = [0, 1].map(|k| ((mid[k] - reach - low[k]) / STEP - 2.0).max(0.0) as usize);
+        let to = [0, 1].map(|k| (((mid[k] + reach - low[k]) / STEP + 3.0) as usize).min(count[k] - 1));
         for j in from[1]..=to[1] {
             for i in from[0]..=to[0] {
                 let to = &mut cover[j * count[0] + i];
                 let part = match &c.shape {
-                    Shape::Area(_) => f64::from(u8::from(c.shape.holds(at(i, j)))),
-                    s => (0.5 - s.outside(at(i, j)) / STEP).clamp(0.0, 1.0),
+                    Shape::Area(_) => {
+                        let far = rim.get(&[i, j]).copied().unwrap_or(f64::MAX);
+                        share(if c.shape.holds(at(i, j)) { -far } else { far })
+                    }
+                    s => share(s.outside(at(i, j))),
                 };
                 *to = f64::max(*to, part);
             }
         }
     }
-    // Two passes of a bell curve, along x and along y.
-    let reach = (3.0 * LEVELLED / STEP).ceil() as i64;
-    let bell: Vec<f64> =
-        (-reach..=reach).map(|k| (-0.5 * (k as f64 * STEP / LEVELLED).powi(2)).exp()).collect();
-    let all: f64 = bell.iter().sum();
-    let blur = |v: &[f64], along: usize| -> Vec<f64> {
-        let mut out = vec![0.0; v.len()];
-        rows(&mut out, count[0], |j, row| {
-            for (i, to) in row.iter_mut().enumerate() {
-                let here = [i as i64, j as i64];
-                for (n, w) in bell.iter().enumerate() {
-                    let mut q = here;
-                    q[along] = (q[along] + n as i64 - reach).clamp(0, count[along] as i64 - 1);
-                    *to += w / all * v[q[1] as usize * count[0] + q[0] as usize];
-                }
-            }
-        });
-        out
-    };
-    let cover = blur(&blur(&cover, 0), 1);
-    let ground = copper.bottom() + OVER_LAMINATE;
+    let (even, settled) = settle(&cover, count);
+    let ground = copper.bottom() + COAT;
     let mut out = vec![0.0; cover.len()];
     let holes: Vec<_> = b.barrels.iter().filter(|v| !v.id.contains('.')).collect();
     rows(&mut out, count[0], |j, row| {
         for (i, to) in row.iter_mut().enumerate() {
             let p = at(i, j);
-            // It clings to the edges of copper, where half of what lies around is bare, and stays closed there.
-            let c = 1.0 - (1.0 - cover[j * count[0] + i]).powf(1.6);
+            let c = even[j * count[0] + i];
             // What is left of the outer cloth after the coat has levelled itself, weaker where copper bridges it.
             // Where one yarn lies over the other its neighbours lie under it, so it shows as a check and not as lines.
             let pitch = THIN.count.map(|c| 25.4 * MM / c);
@@ -168,7 +174,7 @@ fn film(b: &Board) -> Relief {
             let cloth = (1.0 - 0.6 * c) * WEAVE * (1.0 + 0.6 * wander) * u * v;
             let coat = 0.5 * UM * noise([p[0] / 2.6e-3, p[1] / 2.6e-3, 0.0], 91).0
                 + 0.05 * UM * noise([p[0] / 210e-6, p[1] / 210e-6, 0.0], 92).0;
-            *to = ground + (mask.top - ground) * c + cloth + coat;
+            *to = ground + copper.thickness * settled[j * count[0] + i] + cloth + coat;
         }
     });
     for v in holes {
@@ -182,7 +188,100 @@ fn film(b: &Board) -> Relief {
             }
         }
     }
-    Relief::of(low, STEP, count.map(|n| n as u32), &out)
+    let mut film = Relief::of(low, STEP, count.map(|n| n as u32), &out);
+    film.around = around(&cover, count, film.sparse().map(|n| n as usize));
+    film
+}
+/// Share of copper around a value of the grid that lies this far outside a straight edge, as a mean over three steps that fades
+/// outwards. With a sharper one the light runs along slanted edges as a row of dots.
+fn share(outside: f64) -> f64 {
+    let x = (outside / STEP).clamp(-1.5, 1.5);
+    let far = (1.5 - x.abs()).powi(3) / 6.0;
+    if x.abs() < 0.5 {
+        0.5 - 0.75 * x + x.powi(3) / 3.0
+    } else if x > 0.0 {
+        far
+    } else {
+        1.0 - far
+    }
+}
+/// What a wet coat makes of copper that covers this much of each cell: the copper as the coat rounds it off, and how high the dry
+/// face lies above an even coat, in heights of the copper.
+fn settle(cover: &[f64], count: [usize; 2]) -> (Vec<f64>, Vec<f64>) {
+    // Two passes of a bell curve, along x and along y. Beyond the board the last value goes on.
+    let reach = (3.0 * LEVELLED / STEP).ceil() as usize;
+    let bell: Vec<f64> = (0..=2 * reach)
+        .map(|k| (-0.5 * ((k as f64 - reach as f64) * STEP / LEVELLED).powi(2)).exp())
+        .collect();
+    let all: f64 = bell.iter().sum();
+    let add =
+        |row: &mut [f64], w: f64, from: &[f64]| row.iter_mut().zip(from).for_each(|(to, v)| *to += w * v);
+    let mut along = vec![0.0; cover.len()];
+    rows(&mut along, count[0], |j, row| {
+        let from = &cover[j * count[0]..][..count[0]];
+        let mut wide = vec![from[0]; reach];
+        wide.extend(from);
+        wide.resize(count[0] + 2 * reach, from[count[0] - 1]);
+        bell.iter().enumerate().for_each(|(n, w)| add(row, w / all, &wide[n..]));
+    });
+    let mut even = vec![0.0; cover.len()];
+    rows(&mut even, count[0], |j, row| {
+        for (n, w) in bell.iter().enumerate() {
+            let k = (j + n).saturating_sub(reach).min(count[1] - 1);
+            add(row, w / all, &along[k * count[0]..][..count[0]]);
+        }
+    });
+    let at = |x: i64, y: i64| {
+        let [x, y] = [(x, count[0]), (y, count[1])].map(|(v, n)| v.clamp(0, n as i64 - 1) as usize);
+        even[y * count[0] + x]
+    };
+    let mut out = vec![0.0; cover.len()];
+    rows(&mut out, count[0], |j, row| {
+        for (i, to) in row.iter_mut().enumerate() {
+            let (x, y) = (i as i64, j as i64);
+            let bent = at(x - 1, y) + at(x + 1, y) + at(x, y - 1) + at(x, y + 1) - 4.0 * at(x, y);
+            let wet = at(x, y) - SHARPER * (LEVELLED / STEP).powi(2) * bent;
+            *to = (1.0 - SOLIDS) * cover[j * count[0] + i] + SOLIDS * wet;
+        }
+    });
+    (even, out)
+}
+/// How far light wanders in the laminate above a plane of copper: along a straight edge its loss falls by e over this length.
+/// From `bench/E05/look/laminate.py`.
+const WANDERS: f64 = 169.0 * UM;
+/// The share of copper that wandering light meets, u - WANDERS² Δu = cover, on every second place. Solved by going over the places
+/// in turn and correcting each a little too far, until nothing moves.
+fn around(cover: &[f64], fine: [usize; 2], count: [usize; 2]) -> Vec<u16> {
+    let [wide, deep] = count;
+    let mut here = vec![0.0; wide * deep];
+    rows(&mut here, wide, |j, row| {
+        for (i, to) in row.iter_mut().enumerate() {
+            for (dy, v) in [(-1, 0.25), (0, 0.5), (1, 0.25)] {
+                for (dx, w) in [(-1, 0.25), (0, 0.5), (1, 0.25)] {
+                    let [x, y] = [(2 * i as i64 + dx, fine[0]), (2 * j as i64 + dy, fine[1])]
+                        .map(|(k, n)| k.clamp(0, n as i64 - 1) as usize);
+                    *to += v * w * cover[y * fine[0] + x];
+                }
+            }
+        }
+    });
+    let far = (WANDERS / (2.0 * STEP)).powi(2);
+    let slow: f64 = 4.0 * far / (1.0 + 4.0 * far);
+    let over = 2.0 / (1.0 + (1.0 - slow * slow).sqrt());
+    let mut u = here.clone();
+    for _ in 0..16 {
+        for j in 0..deep {
+            for i in 0..wide {
+                let k = j * wide + i;
+                let beside = u[k - usize::from(i > 0)]
+                    + u[k + usize::from(i + 1 < wide)]
+                    + u[if j > 0 { k - wide } else { k }]
+                    + u[if j + 1 < deep { k + wide } else { k }];
+                u[k] += over * ((here[k] + far * beside) / (1.0 + 4.0 * far) - u[k]);
+            }
+        }
+    }
+    u.iter().map(|x| (65535.0 * x.clamp(0.0, 1.0)).round() as u16).collect()
 }
 /// Fill a grid row by row on all cores.
 fn rows(out: &mut [f64], wide: usize, fill: impl Fn(usize, &mut [f64]) + Sync) {
@@ -229,16 +328,15 @@ pub fn grains() -> Vec<Grain> {
         },
     );
     // Fused silica filler up to some tens of micrometres, just below and at the skin.
-    set(
-        Stuff::Mould,
-        Grain {
-            bumps: [[55.0 * UM, 0.055], [16.0 * UM, 0.13]],
-            patches: [240.0 * UM, 0.10],
-            specks: [38.0 * UM, 0.20],
-            dust: [0.035, 0.034, 0.032],
-            pattern: Pattern::Filled,
-        },
-    );
+    let compound = Grain {
+        bumps: [[55.0 * UM, 0.055], [16.0 * UM, 0.13]],
+        patches: [240.0 * UM, 0.10],
+        specks: [38.0 * UM, 0.20],
+        dust: [0.035, 0.034, 0.032],
+        ..none
+    };
+    set(Stuff::Case, compound);
+    set(Stuff::Mould, Grain { pattern: Pattern::Filled, ..compound });
     set(
         Stuff::Ceramic,
         Grain {
@@ -278,6 +376,11 @@ pub fn grains() -> Vec<Grain> {
     set(
         Stuff::Wall,
         Grain { bumps: [[75.0 * UM, 0.16], [15.0 * UM, 0.20]], patches: [60.0 * UM, 0.20], ..none },
+    );
+    set(
+        Stuff::Teeth,
+        // The slopes of the waves by which a cut shows this side stray.
+        Grain { bumps: [[31.0 * UM, 0.05], [5.2 * UM, 0.63]], patches: [28.0 * UM, 0.20], ..none },
     );
     set(
         Stuff::Lining,
@@ -331,6 +434,8 @@ pub fn dress(m: &mut Model, b: &Board, p: &Package, marks: &Marking) -> Result<D
                 // Whatever the mask leaves open went through the nickel and gold baths. Below the mask it is bare.
                 if (face - top.top).abs() < 1e-9 || (face - bottom.top).abs() < 1e-9 {
                     s.skin = Some(Stuff::Gold as u32);
+                } else {
+                    s.skin = Some(Stuff::Teeth as u32);
                 }
             }
             "barrel" => {
@@ -346,6 +451,7 @@ pub fn dress(m: &mut Model, b: &Board, p: &Package, marks: &Marking) -> Result<D
                 s.lip = 9.0 * UM;
             }
             "package" if e.name.ends_with("mould") => {
+                s.skin = Some(Stuff::Case as u32);
                 if (s.centre[2] + s.half[2] - Faces::of(p).top).abs() < 1e-9 {
                     s.edge = 14.0 * UM;
                 }
@@ -488,9 +594,12 @@ fn capacitors(m: &mut Model, b: &Board) -> Result<(), String> {
             let (terminal, joint) = (terminal?, joint?);
             let side = [-1.0, 1.0][k];
             let at = place(side * 0.5 * (long - end));
+            // The rim is bowed: on average as long as the list says, longer in the middle and shorter at the sides.
+            let longer = 0.08 * wide / 3.0;
+            let to = place(side * 0.5 * (long - end - longer));
             m.solids.push(Solid {
-                centre: [at[0], at[1], middle],
-                half: [0.5 * end, 0.5 * wide, 0.5 * high],
+                centre: [to[0], to[1], middle],
+                half: [0.5 * (end + longer), 0.5 * wide, 0.5 * high],
                 matter: Stuff::Tin as u32,
                 id: terminal,
                 edge: 0.15 * high,
@@ -529,4 +638,76 @@ fn capacitors(m: &mut Model, b: &Board) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Copper from `from` to `to` along x, and everywhere along y.
+    fn strip(count: [usize; 2], from: f64, to: f64) -> Vec<f64> {
+        let part = |i: usize| {
+            let x = i as f64 * STEP;
+            share((from - x).max(x - to))
+        };
+        (0..count[0] * count[1]).map(|k| part(k % count[0])).collect()
+    }
+    /// The mask's thickness against the levelling equation itself, solved without the shortcut taken here: `bench/E05/look/mask.py`.
+    #[test]
+    fn the_mask_is_as_thick_as_the_levelling_equation_says() {
+        let count = [151usize, 91];
+        let (copper, middle) = (35.0 * UM, 3.0 * MM);
+        for (wide, on, edge, beside) in
+            [(0.2 * MM, 20.7, 15.4, 45.0), (0.4 * MM, 25.4, 18.7, 48.8), (6.0 * MM, 35.3, 19.8, 49.7)]
+        {
+            // The widest one ends in the middle of the board and has only one side.
+            let (from, to) =
+                if wide > MM { (-MM, middle) } else { (middle - 0.5 * wide, middle + 0.5 * wide) };
+            let (_, settled) = settle(&strip(count, from, to), count);
+            let face: Vec<f64> = settled.iter().map(|x| COAT + copper * x).collect();
+            let face = Relief::of([0.0; 2], STEP, count.map(|n| n as u32), &face);
+            let at = |x: f64| face.at([x, 1.8 * MM]).0 / UM;
+            let inside = if wide > MM { MM } else { middle };
+            assert!((at(inside) - 35.0 - on).abs() < 1.0, "{wide}: {} on it, not {on}", at(inside) - 35.0);
+            let rim = at(to - 8.0 * UM) - 35.0;
+            assert!((rim - edge).abs() < 1.5, "{wide}: {rim} at its edge, not {edge}");
+            let next = at(to + 8.0 * UM);
+            assert!((next - beside).abs() < 1.5, "{wide}: {next} beside it, not {beside}");
+        }
+    }
+    /// Beside a straight edge the share of copper that light meets is half an exponential, by hand from u - w² u'' = 0.
+    #[test]
+    fn light_loses_copper_as_an_exponential() {
+        let fine = [151usize, 91];
+        let count = fine.map(|n| n.div_ceil(2));
+        let edge = 3.0 * MM;
+        let mut r = Relief::of([0.0; 2], STEP, fine.map(|n| n as u32), &vec![0.0; fine[0] * fine[1]]);
+        r.around = around(&strip(fine, -MM, edge), fine, count);
+        for k in 0..60 {
+            let far = k as f64 * 0.013 * MM;
+            let want = 0.5 * (-far / WANDERS).exp();
+            let (out, back) = (r.copper([edge + far, 1.8 * MM]), r.copper([edge - far, 1.8 * MM]));
+            assert!(
+                (out - want).abs() < 0.012 && (1.0 - back - want).abs() < 0.012,
+                "{far}: {out} {back} {want}"
+            );
+        }
+        // The board's own contacts, 0.5 mm of every 0.8. In a gap u is a cosh and under copper 1 less a cosh; where they meet,
+        // height and slope are the same. That leaves this for the middle of a gap.
+        let (gap, pitch) = (0.3 * MM, 0.8 * MM);
+        let row: Vec<f64> = (0..fine[0] * fine[1])
+            .map(|k| {
+                let x = (k % fine[0]) as f64 * STEP;
+                let part = (0..8).map(|n| {
+                    let from = n as f64 * pitch + gap;
+                    ((from + pitch - gap).min(x + 0.5 * STEP) - from.max(x - 0.5 * STEP)).max(0.0) / STEP
+                });
+                part.sum::<f64>().min(1.0)
+            })
+            .collect();
+        r.around = around(&row, fine, count);
+        let w = WANDERS;
+        let want = (0.5 * (pitch - gap) / w).sinh() / (0.5 * pitch / w).sinh();
+        let got = r.copper([3.0 * pitch + 0.5 * gap, 1.8 * MM]);
+        assert!((got - want).abs() < 0.02, "{got} {want}");
+    }
 }

@@ -16,9 +16,13 @@ pub struct Relief {
     /// Height that 0 stands for, and metres per step.
     pub base: f64,
     pub step: f64,
-    /// No place is steeper.
+    /// No place is steeper, and none is bent upwards more: change of slope per metre in any direction.
     pub steep: f64,
+    pub bent: f64,
     pub values: Vec<u16>,
+    /// Share of copper around a place, as the light that wanders in the laminate meets it: 65535 is copper on all sides.
+    /// One value for every second one of the film's along x and along y, or none at all.
+    pub around: Vec<u16>,
 }
 impl Relief {
     pub fn of(low: [f64; 2], pitch: f64, count: [u32; 2], heights: &[f64]) -> Self {
@@ -33,14 +37,45 @@ impl Relief {
             inside.map(|(_, (a, b))| a.abs_diff(*b)).max().unwrap_or(0) as f64
         };
         let steep = most(1).hypot(most(wide)) * step / pitch;
-        Self { low, pitch, count, base: a, step, steep, values }
+        // How it is bent along x, along y and across lies between the second differences of the values.
+        let (mut hollow, mut twist) = (0, 0);
+        for (k, v) in values.iter().enumerate() {
+            let (x, y) = (k % wide, k / wide);
+            let at = |k: usize| values[k] as i64;
+            let own = 2 * *v as i64;
+            if x > 0 && x + 1 < wide {
+                hollow = hollow.max(at(k - 1) + at(k + 1) - own);
+            }
+            if y > 0 && y + 1 < count[1] as usize {
+                hollow = hollow.max(at(k - wide) + at(k + wide) - own);
+            }
+            if x > 0 && y > 0 {
+                twist = twist.max((at(k) + at(k - wide - 1) - at(k - 1) - at(k - wide)).abs());
+            }
+        }
+        // At the rim the last value goes on, which bends the surface there by no more than its slope.
+        let rim = most(1).max(most(wide));
+        let bent = ((hollow as f64).max(rim) + twist as f64) * step / (pitch * pitch);
+        Self { low, pitch, count, base: a, step, steep, bent, values, around: vec![] }
+    }
+    /// How many values of [`Self::around`] there are.
+    pub fn sparse(&self) -> [u32; 2] {
+        self.count.map(|n| n.div_ceil(2))
     }
     pub fn top(&self) -> f64 {
         self.base + 65535.0 * self.step
     }
     /// Height and slope at a place. Beyond the edge the last value goes on.
     pub fn at(&self, p: [f64; 2]) -> (f64, [f64; 2]) {
-        let q = [0, 1].map(|k| (p[k] - self.low[k]) / self.pitch);
+        let (h, s) = self.smooth(&self.values, self.count, self.pitch, p);
+        (self.base + self.step * h, s.map(|s| s * self.step / self.pitch))
+    }
+    /// The share of copper around a place.
+    pub fn copper(&self, p: [f64; 2]) -> f64 {
+        self.smooth(&self.around, self.sparse(), 2.0 * self.pitch, p).0 / 65535.0
+    }
+    fn smooth(&self, values: &[u16], count: [u32; 2], pitch: f64, p: [f64; 2]) -> (f64, [f64; 2]) {
+        let q = [0, 1].map(|k| (p[k] - self.low[k]) / pitch);
         let near = q.map(f64::round);
         let f = [0, 1].map(|k| q[k] - near[k]);
         let w = f.map(|f| [0.5 * (0.5 - f).powi(2), 0.75 - f * f, 0.5 * (0.5 + f).powi(2)]);
@@ -48,15 +83,15 @@ impl Relief {
         let (mut h, mut s) = (0.0, [0.0; 2]);
         for y in 0..3 {
             for x in 0..3 {
-                let i = (near[0] as i64 + x as i64 - 1).clamp(0, self.count[0] as i64 - 1) as usize;
-                let j = (near[1] as i64 + y as i64 - 1).clamp(0, self.count[1] as i64 - 1) as usize;
-                let v = self.values[j * self.count[0] as usize + i] as f64;
+                let i = (near[0] as i64 + x as i64 - 1).clamp(0, count[0] as i64 - 1) as usize;
+                let j = (near[1] as i64 + y as i64 - 1).clamp(0, count[1] as i64 - 1) as usize;
+                let v = values[j * count[0] as usize + i] as f64;
                 h += w[0][x] * w[1][y] * v;
                 s[0] += d[0][x] * w[1][y] * v;
                 s[1] += w[0][x] * d[1][y] * v;
             }
         }
-        (self.base + self.step * h, s.map(|s| s * self.step / self.pitch))
+        (h, s)
     }
 }
 
@@ -134,6 +169,8 @@ fn flat(steep: f64) -> f64 {
 const AIR: f64 = 4e-8;
 /// Radius of the upright edges of a block that solder climbs.
 const CORNER: f64 = 85e-6;
+/// How far the rim of a dipped terminal stands back at the sides, in half widths of the body.
+const BOWED: f64 = 0.16;
 /// Bumps bring the surface nearer than its smooth shape says, by at most this share of a step.
 fn calm(steep: f64) -> f64 {
     1.0 / (1.0 + 3.0 * steep)
@@ -150,16 +187,20 @@ impl Solid {
         let q = self.turned(sub(at, self.centre), false);
         match self.kind {
             Kind::Cushion => {
-                // `lean` tells which end wanders by `seam`: the ragged rim of a dipped terminal.
+                // `lean` tells which end wanders by `seam`: the ragged rim of a dipped terminal, which stands back at
+                // the sides of the body.
                 let mut q = q;
+                let mut bent = 0.0;
                 if self.seam > 0.0 {
                     let to = (0.5 + 0.5 * self.lean * q[0] / self.half[0]).clamp(0.0, 1.0);
-                    q[0] += self.lean * to * self.seam * noise(at.map(|x| x / 90e-6), 11).0;
+                    let back = BOWED * q[1] * q[1] / self.half[1];
+                    q[0] += self.lean * to * (self.seam * noise(at.map(|x| x / 90e-6), 11).0 + back);
+                    bent = 2.0 * BOWED / 3.0;
                 }
                 let e = [0, 1, 2].map(|k| q[k].abs() - self.half[k] + self.edge);
                 let out = norm(e.map(|x| x.max(0.0))) + e[0].max(e[1]).max(e[2]).min(0.0) - self.edge;
                 let lumps = if self.rag > 0.0 { self.rag * noise(at.map(|x| x / 320e-6), 12).0 } else { 0.0 };
-                (out + lumps) * calm(self.seam / 90e-6 + self.rag / 320e-6)
+                (out + lumps) * calm(self.seam / 90e-6 + self.rag / 320e-6 + bent)
             }
             Kind::Stroke => {
                 let x = q[0] - q[0].clamp(-self.half[0], self.half[0]);
@@ -189,20 +230,27 @@ impl Solid {
     fn pace(&self, ray: &Ray, t: f64, holes: &[Hole], relief: Option<&Relief>) -> (f64, f64) {
         let at = ray.at(t);
         let gap = self.gap(at, holes, relief);
-        // Over a film what counts is how fast the ray nears it at worst.
+        // Over a film what counts is how fast the ray nears it at worst: as steep as any place of it, or as steep as the
+        // place below and bent upwards from there as much as any.
         let (r, thick) = match (self.kind, relief) {
             (Kind::Drape, Some(r)) => (r, 0.0),
             // Ink has a level top, and only its rim is steep.
             (Kind::Stroke, Some(r)) if self.seam > 0.0 => (r, self.seam),
             _ => return (gap, gap),
         };
-        let over = at[2] - r.at([at[0], at[1]]).0 - thick;
-        let closing = r.steep * ray.along[0].hypot(ray.along[1]) - ray.along[2];
-        match over {
-            o if o < 0.0 => (gap, gap),
-            _ if closing <= 0.0 => (gap, f64::MAX),
-            o => (gap, gap.max(o / closing)),
+        let (height, slope) = r.at([at[0], at[1]]);
+        let over = at[2] - height - thick;
+        let level = ray.along[0].hypot(ray.along[1]);
+        let closing = r.steep * level - ray.along[2];
+        if over < 0.0 {
+            return (gap, gap);
         }
+        if closing <= 0.0 {
+            return (gap, f64::MAX);
+        }
+        let here = slope[0] * ray.along[0] + slope[1] * ray.along[1] - ray.along[2];
+        let bent = 2.0 * over / (here + (here * here + 2.0 * r.bent * level * level * over).sqrt());
+        (gap, gap.max(over / closing).max(bent))
     }
     /// Distance to solder that hangs between the side of a block and the pad like a quarter of an ellipse, and lies on
     /// the rest of the pad as a thin film.
@@ -491,6 +539,12 @@ mod tests {
             let (h, s) = r.at(p);
             assert!((h - of(p)).abs() < 3e-8, "{h} {}", of(p));
             assert!(s[0].hypot(s[1]) <= r.steep);
+            // Nowhere above the tangent by more than its bend allows.
+            for (dx, dy) in [(9e-6, 0.0), (-4e-6, 11e-6), (-21e-6, -30e-6), (2e-6, -70e-6)] {
+                let far: f64 = dx * dx + dy * dy;
+                let most = h + s[0] * dx + s[1] * dy + 0.5 * r.bent * far;
+                assert!(r.at([p[0] + dx, p[1] + dy]).0 <= most + 1e-15);
+            }
             for k in 0..2 {
                 let mut q = p;
                 q[k] += 1e-9;

@@ -1,0 +1,85 @@
+Whole pictures of 1920 x 1080 without a window, builds in turns, every program started anew in each session. 'before' is source 3e4243f4 (commit
+f4d4f70), 'now' 9b0ed0f9. The number is the time of a build over the time of 'before' in the same session, the mean over sessions and its
+standard error. A round counts only if other programs took less than 4 % of the graphics card. Script: turns.py.
+
+# Now, at rest
+Board                    before  13.93 ms | now 0.9532 +- 0.0034 | 4 sessions, 0 rounds disturbed
+Chip and capacitors      before  35.81 ms | now 0.9307 +- 0.0004 | 4 sessions, 0 rounds disturbed
+Edge connector           before  21.57 ms | now 0.9119 +- 0.0016 | 4 sessions, 0 rounds disturbed
+Supply pad               before  37.05 ms | now 0.9469 +- 0.0009 | 4 sessions, 0 rounds disturbed
+Via                      before  36.13 ms | now 0.9716 +- 0.0012 | 4 sessions, 0 rounds disturbed
+Return plane from below  before  17.39 ms | now 0.9996 +- 0.0009 | 4 sessions, 0 rounds disturbed
+Package contact          before  46.72 ms | now 0.9270 +- 0.0012 | 4 sessions, 0 rounds disturbed
+Memory array             before   8.44 ms | now 1.0091 +- 0.0067 | 4 sessions, 0 rounds disturbed
+Memory cell              before  17.91 ms | now 1.0013 +- 0.0011 | 4 sessions, 0 rounds disturbed
+
+# Now, moving
+Board                    before   6.49 ms | now 1.0048 +- 0.0050 | 5 sessions, 4 rounds disturbed
+Chip and capacitors      before  11.05 ms | now 0.9567 +- 0.0042 | 5 sessions, 4 rounds disturbed
+Edge connector           before   7.52 ms | now 0.9278 +- 0.0020 | 5 sessions, 4 rounds disturbed
+Supply pad               before  10.08 ms | now 0.9625 +- 0.0042 | 5 sessions, 4 rounds disturbed
+Via                      before   7.36 ms | now 0.9307 +- 0.0033 | 5 sessions, 4 rounds disturbed
+Return plane from below  before   6.20 ms | now 0.9990 +- 0.0014 | 5 sessions, 4 rounds disturbed
+Package contact          before   9.33 ms | now 0.9439 +- 0.0023 | 5 sessions, 4 rounds disturbed
+Memory array             before   4.81 ms | now 1.0012 +- 0.0034 | 5 sessions, 4 rounds disturbed
+Memory cell              before   6.07 ms | now 0.9998 +- 0.0046 | 5 sessions, 4 rounds disturbed
+
+# Before against itself and against now, for the spread. First at rest, then moving
+Memory array             before   8.47 ms | before 1.0081 +- 0.0088, now 1.0093 +- 0.0099 | 5 sessions, 0 rounds disturbed
+Package contact          before  47.09 ms | before 1.0000 +- 0.0038, now 0.9255 +- 0.0025 | 5 sessions, 0 rounds disturbed
+Board                    before  14.68 ms | before 1.0004 +- 0.0023, now 0.9650 +- 0.0126 | 5 sessions, 0 rounds disturbed
+
+Package contact          before  11.02 ms | before 0.9932 +- 0.0086, now 0.9378 +- 0.0166 | 5 sessions, 0 rounds disturbed
+Board                    before   7.58 ms | before 1.0042 +- 0.0075, now 0.9971 +- 0.0080 | 5 sessions, 0 rounds disturbed
+Chip and capacitors      before  12.18 ms | before 0.9982 +- 0.0040, now 0.9537 +- 0.0071 | 5 sessions, 0 rounds disturbed
+Supply pad               before  11.37 ms | before 1.0033 +- 0.0069, now 0.9710 +- 0.0062 | 5 sessions, 0 rounds disturbed
+Edge connector           before   8.72 ms | before 0.9830 +- 0.0113, now 0.9311 +- 0.0152 | 5 sessions, 0 rounds disturbed
+
+# Step by step, at rest. Each build holds the steps before it: the resin's colour from the table, solder, mask, laminate, walls and foils, ends of
+# capacitors. Compare only within a block. The last build of the first block still searched for the face of the mask with the long walk
+Board                    before  14.94 ms | +solder 1.0071 +- 0.0032, +mask 0.9906 +- 0.0087, all, long walk 0.9926 +- 0.0093 | 7 sessions, 2 rounds disturbed
+Chip and capacitors      before  37.34 ms | +solder 0.9991 +- 0.0037, +mask 0.9691 +- 0.0068, all, long walk 0.9789 +- 0.0060 | 7 sessions, 2 rounds disturbed
+Edge connector           before  22.27 ms | +solder 0.9892 +- 0.0108, +mask 0.9614 +- 0.0127, all, long walk 0.9757 +- 0.0122 | 7 sessions, 2 rounds disturbed
+Supply pad               before  37.18 ms | +solder 0.9936 +- 0.0025, +mask 0.9730 +- 0.0034, all, long walk 0.9817 +- 0.0045 | 7 sessions, 2 rounds disturbed
+Return plane from below  before  18.50 ms | +solder 1.0033 +- 0.0025, +mask 0.9979 +- 0.0032, all, long walk 1.0012 +- 0.0056 | 7 sessions, 2 rounds disturbed
+
+Supply pad               before  36.52 ms | +laminate 0.9795 +- 0.0045, +walls 0.9770 +- 0.0039 | 8 sessions, 1 rounds disturbed
+Via                      before  37.44 ms | +laminate 0.9840 +- 0.0019, +walls 0.9916 +- 0.0019 | 8 sessions, 1 rounds disturbed
+Return plane from below  before  18.34 ms | +laminate 0.9958 +- 0.0048, +walls 0.9950 +- 0.0052 | 8 sessions, 1 rounds disturbed
+Package contact          before  47.84 ms | +laminate 1.0052 +- 0.0018, +walls 1.0061 +- 0.0022 | 8 sessions, 1 rounds disturbed
+
+Package contact          before  48.29 ms | colour 0.9917 +- 0.0020, +solder 0.9830 +- 0.0082, +mask 0.9925 +- 0.0096, +walls 0.9981 +- 0.0093, +ends 0.9941 +- 0.0099 | 8 sessions, 9 rounds disturbed
+Chip and capacitors      before  37.24 ms | colour 0.9946 +- 0.0017, +solder 0.9954 +- 0.0014, +mask 0.9660 +- 0.0031, +walls 0.9786 +- 0.0031, +ends 0.9745 +- 0.0051 | 8 sessions, 9 rounds disturbed
+Via                      before  36.86 ms | colour 0.9925 +- 0.0015, +solder 0.9913 +- 0.0015, +mask 0.9849 +- 0.0030, +walls 0.9927 +- 0.0025, +ends 0.9850 +- 0.0028 | 8 sessions, 9 rounds disturbed
+
+# Everything but the shorter walk: at rest, then moving
+Board                    before  14.24 ms | all, long walk 1.0038 +- 0.0070 | 6 sessions, 0 rounds disturbed
+Edge connector           before  21.06 ms | all, long walk 0.9735 +- 0.0054 | 6 sessions, 0 rounds disturbed
+Return plane from below  before  17.98 ms | all, long walk 1.0053 +- 0.0052 | 6 sessions, 0 rounds disturbed
+Supply pad               before  37.46 ms | all, long walk 0.9876 +- 0.0043 | 6 sessions, 0 rounds disturbed
+Chip and capacitors      before  35.50 ms | all, long walk 0.9723 +- 0.0026 | 6 sessions, 0 rounds disturbed
+Package contact          before  47.99 ms | all, long walk 0.9954 +- 0.0020 | 6 sessions, 0 rounds disturbed
+Via                      before  36.72 ms | all, long walk 0.9742 +- 0.0015 | 6 sessions, 0 rounds disturbed
+Memory array             before   8.44 ms | all, long walk 1.0153 +- 0.0043 | 6 sessions, 1 rounds disturbed
+Memory cell              before  17.82 ms | all, long walk 0.9972 +- 0.0033 | 6 sessions, 1 rounds disturbed
+
+Board                    before   6.89 ms | all, long walk 1.0263 +- 0.0031 | 5 sessions, 0 rounds disturbed
+Chip and capacitors      before  11.33 ms | all, long walk 1.0118 +- 0.0008 | 5 sessions, 0 rounds disturbed
+Edge connector           before   8.04 ms | all, long walk 1.0054 +- 0.0022 | 5 sessions, 0 rounds disturbed
+Supply pad               before  10.81 ms | all, long walk 1.0102 +- 0.0033 | 5 sessions, 0 rounds disturbed
+Via                      before   7.90 ms | all, long walk 0.9803 +- 0.0017 | 5 sessions, 0 rounds disturbed
+Return plane from below  before   6.88 ms | all, long walk 0.9983 +- 0.0022 | 5 sessions, 0 rounds disturbed
+Package contact          before   9.95 ms | all, long walk 1.0331 +- 0.0015 | 5 sessions, 0 rounds disturbed
+
+# Work of an eye ray along the face of the mask, steps, before and now: gnostic-cli speed --count
+Board 2.2, 0.9 | Chip and capacitors 6.8, 3.5 | Edge connector 5.5, 1.9 | Supply pad 7.6, 3.2 | Package contact 5.7, 1.4 | others none
+
+# Noise at 16 samples against 1024 of the same build, 480 x 270, drawn by a processor. Shares of the mean brightness, before and now
+                          root mean square      median
+Board                     0.1010  0.0986   0.03512 0.03514
+Chip and capacitors       0.4742  0.3815   0.05027 0.04946
+Edge connector            0.2279  0.2238   0.04566 0.04504
+Supply pad                0.2635  0.2443   0.02466 0.02602
+Via                       0.2073  0.2036   0.07951 0.07911
+Return plane from below   0.1803  0.1805   0.08099 0.08102
+Package contact           0.2856  0.2653   0.07033 0.07188

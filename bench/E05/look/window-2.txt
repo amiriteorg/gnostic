@@ -1,0 +1,164 @@
+Two builds in the real window, 1920 x 1080 pixels asked for, 60 Hz: 'before' is source 3e4243f4 (commit f4d4f70), 'now' 9b0ed0f9. Runs in turns, the
+order swapped from pair to pair; a pair counts only if no other program took more than 5 % of the graphics card in either half.
+'gnostic measure RUN --size 1920x1080 --stop K': 6 s of steady turning, then 10 s at rest. The picture is the median size that was traced
+while moving, before it is scaled to the window; 'own work' is the median time the card needed for it. 'others' is the largest share another program took.
+The first evening had every stop. In the second, four stops were measured again, because single runs stood out; the load of the processor,
+all programs together, was written down then.
+
+# Board
+first  pair 1  before moving: missed 0.00 %, 95 % within 18.30 ms, picture 1920 x 1024, own work 13.44 ms | at rest: missed 0.01 %, samples  720 | others at most 0.2 % of the card
+first  pair 1  now    moving: missed 0.28 %, 95 % within 19.34 ms, picture 1920 x 1024, own work 12.52 ms | at rest: missed 0.16 %, samples  786 | others at most 0.2 % of the card
+first  pair 2  before moving: missed 0.32 %, 95 % within 18.92 ms, picture 1920 x 1024, own work 13.24 ms | at rest: missed 0.00 %, samples  736 | others at most 2.0 % of the card
+first  pair 2  now    moving: missed 0.29 %, 95 % within 19.00 ms, picture 1920 x 1024, own work 12.51 ms | at rest: missed 0.81 %, samples  795 | others at most 0.2 % of the card
+first  pair 3  before moving: missed 0.00 %, 95 % within 17.00 ms, picture 1920 x 1024, own work 12.12 ms | at rest: missed 0.00 %, samples  785 | others at most 0.2 % of the card
+first  pair 3  now    moving: missed 0.00 %, 95 % within 16.86 ms, picture 1920 x 1024, own work 11.66 ms | at rest: missed 0.00 %, samples  831 | others at most 0.2 % of the card
+first  pair 4  before moving: missed 0.00 %, 95 % within 16.99 ms, picture 1920 x 1024, own work 12.24 ms | at rest: missed 0.00 %, samples  786 | others at most 0.2 % of the card
+first  pair 4  now    moving: missed 0.00 %, 95 % within 16.79 ms, picture 1920 x 1024, own work 11.68 ms | at rest: missed 0.00 %, samples  833 | others at most 0.2 % of the card
+
+# Chip and capacitors
+first  pair 1  before moving: missed 0.01 %, 95 % within 16.89 ms, picture 1440 x  768, own work 12.97 ms | at rest: missed 0.00 %, samples  255 | others at most 0.2 % of the card
+first  pair 1  now    moving: missed 0.00 %, 95 % within 16.88 ms, picture 1440 x  768, own work 12.38 ms | at rest: missed 0.00 %, samples  272 | others at most 0.3 % of the card
+first  pair 2  before moving: missed 0.00 %, 95 % within 18.34 ms, picture 1200 x  640, own work  9.48 ms | at rest: missed 0.00 %, samples  254 | others at most 0.2 % of the card
+first  pair 2  now    moving: missed 0.02 %, 95 % within 18.52 ms, picture 1200 x  640, own work  9.22 ms | at rest: missed 0.02 %, samples  273 | others at most 0.3 % of the card
+first  pair 3  before moving: missed 0.27 %, 95 % within 19.49 ms, picture 1200 x  640, own work  9.47 ms | at rest: missed 0.03 %, samples  252 | others at most 0.2 % of the card
+first  pair 3  now    moving: missed 0.00 %, 95 % within 18.57 ms, picture 1200 x  640, own work  9.21 ms | at rest: missed 0.16 %, samples  275 | others at most 0.2 % of the card
+first  pair 4  before moving: missed 0.00 %, 95 % within 17.08 ms, picture 1440 x  768, own work 12.93 ms | at rest: missed 0.00 %, samples  246 | others at most 0.2 % of the card
+first  pair 4  now    moving: missed 0.00 %, 95 % within 16.83 ms, picture 1440 x  768, own work 12.27 ms | at rest: missed 0.00 %, samples  266 | others at most 0.0 % of the card
+
+# Edge connector
+first  pair 1  before moving: missed 0.00 %, 95 % within 16.90 ms, picture 1680 x  896, own work 12.06 ms | at rest: missed 0.00 %, samples  471 | others at most 0.2 % of the card
+first  pair 1  now    moving: missed 0.01 %, 95 % within 16.95 ms, picture 1920 x 1024, own work 13.85 ms | at rest: missed 0.00 %, samples  486 | others at most 0.2 % of the card
+first  pair 2  before moving: missed 0.84 %, 95 % within 18.84 ms, picture 1440 x  768, own work  9.22 ms | at rest: missed 0.16 %, samples  457 | others at most 0.2 % of the card
+first  pair 2  now    moving: missed 0.54 %, 95 % within 18.41 ms, picture 1440 x  768, own work  8.63 ms | at rest: missed 0.16 %, samples  496 | others at most 0.2 % of the card
+first  pair 3  before moving: missed 0.00 %, 95 % within 16.87 ms, picture 1440 x  768, own work  9.29 ms | at rest: missed 0.00 %, samples  450 | others at most 0.2 % of the card
+first  pair 3  now    moving: missed 0.00 %, 95 % within 17.08 ms, picture 1680 x  896, own work 12.31 ms | at rest: missed 0.00 %, samples  495 | others at most 0.2 % of the card
+first  pair 4  before moving: missed 0.00 %, 95 % within 16.75 ms, picture 1440 x  768, own work  9.07 ms | at rest: missed 0.00 %, samples  458 | others at most 0.2 % of the card
+first  pair 4  now    moving: missed 0.01 %, 95 % within 17.15 ms, picture 1680 x  896, own work 10.98 ms | at rest: missed 0.00 %, samples  505 | others at most 0.2 % of the card
+
+# Supply pad
+first  pair 1  before moving: missed 0.04 %, 95 % within 16.95 ms, picture 1200 x  640, own work  9.98 ms | at rest: missed 0.33 %, samples  235 | others at most 0.2 % of the card
+first  pair 1  now    moving: missed 0.00 %, 95 % within 17.03 ms, picture 1200 x  640, own work 10.08 ms | at rest: missed 0.00 %, samples  243 | others at most 0.2 % of the card
+first  pair 2  before moving: missed 0.26 %, 95 % within 19.22 ms, picture 1200 x  640, own work  9.69 ms | at rest: missed 0.00 %, samples  243 | others at most 1.3 % of the card
+first  pair 2  now    moving: missed 0.05 %, 95 % within 19.27 ms, picture 1200 x  640, own work  9.46 ms | at rest: missed 0.18 %, samples  259 | others at most 0.2 % of the card
+first  pair 3  before moving: missed 0.00 %, 95 % within 16.81 ms, picture 1440 x  768, own work 12.96 ms | at rest: missed 0.00 %, samples  251 | others at most 0.2 % of the card
+first  pair 3  now    moving: missed 0.00 %, 95 % within 17.00 ms, picture 1440 x  768, own work 12.70 ms | at rest: missed 0.00 %, samples  261 | others at most 0.2 % of the card
+first  pair 4  before moving: missed 0.00 %, 95 % within 16.99 ms, picture 1440 x  768, own work 12.99 ms | at rest: missed 0.00 %, samples  254 | others at most 0.2 % of the card
+first  pair 4  now    moving: missed 0.00 %, 95 % within 17.11 ms, picture 1440 x  768, own work 12.81 ms | at rest: missed 0.00 %, samples  260 | others at most 0.2 % of the card
+
+# Via
+first  pair 1  before moving: missed 0.00 %, 95 % within 16.93 ms, picture 1680 x  896, own work 11.42 ms | at rest: missed 0.00 %, samples  245 | others at most 0.2 % of the card
+first  pair 1  now    moving: missed 1.09 %, 95 % within 17.61 ms, picture 1440 x  768, own work  9.99 ms | at rest: missed 0.00 %, samples  225 | others at most 0.3 % of the card
+first  pair 2  before moving: missed 0.02 %, 95 % within 18.64 ms, picture 1680 x  896, own work 11.61 ms | at rest: missed 0.00 %, samples  244 | others at most 0.2 % of the card
+first  pair 2  now    moving: missed 3.92 %, 95 % within 21.54 ms, picture  720 x  384, own work  5.32 ms | at rest: missed 0.08 %, samples  253 | others at most 4.2 % of the card
+first  pair 3  before moving: missed 0.00 %, 95 % within 16.92 ms, picture 1680 x  896, own work 11.98 ms | at rest: missed 0.00 %, samples  246 | others at most 0.2 % of the card
+first  pair 3  now    moving: missed 0.00 %, 95 % within 16.85 ms, picture 1680 x  896, own work 11.13 ms | at rest: missed 0.00 %, samples  251 | others at most 0.2 % of the card
+first  pair 4  before moving: missed 0.01 %, 95 % within 17.01 ms, picture 1440 x  768, own work  9.15 ms | at rest: missed 0.00 %, samples  244 | others at most 0.2 % of the card
+first  pair 4  now    moving: missed 0.56 %, 95 % within 17.15 ms, picture 1440 x  768, own work  8.25 ms | at rest: missed 0.00 %, samples  254 | others at most 0.2 % of the card
+second pair 1  before moving: missed 0.00 %, 95 % within 16.85 ms, picture 1440 x  768, own work  9.16 ms | at rest: missed 0.33 %, samples  239 | others at most 0.2 % of the card, processor 90 % busy
+second pair 1  now    moving: missed 0.00 %, 95 % within 17.04 ms, picture 1680 x  896, own work 11.23 ms | at rest: missed 0.32 %, samples  248 | others at most 0.2 % of the card, processor 80 % busy
+second pair 2  before moving: missed 0.00 %, 95 % within 16.90 ms, picture 1680 x  896, own work  9.66 ms | at rest: missed 0.00 %, samples  242 | others at most 0.2 % of the card, processor 49 % busy
+second pair 2  now    moving: missed 0.00 %, 95 % within 16.87 ms, picture 1680 x  896, own work 11.24 ms | at rest: missed 0.00 %, samples  251 | others at most 0.2 % of the card, processor 37 % busy
+second pair 3  before moving: missed 0.00 %, 95 % within 16.94 ms, picture 1440 x  768, own work  9.27 ms | at rest: missed 0.00 %, samples  242 | others at most 0.2 % of the card, processor 99 % busy
+second pair 3  now    moving: missed 0.00 %, 95 % within 16.89 ms, picture 1440 x  768, own work  8.65 ms | at rest: missed 0.00 %, samples  249 | others at most 0.3 % of the card, processor 96 % busy
+second pair 4  before moving: missed 1.10 %, 95 % within 17.00 ms, picture 1440 x  768, own work  9.16 ms | at rest: missed 0.00 %, samples  248 | others at most 0.2 % of the card, processor 96 % busy
+second pair 4  now    moving: missed 0.54 %, 95 % within 17.08 ms, picture 1440 x  768, own work  8.71 ms | at rest: missed 0.00 %, samples  246 | others at most 0.2 % of the card, processor 97 % busy
+second pair 5  before moving: missed 0.00 %, 95 % within 16.87 ms, picture 1440 x  768, own work  9.10 ms | at rest: missed 0.00 %, samples  237 | others at most 0.2 % of the card, processor 81 % busy
+second pair 5  now    moving: missed 0.00 %, 95 % within 16.90 ms, picture 1440 x  768, own work  8.62 ms | at rest: missed 0.33 %, samples  246 | others at most 0.2 % of the card, processor 90 % busy
+second pair 6  before moving: missed 0.00 %, 95 % within 16.94 ms, picture 1440 x  768, own work  9.47 ms | at rest: missed 0.00 %, samples  241 | others at most 0.1 % of the card, processor 29 % busy
+second pair 6  now    moving: missed 0.82 %, 95 % within 16.92 ms, picture 1680 x  896, own work 11.24 ms | at rest: missed 0.00 %, samples  252 | others at most 4.7 % of the card, processor 44 % busy
+
+# Return plane from below
+first  pair 1  before moving: missed 0.01 %, 95 % within 17.11 ms, picture 1920 x 1024, own work 13.94 ms | at rest: missed 0.00 %, samples  612 | others at most 0.2 % of the card
+first  pair 1  now    moving: missed 0.00 %, 95 % within 17.25 ms, picture 1920 x 1024, own work 14.34 ms | at rest: missed 0.00 %, samples  600 | others at most 0.2 % of the card
+first  pair 2  before moving: missed 0.03 %, 95 % within 16.96 ms, picture 1920 x 1024, own work 13.68 ms | at rest: missed 0.00 %, samples  610 | others at most 0.2 % of the card
+first  pair 2  now    moving: missed 2.22 %, 95 % within 19.06 ms, picture 1680 x  896, own work  9.79 ms | at rest: missed 0.00 %, samples  579 | others at most 0.3 % of the card
+first  pair 3  before moving: missed 0.00 %, 95 % within 16.86 ms, picture 1920 x 1024, own work 12.39 ms | at rest: missed 0.00 %, samples  645 | others at most 0.2 % of the card
+first  pair 3  now    moving: missed 0.00 %, 95 % within 16.89 ms, picture 1920 x 1024, own work 12.39 ms | at rest: missed 0.00 %, samples  644 | others at most 0.2 % of the card
+first  pair 4  before moving: missed 0.00 %, 95 % within 16.95 ms, picture 1920 x 1024, own work 12.58 ms | at rest: missed 0.00 %, samples  646 | others at most 0.2 % of the card
+first  pair 4  now    moving: missed 0.00 %, 95 % within 16.82 ms, picture 1920 x 1024, own work 12.39 ms | at rest: missed 0.00 %, samples  646 | others at most 0.2 % of the card
+second pair 1  before moving: missed 0.00 %, 95 % within 17.11 ms, picture 1920 x 1024, own work 13.57 ms | at rest: missed 0.00 %, samples  621 | others at most 1.6 % of the card, processor 57 % busy
+second pair 1  now    moving: missed 0.00 %, 95 % within 17.11 ms, picture 1920 x 1024, own work 12.40 ms | at rest: missed 0.16 %, samples  585 | others at most 3.4 % of the card, processor 80 % busy
+second pair 2  before moving: missed 0.00 %, 95 % within 16.89 ms, picture 1920 x 1024, own work 12.32 ms | at rest: missed 0.16 %, samples  644 | others at most 0.2 % of the card, processor 20 % busy
+second pair 2  now    moving: missed 0.00 %, 95 % within 17.00 ms, picture 1680 x  896, own work 10.32 ms | at rest: missed 0.00 %, samples  577 | others at most 0.2 % of the card, processor 86 % busy
+second pair 3  before moving: missed 0.00 %, 95 % within 16.93 ms, picture 1920 x 1024, own work 13.63 ms | at rest: missed 0.00 %, samples  610 | others at most 0.2 % of the card, processor 92 % busy
+second pair 3  now    moving: missed 0.28 %, 95 % within 17.02 ms, picture 1920 x 1024, own work 13.92 ms | at rest: missed 0.00 %, samples  610 | others at most 0.2 % of the card, processor 90 % busy
+second pair 4  before moving: missed 0.28 %, 95 % within 17.01 ms, picture 1440 x  768, own work  7.66 ms | at rest: missed 0.01 %, samples  602 | others at most 0.2 % of the card, processor 94 % busy
+second pair 4  now    moving: missed 1.38 %, 95 % within 16.97 ms, picture 1680 x  896, own work  9.93 ms | at rest: missed 0.17 %, samples  589 | others at most 0.2 % of the card, processor 96 % busy
+second pair 5  before moving: missed 0.00 %, 95 % within 16.99 ms, picture 1680 x  896, own work 10.07 ms | at rest: missed 0.00 %, samples  592 | others at most 0.2 % of the card, processor 96 % busy
+second pair 5  now    moving: missed 0.00 %, 95 % within 16.97 ms, picture 1920 x 1024, own work 14.22 ms | at rest: missed 0.16 %, samples  612 | others at most 0.2 % of the card, processor 98 % busy
+second pair 6  before moving: missed 0.55 %, 95 % within 17.02 ms, picture 1920 x 1024, own work 13.25 ms | at rest: missed 0.16 %, samples  587 | others at most 0.1 % of the card, processor 98 % busy
+second pair 6  now    moving: missed 0.82 %, 95 % within 17.04 ms, picture 1440 x  768, own work  7.68 ms | at rest: missed 0.16 %, samples  583 | others at most 0.2 % of the card, processor 96 % busy
+third  pair 0  before moving: missed 0.00 %, 95 % within 17.17 ms, picture 1920 x 1024, own work 13.20 ms | at rest: missed 0.00 %, samples  616 | others at most 0.2 % of the card, processor 94 % busy
+third  pair 0  now    moving: missed 0.00 %, 95 % within 16.84 ms, picture 1920 x 1024, own work 12.38 ms | at rest: missed 0.00 %, samples  653 | others at most 0.2 % of the card, processor 72 % busy
+third  pair 1  before moving: missed 0.00 %, 95 % within 16.76 ms, picture 1920 x 1024, own work 12.33 ms | at rest: missed 0.00 %, samples  612 | others at most 0.2 % of the card, processor 75 % busy
+third  pair 1  now    moving: missed 0.01 %, 95 % within 16.99 ms, picture 1920 x 1024, own work 12.38 ms | at rest: missed 0.00 %, samples  606 | others at most 0.2 % of the card, processor 80 % busy
+third  pair 2  before moving: missed 0.01 %, 95 % within 17.16 ms, picture 1920 x 1024, own work 13.43 ms | at rest: missed 0.00 %, samples  615 | others at most 0.2 % of the card, processor 85 % busy
+third  pair 2  now    moving: missed 0.01 %, 95 % within 17.09 ms, picture 1920 x 1024, own work 13.31 ms | at rest: missed 0.00 %, samples  613 | others at most 0.2 % of the card, processor 82 % busy
+third  pair 3  before moving: missed 0.00 %, 95 % within 17.17 ms, picture 1920 x 1024, own work 13.37 ms | at rest: missed 0.49 %, samples  613 | others at most 0.3 % of the card, processor 85 % busy
+third  pair 3  now    moving: missed 0.00 %, 95 % within 17.14 ms, picture 1680 x  896, own work  9.83 ms | at rest: missed 0.00 %, samples  604 | others at most 0.2 % of the card, processor 80 % busy
+third  pair 4  before moving: missed 0.00 %, 95 % within 16.83 ms, picture 1920 x 1024, own work 13.60 ms | at rest: missed 0.00 %, samples  604 | others at most 0.2 % of the card, processor 85 % busy
+third  pair 4  now    moving: missed 0.00 %, 95 % within 17.04 ms, picture 1920 x 1024, own work 13.30 ms | at rest: missed 0.00 %, samples  610 | others at most 0.2 % of the card, processor 76 % busy
+third  pair 5  before moving: missed 0.00 %, 95 % within 17.12 ms, picture 1920 x 1024, own work 13.60 ms | at rest: missed 0.00 %, samples  613 | others at most 0.2 % of the card, processor 86 % busy
+third  pair 5  now    moving: missed 0.00 %, 95 % within 17.00 ms, picture 1920 x 1024, own work 13.43 ms | at rest: missed 0.00 %, samples  608 | others at most 0.2 % of the card, processor 84 % busy
+third  pair 6  before moving: missed 0.00 %, 95 % within 17.10 ms, picture 1920 x 1024, own work 13.34 ms | at rest: missed 0.00 %, samples  609 | others at most 0.2 % of the card, processor 86 % busy
+third  pair 6  now    moving: missed 0.00 %, 95 % within 17.17 ms, picture 1920 x 1024, own work 13.49 ms | at rest: missed 0.01 %, samples  612 | others at most 0.2 % of the card, processor 84 % busy
+third  pair 7  before moving: missed 0.00 %, 95 % within 16.91 ms, picture 1920 x 1024, own work 12.59 ms | at rest: missed 0.00 %, samples  644 | others at most 0.2 % of the card, processor 39 % busy
+third  pair 7  now    moving: missed 0.00 %, 95 % within 16.94 ms, picture 1920 x 1024, own work 12.39 ms | at rest: missed 0.00 %, samples  641 | others at most 0.2 % of the card, processor 30 % busy
+third  pair 8  before moving: missed 0.00 %, 95 % within 16.89 ms, picture 1920 x 1024, own work 12.51 ms | at rest: missed 0.00 %, samples  634 | others at most 0.2 % of the card, processor 28 % busy
+third  pair 8  now    moving: missed 0.01 %, 95 % within 16.89 ms, picture 1920 x 1024, own work 12.42 ms | at rest: missed 0.00 %, samples  629 | others at most 0.2 % of the card, processor 32 % busy
+third  pair 9  before moving: missed 0.00 %, 95 % within 16.88 ms, picture 1920 x 1024, own work 12.50 ms | at rest: missed 0.00 %, samples  641 | others at most 0.2 % of the card, processor 44 % busy
+third  pair 9  now    moving: missed 0.00 %, 95 % within 16.89 ms, picture 1920 x 1024, own work 12.41 ms | at rest: missed 0.00 %, samples  640 | others at most 0.2 % of the card, processor 39 % busy
+
+# Package contact
+first  pair 1  before moving: missed 0.00 %, 95 % within 17.01 ms, picture 1200 x  640, own work  9.69 ms | at rest: missed 0.00 %, samples  169 | others at most 2.9 % of the card
+first  pair 1  now    moving: missed 0.00 %, 95 % within 16.92 ms, picture 1200 x  640, own work  8.83 ms | at rest: missed 0.00 %, samples  188 | others at most 0.2 % of the card
+first  pair 2  before moving: missed 0.00 %, 95 % within 16.90 ms, picture 1200 x  640, own work  9.84 ms | at rest: missed 0.01 %, samples  171 | others at most 0.3 % of the card
+first  pair 2  now    moving: missed 1.09 %, 95 % within 18.34 ms, picture 1200 x  640, own work  8.85 ms | at rest: missed 0.99 %, samples  181 | others at most 0.2 % of the card
+first  pair 3  before moving: missed 0.00 %, 95 % within 16.85 ms, picture 1200 x  640, own work  9.78 ms | at rest: missed 0.04 %, samples  170 | others at most 0.2 % of the card
+first  pair 3  now    moving: missed 0.00 %, 95 % within 16.83 ms, picture 1440 x  768, own work 11.78 ms | at rest: missed 0.00 %, samples  188 | others at most 3.5 % of the card
+first  pair 4  before moving: missed 0.00 %, 95 % within 17.07 ms, picture 1200 x  640, own work  9.90 ms | at rest: missed 0.00 %, samples  168 | others at most 0.2 % of the card
+first  pair 4  now    moving: missed 0.00 %, 95 % within 17.09 ms, picture 1440 x  768, own work 11.59 ms | at rest: missed 0.00 %, samples  186 | others at most 0.2 % of the card
+second pair 1  before moving: missed 0.00 %, 95 % within 16.84 ms, picture 1200 x  640, own work  9.73 ms | at rest: missed 0.00 %, samples  171 | others at most 0.2 % of the card, processor 77 % busy
+second pair 1  now    moving: missed 0.00 %, 95 % within 16.79 ms, picture 1440 x  768, own work 11.38 ms | at rest: missed 0.00 %, samples  191 | others at most 0.2 % of the card, processor 75 % busy
+second pair 2  before moving: missed 1.37 %, 95 % within 16.90 ms, picture  960 x  512, own work  7.18 ms | at rest: missed 0.33 %, samples  163 | others at most 1.8 % of the card, processor 90 % busy
+second pair 2  now    moving: missed 0.00 %, 95 % within 16.92 ms, picture  480 x  256, own work  6.23 ms | at rest: missed 0.33 %, samples  181 | others at most 0.2 % of the card, processor 83 % busy
+second pair 3  before moving: missed 0.00 %, 95 % within 16.92 ms, picture 1200 x  640, own work  9.93 ms | at rest: missed 0.00 %, samples  169 | others at most 0.2 % of the card, processor 95 % busy
+second pair 3  now    moving: missed 0.56 %, 95 % within 16.95 ms, picture  960 x  512, own work  6.81 ms | at rest: missed 0.00 %, samples  188 | others at most 0.2 % of the card, processor 96 % busy
+second pair 4  before moving: missed 0.00 %, 95 % within 16.99 ms, picture 1200 x  640, own work 10.00 ms | at rest: missed 0.00 %, samples  169 | others at most 0.2 % of the card, processor 96 % busy
+second pair 4  now    moving: missed 0.28 %, 95 % within 17.01 ms, picture 1200 x  640, own work  8.78 ms | at rest: missed 0.00 %, samples  188 | others at most 0.2 % of the card, processor 96 % busy
+second pair 5  before moving: missed 0.00 %, 95 % within 16.83 ms, picture 1200 x  640, own work  9.79 ms | at rest: missed 0.00 %, samples  170 | others at most 0.2 % of the card, processor 89 % busy
+second pair 5  now    moving: missed 0.00 %, 95 % within 16.88 ms, picture 1200 x  640, own work  9.35 ms | at rest: missed 0.00 %, samples  187 | others at most 0.2 % of the card, processor 95 % busy
+second pair 6  before moving: missed 0.00 %, 95 % within 16.97 ms, picture 1200 x  640, own work  9.38 ms | at rest: missed 0.33 %, samples  167 | others at most 0.3 % of the card, processor 96 % busy
+second pair 6  now    moving: missed 0.27 %, 95 % within 17.09 ms, picture 1200 x  640, own work  8.69 ms | at rest: missed 0.00 %, samples  188 | others at most 0.2 % of the card, processor 96 % busy
+
+# Memory array
+first  pair 1  before moving: missed 0.00 %, 95 % within 17.60 ms, picture 1920 x 1024, own work 10.22 ms | at rest: missed 0.00 %, samples 1024 | others at most 0.3 % of the card
+first  pair 1  now    moving: missed 0.00 %, 95 % within 16.94 ms, picture 1920 x 1024, own work 10.29 ms | at rest: missed 0.00 %, samples 1024 | others at most 0.2 % of the card
+first  pair 2  before moving: missed 0.01 %, 95 % within 18.79 ms, picture 1920 x 1024, own work 10.23 ms | at rest: missed 0.00 %, samples 1024 | others at most 0.2 % of the card
+first  pair 2  now    moving: missed 0.00 %, 95 % within 18.73 ms, picture 1920 x 1024, own work 10.09 ms | at rest: missed 0.00 %, samples 1026 | others at most 0.2 % of the card
+
+# Memory array, volts
+first  pair 1  before moving: missed 0.00 %, 95 % within 17.04 ms, picture 1920 x 1024, own work 10.51 ms | at rest: missed 0.00 %, samples 1025 | others at most 0.3 % of the card
+first  pair 1  now    moving: missed 0.00 %, 95 % within 16.92 ms, picture 1920 x 1024, own work 10.37 ms | at rest: missed 0.00 %, samples 1024 | others at most 0.2 % of the card
+first  pair 2  before moving: missed 0.51 %, 95 % within 18.57 ms, picture 1920 x 1024, own work 10.51 ms | at rest: missed 0.00 %, samples 1026 | others at most 0.2 % of the card
+first  pair 2  now    moving: missed 0.25 %, 95 % within 19.04 ms, picture 1920 x 1024, own work 10.57 ms | at rest: missed 0.00 %, samples 1025 | others at most 0.2 % of the card
+
+# Memory cell
+first  pair 1  before moving: missed 0.00 %, 95 % within 17.13 ms, picture 1920 x 1024, own work 13.15 ms | at rest: missed 0.16 %, samples  563 | others at most 0.2 % of the card
+first  pair 1  now    moving: missed 0.00 %, 95 % within 16.87 ms, picture 1920 x 1024, own work 13.38 ms | at rest: missed 0.33 %, samples  557 | others at most 0.4 % of the card
+first  pair 2  before moving: missed 1.06 %, 95 % within 18.58 ms, picture 1440 x  768, own work  7.49 ms | at rest: missed 0.17 %, samples  555 | others at most 0.2 % of the card
+first  pair 2  now    moving: missed 0.00 %, 95 % within 18.33 ms, picture 1920 x 1024, own work 13.14 ms | at rest: missed 0.14 %, samples  558 | others at most 0.2 % of the card
+second pair 1  before moving: missed 0.00 %, 95 % within 16.90 ms, picture 1920 x 1024, own work 12.22 ms | at rest: missed 0.00 %, samples  581 | others at most 2.5 % of the card, processor 38 % busy
+second pair 1  now    moving: missed 0.00 %, 95 % within 16.89 ms, picture 1920 x 1024, own work 12.32 ms | at rest: missed 0.00 %, samples  579 | others at most 3.1 % of the card, processor 46 % busy
+second pair 2  before moving: missed 0.00 %, 95 % within 17.06 ms, picture 1920 x 1024, own work 12.18 ms | at rest: missed 0.00 %, samples  584 | others at most 0.2 % of the card, processor 54 % busy
+second pair 2  now    moving: missed 0.00 %, 95 % within 17.01 ms, picture 1920 x 1024, own work 12.21 ms | at rest: missed 0.00 %, samples  585 | others at most 0.2 % of the card, processor 52 % busy
+
+# Memory cell, volts
+first  pair 1  before moving: missed 0.27 %, 95 % within 16.93 ms, picture 1920 x 1024, own work 13.02 ms | at rest: missed 0.00 %, samples  571 | others at most 0.2 % of the card
+first  pair 1  now    moving: missed 0.82 %, 95 % within 17.34 ms, picture 1440 x  768, own work  7.49 ms | at rest: missed 0.17 %, samples  566 | others at most 0.4 % of the card
+first  pair 2  before moving: missed 0.00 %, 95 % within 18.62 ms, picture 1920 x 1024, own work 12.94 ms | at rest: missed 0.02 %, samples  575 | others at most 0.2 % of the card
+first  pair 2  now    moving: missed 0.29 %, 95 % within 18.63 ms, picture 1920 x 1024, own work 12.81 ms | at rest: missed 0.15 %, samples  564 | others at most 0.2 % of the card
+second pair 1  before moving: missed 0.00 %, 95 % within 16.90 ms, picture 1920 x 1024, own work 12.19 ms | at rest: missed 0.17 %, samples  587 | others at most 2.5 % of the card, processor 38 % busy
+second pair 1  now    moving: missed 0.00 %, 95 % within 16.92 ms, picture 1920 x 1024, own work 12.29 ms | at rest: missed 0.00 %, samples  586 | others at most 3.1 % of the card, processor 46 % busy
+second pair 2  before moving: missed 0.00 %, 95 % within 17.04 ms, picture 1920 x 1024, own work 12.08 ms | at rest: missed 0.00 %, samples  584 | others at most 0.2 % of the card, processor 54 % busy
+second pair 2  now    moving: missed 0.00 %, 95 % within 16.82 ms, picture 1920 x 1024, own work 12.19 ms | at rest: missed 0.00 %, samples  591 | others at most 0.2 % of the card, processor 52 % busy

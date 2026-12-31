@@ -1728,6 +1728,14 @@
       ]
     },
     {
+      "name": "Coblentz and Stair 1930, Bureau of Standards Journal of Research 4, 189",
+      "licence": "public domain (work of the United States government)",
+      "use_": "reflectance of polished tin in visible light, read off a drawn curve",
+      "files": [
+        "bench/E05/look/nk/Sn_reflectance_Coblentz-1930.txt"
+      ]
+    },
+    {
       "name": "PCB-Vision, Arbash and others 2024, https://zenodo.org/records/10617721",
       "licence": "CC-BY-4.0",
       "use_": "middle spectra of surfaces on 18 real boards, derived from the published data; the mask and the moulding compound are fitted to them",

@@ -1,24 +1,29 @@
 | Surface | Property | Value | Level | Source |
 |---|---|---|---|---|
-| Solder mask | colour | absorbs 57.3, 8.5 and 14.2 per mm of red, green and blue; copper under it loses no light in its pits | fitted to measured spectra | [Arbash and others 2024, PCB-Vision: spectra of real boards, CC BY 4.0](https://zenodo.org/records/10617721) |
+| Solder mask | colour | absorbs 34.5, 6.7 and 16.9 per mm of red, green and blue; copper under it loses no light in its pits | fitted to measured spectra | [Arbash and others 2024, PCB-Vision: spectra of real boards, CC BY 4.0](https://zenodo.org/records/10617721) |
+| Solder mask | light of its own pigment | 0.8 per mm thrown back at 550 nm, less in red and more in blue as particles far smaller than a wavelength do | chosen | [between two boards of the same spectra, which ask for 0.8 and for about 2](https://zenodo.org/records/10617721) |
 | Solder mask | gloss | index 1.52, roughness 0.03 | chosen | usual for a cured epoxy |
-| Solder mask | height | 30 µm over laminate, evened out over 42 µm, a check of 0.35 µm over the cloth, waves of 0.5 µm over 2.6 mm, sunk into closed vias by a third of their radius | chosen | matched by eye to photographs of boards; no measurement of the waves was found |
+| Solder mask | thickness | 21 µm on a track 0.2 mm wide, 25 on 0.4 mm, 35 on wide copper, 14 to 20 at its edges, 45 to 53 beside it | calculated | [levelling of a wet coat, set on a section of Grosshardt and others 2019; three other sections are met to 31, -16 and 76 %](https://doi.org/10.1186/s42649-019-0009-1) |
+| Solder mask | waves | a check of 0.35 µm over the cloth, waves of 0.5 µm over 2.6 mm, sunk into closed vias by a third of their radius | chosen | matched by eye to photographs of boards; no measurement of the waves was found |
 | Dust | all | grey flakes 60 to 160 µm wide, one on every 15 mm², none on the slopes beside copper | chosen | what settles on a board in an ordinary room |
 | Laminate | glass cloth | style 2116, 60 by 58 yarns per inch, 94 µm; style 7628, 44 by 31 yarns per inch, 173 µm | from a data sheet | [Isola, Glass Fabric, April 2022](https://www.isola-group.com/wp-content/uploads/Isola-Glass-Fabric-04_2022.pdf) |
 | Laminate | glass filaments | 7 µm in 2116, 9 µm in 7628 | from a data sheet | [ASTM D578, filament letters E and G](https://cdn.standards.iteh.ai/samples/2823/c55d8d4af2ff42d88dfeedebc004524c/ASTM-D578-00.pdf) |
-| Laminate | colours, yarn shape | yarns fill 0.90 of their pitch | chosen | matched by eye to photographs of polished sections |
+| Laminate | colours on a cut face, yarn shape | yarns fill 0.90 of their pitch | chosen | matched by eye to photographs of polished sections |
+| Laminate | colour from above | 0.39, 0.34, 0.14 below its skin over glass; light that wanders under copper beside it is lost, all but 4, 7 and 38 % where copper lies all around | chosen | [red and green set on a photograph of edge contacts by D-Kuru with a calculation of the wandering light, blue by eye](https://commons.wikimedia.org/wiki/File:Sapphire_Radeon_HD_5870_%E2%80%93_CrossFire_connection_PNr%C2%B00312.jpg) |
+| Drilled wall | roughness | 14 µm from its highest to its lowest place over the board's thickness, in waves of 31 and 5 µm | chosen | [two thirds of a drill maker's 20.9 µm, because photographs of sections show less](https://www.uniontool.co.jp/en/product/drill_router/technical_info/evaluation/inner_wall.html) |
 | Copper | colour | refractive index of copper | measured | [Johnson and Christy 1972](https://refractiveindex.info) |
 | Copper | colour of its oxide | refractive index of cuprous oxide | measured | [Querry 1985](https://refractiveindex.info) |
 | Copper | oxide thickness | 10 nm | chosen | days in air |
 | Copper | sloped sides | etch factor 3.3 | from a data sheet | [JLCPCB, etch factor 2.5 to 3.5](https://jlcpcb.com/blog/how-etch-factor-controls-pcb-trace-width) |
-| Copper | toothed edges | waves of 1.5 µm over 31 µm and 1.3 µm over 5 µm | chosen | [sized after foil with Rz of 3 to 4 µm, JX JTCS](https://insulectro.com/wp-content/uploads/2023/08/JX-JTCS-P1-Grade-3-foil-TDS.pdf) |
-| Copper | gloss, grain, line between foil and plating | roughness 0.11 where polished, 0.34 in a drilled hole; line 0.55 µm wide, half way up | chosen | matched by eye to photographs of polished sections |
+| Copper | teeth on the side that is bonded | 5.7 µm high (Rz), 5 µm apart | from a data sheet | [35 µm foil with Rz of 5 to 6 µm, JX JTCS-P1; the distance is chosen](https://insulectro.com/wp-content/uploads/2023/08/JX-JTCS-P1-Grade-3-foil-TDS.pdf) |
+| Copper | etched edges | stray by 1.5 µm over 31 µm and 0.7 µm over 5 µm | chosen | matched by eye to photographs of polished sections |
+| Copper | gloss, grain, line between foil and plating | roughness 0.11 where polished, 0.34 in a drilled hole and on the bonded side; line 0.55 µm wide, half way up | chosen | matched by eye to photographs of polished sections |
 | Pad finish | colour | refractive index of gold | measured | [Johnson and Christy 1972](https://refractiveindex.info) |
 | Pad finish | layers | ENIG: 3 to 6 µm of nickel under at least 0.05 µm of gold | from a data sheet | [IPC-4552](https://webstore.ansi.org/preview-pages/IPC/preview_IPC-4552A.pdf) |
 | Pad finish | grain and waves | roughness 0.20, in the hole 0.17 | chosen | matched by eye to photographs of boards |
 | Legend | all | white, 14 µm thick, rim 12 µm wide | chosen | matched by eye to photographs of boards |
-| Solder and tin | colour | refractive index of tin, continued from 730 nm into visible light | chosen | [Golovashkin and Motulevich 1964 measured from 730 nm on](https://refractiveindex.info) |
-| Solder and tin | fillets, grain and gloss | concave, roughness 0.05; tin ends 0.13, rounded by 120 µm on a 0.8 mm body | chosen | matched by eye to photographs of boards |
+| Solder and tin | colour | reflectance of freshly polished tin: 0.750 0.713 0.592, level beyond 600 nm | measured | [Coblentz and Stair 1930, read off figure 3](https://nvlpubs.nist.gov/nistpubs/jres/4/jresv4n2p189_A2b.pdf) |
+| Solder and tin | fillets, grain and gloss | concave, roughness 0.05; tin ends 0.13, rounded by 120 µm on a 0.8 mm body, their rim 64 µm farther back at the sides | chosen | matched by eye to photographs of boards |
 | Solder and tin | dots and grey seam on a cut face | dots 3.6 µm apart where the solder froze last, a seam of copper and tin 3 µm thick at the pads | chosen | [matched by eye to figure 5b of Daszki and Gourlay 2020](https://doi.org/10.1007/s11664-020-08508-w) |
 | Capacitor body | all | brown ceramic, corners rounded by 68 µm on a 0.8 mm body | chosen | matched by eye to photographs of boards |
 | Moulding compound | filler grain | 5 to 30 µm | from a data sheet | [Momentive, spherical silica](https://www.momentivetech.com/products/ceramics/ceramic-powders-solids/ceramic-powders/spherical-oxide-powders/spherical-silica) |

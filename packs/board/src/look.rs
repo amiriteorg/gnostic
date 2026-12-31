@@ -86,10 +86,10 @@ const INSULATORS: [&str; 2] = [
     "the lower end of 10 to 20 nm for insulators after Seiler",
     "https://www.globalsino.com/EM/page4799.html",
 ];
-const RESINS: &[Stuff] = &[Mask, Prepreg, Core, Substrate, Mould, Ink, Mark, Table];
+const RESINS: &[Stuff] = &[Mask, Prepreg, Core, Substrate, Mould, Case, Ink, Mark, Table];
 
 const FR4: &[Stuff] = &[Prepreg, Core];
-const BARE: &[Stuff] = &[Copper, Wall];
+const BARE: &[Stuff] = &[Copper, Wall, Teeth];
 const PLATED: &[Stuff] = &[Gold, Lining];
 const JOINED: &[Stuff] = &[Solder, Tin];
 const DIE: &[Stuff] = &[Face, Cells];
@@ -100,9 +100,17 @@ pub static CARDS: &[Card] = &[
         "Solder mask",
         &[Mask],
         "colour",
-        "absorbs 57.3, 8.5 and 14.2 per mm of red, green and blue; copper under it loses no light in its pits",
+        "absorbs 34.5, 6.7 and 16.9 per mm of red, green and blue; copper under it loses no light in its pits",
         Fitted,
         BOARDS,
+    ),
+    card(
+        "Solder mask",
+        &[Mask],
+        "light of its own pigment",
+        "0.8 per mm thrown back at 550 nm, less in red and more in blue as particles far smaller than a wavelength do",
+        Chosen,
+        ["between two boards of the same spectra, which ask for 0.8 and for about 2", BOARDS[1]],
     ),
     card(
         "Solder mask",
@@ -115,8 +123,19 @@ pub static CARDS: &[Card] = &[
     card(
         "Solder mask",
         &[Mask],
-        "height",
-        "30 µm over laminate, evened out over 42 µm, a check of 0.35 µm over the cloth, waves of 0.5 µm over 2.6 mm, sunk into closed vias by a third of their radius",
+        "thickness",
+        "21 µm on a track 0.2 mm wide, 25 on 0.4 mm, 35 on wide copper, 14 to 20 at its edges, 45 to 53 beside it",
+        Calculated,
+        [
+            "levelling of a wet coat, set on a section of Grosshardt and others 2019; three other sections are met to 31, -16 and 76 %",
+            "https://doi.org/10.1186/s42649-019-0009-1",
+        ],
+    ),
+    card(
+        "Solder mask",
+        &[Mask],
+        "waves",
+        "a check of 0.35 µm over the cloth, waves of 0.5 µm over 2.6 mm, sunk into closed vias by a third of their radius",
         Chosen,
         ["matched by eye to photographs of boards; no measurement of the waves was found", ""],
     ),
@@ -150,7 +169,36 @@ pub static CARDS: &[Card] = &[
             "https://cdn.standards.iteh.ai/samples/2823/c55d8d4af2ff42d88dfeedebc004524c/ASTM-D578-00.pdf",
         ],
     ),
-    card("Laminate", FR4, "colours, yarn shape", "yarns fill 0.90 of their pitch", Chosen, [SECTIONS, ""]),
+    card(
+        "Laminate",
+        FR4,
+        "colours on a cut face, yarn shape",
+        "yarns fill 0.90 of their pitch",
+        Chosen,
+        [SECTIONS, ""],
+    ),
+    card(
+        "Laminate",
+        FR4,
+        "colour from above",
+        "0.39, 0.34, 0.14 below its skin over glass; light that wanders under copper beside it is lost, all but 4, 7 and 38 % where copper lies all around",
+        Chosen,
+        [
+            "red and green set on a photograph of edge contacts by D-Kuru with a calculation of the wandering light, blue by eye",
+            "https://commons.wikimedia.org/wiki/File:Sapphire_Radeon_HD_5870_%E2%80%93_CrossFire_connection_PNr%C2%B00312.jpg",
+        ],
+    ),
+    card(
+        "Drilled wall",
+        &[Prepreg, Core, Wall, Lining],
+        "roughness",
+        "14 µm from its highest to its lowest place over the board's thickness, in waves of 31 and 5 µm",
+        Chosen,
+        [
+            "two thirds of a drill maker's 20.9 µm, because photographs of sections show less",
+            "https://www.uniontool.co.jp/en/product/drill_router/technical_info/evaluation/inner_wall.html",
+        ],
+    ),
     card(
         "Copper",
         BARE,
@@ -182,19 +230,27 @@ pub static CARDS: &[Card] = &[
     card(
         "Copper",
         BARE,
-        "toothed edges",
-        "waves of 1.5 µm over 31 µm and 1.3 µm over 5 µm",
-        Chosen,
+        "teeth on the side that is bonded",
+        "5.7 µm high (Rz), 5 µm apart",
+        Sheet,
         [
-            "sized after foil with Rz of 3 to 4 µm, JX JTCS",
+            "35 µm foil with Rz of 5 to 6 µm, JX JTCS-P1; the distance is chosen",
             "https://insulectro.com/wp-content/uploads/2023/08/JX-JTCS-P1-Grade-3-foil-TDS.pdf",
         ],
     ),
     card(
         "Copper",
         BARE,
+        "etched edges",
+        "stray by 1.5 µm over 31 µm and 0.7 µm over 5 µm",
+        Chosen,
+        [SECTIONS, ""],
+    ),
+    card(
+        "Copper",
+        BARE,
         "gloss, grain, line between foil and plating",
-        "roughness 0.11 where polished, 0.34 in a drilled hole; line 0.55 µm wide, half way up",
+        "roughness 0.11 where polished, 0.34 in a drilled hole and on the bonded side; line 0.55 µm wide, half way up",
         Chosen,
         [SECTIONS, ""],
     ),
@@ -227,15 +283,18 @@ pub static CARDS: &[Card] = &[
         "Solder and tin",
         JOINED,
         "colour",
-        "refractive index of tin, continued from 730 nm into visible light",
-        Chosen,
-        ["Golovashkin and Motulevich 1964 measured from 730 nm on", DATABASE],
+        "reflectance of freshly polished tin: 0.750 0.713 0.592, level beyond 600 nm",
+        Measured,
+        [
+            "Coblentz and Stair 1930, read off figure 3",
+            "https://nvlpubs.nist.gov/nistpubs/jres/4/jresv4n2p189_A2b.pdf",
+        ],
     ),
     card(
         "Solder and tin",
         JOINED,
         "fillets, grain and gloss",
-        "concave, roughness 0.05; tin ends 0.13, rounded by 120 µm on a 0.8 mm body",
+        "concave, roughness 0.05; tin ends 0.13, rounded by 120 µm on a 0.8 mm body, their rim 64 µm farther back at the sides",
         Chosen,
         [PHOTOGRAPHS, ""],
     ),
@@ -260,7 +319,7 @@ pub static CARDS: &[Card] = &[
     ),
     card(
         "Moulding compound",
-        &[Mould, Mark],
+        &[Mould, Case, Mark],
         "filler grain",
         "5 to 30 µm",
         Sheet,
@@ -271,7 +330,7 @@ pub static CARDS: &[Card] = &[
     ),
     card(
         "Moulding compound",
-        &[Mould, Mark],
+        &[Case, Mark],
         "colour",
         "reflects 9.2 % below its skin; allowed by the boards are 8.9 to 13.9 %",
         Assumed,
@@ -279,7 +338,7 @@ pub static CARDS: &[Card] = &[
     ),
     card(
         "Moulding compound",
-        &[Mould, Mark],
+        &[Case, Mark],
         "gloss, laser marks",
         "roughness 0.42; marks reflect 30 % below their skin, roughness 0.60",
         Chosen,
@@ -472,7 +531,7 @@ pub static CARDS: &[Card] = &[
     ),
     beam(
         "Other metals under electrons",
-        &[Copper, Wall, Gold, Lining, Tin, Solder],
+        &[Copper, Wall, Teeth, Gold, Lining, Tin, Solder],
         "yield, escape depth",
         "copper 0.83, gold 0.94, tin 0.77 at 2 keV; 0.6, 0.5 and 1.0 nm. Others measured 0.59 to 1.12 for copper, 0.71 to 1.24 for gold",
         Measured,
@@ -569,22 +628,33 @@ mod tests {
     /// with all of it taken off: `bench/E05/look/photographs.md`. Ours lies between them both times.
     #[test]
     fn mask_and_compound_are_as_bright_as_on_real_boards() {
-        use gnostic_reference::{Matter, matter::fresnel_metal, surface::OVER_GLASS};
+        use gnostic_reference::matter::{Matter, fresnel_metal, kept_inside};
+        use gnostic_reference::surface::{OVER_GLASS, THERE_AND_BACK, darkened};
         let all = crate::scene::matters();
-        let Matter::Film { absorb, index, rough, .. } = all[Mask as usize] else { panic!("no film") };
-        let under =
-            |colour, thick: f64| Matter::Coated { colour, index, rough, veil: absorb.map(|a| a * thick) };
+        let Matter::Film { absorb, index, rough, own, .. } = all[Mask as usize] else { panic!("no film") };
+        // The mask over wide copper and beside it, as `dress::film` lays it, with the light of its own pigment.
+        let under = |below: [f64; 3], thick: f64| {
+            let veil = absorb.map(|a| a * thick);
+            let colour = [0, 1, 2].map(|k| below[k] + own[k] * ((THERE_AND_BACK * veil[k]).exp() - 1.0));
+            Matter::Coated { colour, index, rough, veil }
+        };
         let Matter::Conductor { eta, k, .. } = &all[Copper as usize] else { panic!("no metal") };
         let copper = [0, 1, 2].map(|c| fresnel_metal(1.0, eta[c], k[c]));
-        let (copper, laminate) =
-            (seen(&under(copper, 20e-6), 45.0)[1], seen(&under(OVER_GLASS, 30e-6), 45.0)[1]);
+        let glass = darkened(OVER_GLASS, kept_inside(1.5), 0.18);
+        let (copper, laminate) = (seen(&under(copper, 36e-6), 45.0), seen(&under(glass, 37e-6), 45.0));
+        // Laminate looks bluer than copper under the same mask, and a narrow track, with less mask on it, yellower.
+        let hue = |c: [f64; 3]| 120.0 + 60.0 * (c[2] - c[0]) / (c[1] - c[0].min(c[2]));
+        let track = seen(&under([0, 1, 2].map(|c| fresnel_metal(1.0, eta[c], k[c])), 20.7e-6), 45.0);
+        assert!((131.0..=164.0).contains(&hue(laminate)), "{}", hue(laminate));
+        assert!((6.0..=80.0).contains(&(hue(laminate) - hue(track))), "{}", hue(track));
+        let (copper, laminate) = (copper[1], laminate[1]);
         let within =
             |x: f64, boards: [[f64; 2]; 2]| boards.iter().all(|[low, high]| (*low..=*high).contains(&x));
         assert!(within(copper, [[0.132, 0.254], [0.117, 0.239]]), "{copper}");
         assert!(within(laminate, [[0.044, 0.132], [0.029, 0.116]]), "{laminate}");
         assert!(within(copper / laminate, [[1.48, 2.50], [1.55, 3.02]]), "{}", copper / laminate);
         for lamp in [30.0, 45.0] {
-            let c = seen(&all[Mould as usize], lamp);
+            let c = seen(&all[Case as usize], lamp);
             assert!(within(c[0], [[0.049, 0.122], [0.037, 0.111]]), "{c:?}");
             assert!(within(c[1], [[0.049, 0.127], [0.034, 0.112]]), "{c:?}");
             assert!(within(c[2], [[0.065, 0.147], [0.018, 0.100]]), "{c:?}");

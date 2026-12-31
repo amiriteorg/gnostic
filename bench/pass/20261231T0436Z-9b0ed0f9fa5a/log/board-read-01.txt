@@ -1,0 +1,46 @@
+pass  board-read-01  stored board numbers against fresh fields                  0.000000 , limit 1.0000e-9
+pass  board-read-01  five parts: pad voltage off by                             0.028304 mV, limit 1.000000
+pass  board-read-01  five parts: die supply off by                              0.010430 mV, limit 1.000000
+pass  board-read-01  five parts: cell voltage off by                            0.001822 mV, limit 1.000000
+pass  board-read-01  five parts: sensed or restored late by                     0.008312 ps, limit 5.000000
+pass  board-read-01  five parts: joules off by, of one cycle                    2.9380e-7 , limit 1.0000e-4
+pass  board-read-01  largest interface residual over its limit                  1.000000 , limit 1.000000
+pass  board-read-01  largest step error over its limit                          0.994222 , limit 1.000000
+pass  board-read-01  one window against two halves, over its limit              0.977059 , limit 1.000000
+pass  board-read-01  one read out of balance, of joules exchanged               3.1578e-7 , limit 0.001000
+pass  board-read-01  900 s out of balance, of joules exchanged                  4.9951e-5 , limit 0.001000
+pass  board-read-01  half the step moves the pad voltage by                     0.012195 mV, limit 1.000000
+pass  board-read-01  half the step moves sensing or restoring by                0.056867 ps, limit 5.000000
+pass  board-read-01  half the step moves the joules by                          5.6398e-7 , limit 0.001000
+pass  board-read-01  the same bits at 900 s as at 0 s                           yes
+pass  board-read-01  cycle model on cycles it never saw, of one cycle           7.1550e-5 , limit 1.0000e-4
+pass  board-read-01  no answer outside the model's range                        yes
+pass  board-read-01  hot air: cycle models solved on the way                    4.000000 , at least 2.000000
+pass  board-read-01  six cycles in a row against the steady one                 3.1683e-4 , limit 0.001000
+pass  board-read-01  cycle model against 80 solved cycles, of the rise          6.6552e-4 , limit 0.010000
+pass  board-read-01  which warmed the die by                                    8.202596 K, at least 5.000000
+pass  board-read-01  40 cycles against 80: error larger by                      1.624374 , expected 2.000000 within 0.400000
+pass  board-read-01  temperatures after 900 s off by                            5.9790e-7 K, limit 0.002000
+pass  board-read-01  temperatures after 3000 s off by                           4.2523e-7 K, limit 0.002000
+pass  board-read-01  insulated: temperatures off by                             1.8464e-4 K, limit 0.002000
+pass  board-read-01  insulated: warmth gained against heat put in               2.1736e-4 , limit 0.001000
+pass  board-read-01  insulated: heat given to the air                           0.000000 J, limit 0.000000
+pass  board-read-01  every read returned what was stored                        yes
+pass  board-read-01  more cooling: die cooler by                                1.237036 K, at least 1.000000
+pass  board-read-01  more cooling: margin after 64 ms higher by                 0.075137 mV, at least 0.010000
+pass  board-read-01  more cooling: a one holds longer by                        0.190692 s, at least 0.100000
+pass  board-read-01  cooling set back gives the base run again                  yes
+pass  board-read-01  with feedback the energy per read changes by               0.049158 , at least 0.010000
+pass  board-read-01  with feedback sensing moves by                             67.172892 ps, at least 5.000000
+pass  board-read-01  without feedback the circuit never changes                 yes
+pass  board-read-01  without feedback the die ends cooler by                    0.525165 K, at least 0.020000
+pass  board-read-01  DQ0 carries the bit that the amplifiers found, and it is received yes
+pass  board-read-01  an amplifier that finds the wrong bit sends the wrong bit  yes
+pass  board-read-01  a column read too early sends nothing                      yes
+pass  board-read-01  amplifiers have decided after                              10659.335133 ps, limit 14000.000000
+pass  board-read-01  DQ0: the bit is on its way for                             373.093461 ps, expected 373.020000 within 3.730200
+pass  board-read-01  DQ0: the bit arrives after the read began by               31873.093461 ps, expected 31873.020000 within 3.730200
+pass  board-read-01  DQ0: level in the middle of the bit                        293.409762 mV, expected 293.390000 within 2.933900
+pass  board-read-01  DQ0: before, on and after the bit off by                   0.067484 mV, limit 3.000000
+pass  board-read-01  runs with another workload are told apart                  yes
+45 of 45 gates passed. Source 9b0ed0f9

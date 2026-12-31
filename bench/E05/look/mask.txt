@@ -1,0 +1,18 @@
+# Published sections, um: on top of the track, at its edge
+Grosshardt and others 2019, set on this one        measured 14.7, 4.9  worked out 17.2, 5.1   +17 %
+Signal Integrity Journal 2018, tracks in a pair    measured 10.0       worked out 13.1, 6.9   +31 %
+Tang and others, IPC, table 1, first board         measured 20.0       worked out 16.8, 9.7   -16 %
+Tang and others, IPC, table 1, second board        measured 25.0       worked out 43.9, 36.0   +76 %
+
+# Our copper, 35 um high, under a coat of 35 um. In brackets the shortcut: bell curve 466 um wide, 0.597 of its curvature off
+tracks, um                     on the middle    8 um from the edge       most beside    off by
+one of 150                       19.9 (19.6)           14.1 (13.2)       44.5 (45.4)      0.42
+one of 200                       20.7 (20.9)           15.4 (14.6)       45.0 (46.1)      0.41
+one of 300                       22.9 (23.4)           17.8 (17.1)       47.6 (48.5)      0.40
+one of 400                       25.4 (25.7)           18.7 (18.2)       48.8 (49.6)      0.36
+one of 500                       27.8 (27.8)           20.4 (19.8)       50.4 (51.1)      0.31
+one of 1200                      36.7 (36.3)           19.9 (19.4)       49.7 (50.6)      0.38
+half a board                     35.3 (35.7)           19.8 (19.4)       49.7 (50.6)      0.30
+two of 200, 200 apart            23.9 (23.6)           17.2 (16.4)       49.5 (49.8)      0.49
+five of 200, 200 apart           26.2 (25.9)           20.5 (19.8)       50.8 (51.3)      0.75
+three of 500, 300 apart          27.9 (27.9)           22.7 (22.0)       53.1 (53.6)      0.41

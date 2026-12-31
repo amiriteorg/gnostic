@@ -36,6 +36,32 @@ fn close(stage: &Stage) -> Anchor {
     a.orbit.distance = 3e-6 / (0.5 * a.orbit.wide).tan();
     a
 }
+/// Places where shapes and surfaces are drawn that hardly show from the stops: the rough wall of a hole and the teeth of a foil
+/// on a cut, laminate between contacts, and the bowed rim of a capacitor's end.
+fn details(stage: &Stage) -> Result<Vec<Anchor>, String> {
+    let nearer = |stop: usize, name: &'static str, across: f64| {
+        let mut a = stage.anchors[stop].clone();
+        a.name = name;
+        a.orbit.distance = 0.5 * across / (0.5 * a.orbit.wide).tan();
+        a
+    };
+    let chip = &stage.anchors[stops::CHIP].orbit;
+    let mut rim = nearer(stops::CHIP, "Rim of a capacitor's end", 1.6e-3);
+    let ends = stage.dressed(chip, &Studio::around(chip, None), None).solids;
+    let far = |s: &gnostic_reference::Solid| gnostic_frames::norm(gnostic_frames::sub(s.centre, chip.focus));
+    let end = ends
+        .iter()
+        .filter(|s| s.kind == Kind::Cushion && s.seam > 0.0)
+        .min_by(|a, b| far(a).total_cmp(&far(b)))
+        .ok_or("no capacitor")?;
+    (rim.orbit.focus, rim.orbit.tilt) = (end.centre, 0.35);
+    rim.orbit.focus[2] += end.half[2];
+    Ok(vec![
+        nearer(stops::VIA, "Wall of the via", 0.45e-3),
+        nearer(stops::EDGE, "Laminate between contacts", 2.4e-3),
+        rim,
+    ])
+}
 
 pub fn verify(f: &Fixtures, refine: u32) -> Result<(Vec<Row>, Vec<Gate>), String> {
     let stage = Stage::read(f)?;
@@ -67,6 +93,8 @@ pub fn verify(f: &Fixtures, refine: u32) -> Result<(Vec<Row>, Vec<Gate>), String
     // The plain solids everywhere, and what is drawn for the eye, with its lens, at every stop.
     let close = close(&stage);
     let mut looks: Vec<_> = stage.anchors[..stops::CELL].iter().map(|a| (a, Drawn::Light)).collect();
+    let details = details(&stage)?;
+    looks.extend(details.iter().map(|a| (a, Drawn::Light)));
     looks.extend([(&close, Drawn::Electrons), (&stage.anchors[stops::CELL], Drawn::Electrons)]);
     for (a, drawn) in views.iter().map(|a| (a, Drawn::Plain)).chain(looks) {
         let dressed = drawn != Drawn::Plain;
@@ -260,6 +288,17 @@ fn same_parts(
     };
     // A part may end just where the cut runs, as a post does at the die's face. It is there all the same.
     let whole = [plain, drawn].map(|s| Scene { clips: vec![], ..s.clone() });
+    // Where a track runs into a pad both have one face, and only one of the two is met. So a part that is missing is asked
+    // for once more by itself.
+    let mut alone = std::collections::BTreeMap::new();
+    let mut by_itself = |k: usize, at: [f64; 3], id: u32| {
+        let part = alone.entry((k, id)).or_insert_with(|| {
+            let mut solids: Vec<_> = whole[k].solids.iter().filter(|s| s.id == id).copied().collect();
+            let bvh = gnostic_reference::Bvh::build(&mut solids);
+            Scene { solids, bvh, lattices: vec![], ..whole[k].clone() }
+        });
+        !part.solids.is_empty() && near(part, at, id)
+    };
     let mut wrong = 0;
     let mut asked = 0;
     let mut among = std::collections::BTreeMap::new();
@@ -280,8 +319,11 @@ fn same_parts(
             continue;
         }
         asked += 1;
-        let fits = here.is_none_or(|(id, at)| near(drawn, at, id) || near(&whole[1], at, id))
-            && there.is_none_or(|(id, at)| near(plain, at, id) || near(&whole[0], at, id));
+        let fits = here
+            .is_none_or(|(id, at)| near(drawn, at, id) || near(&whole[1], at, id) || by_itself(1, at, id))
+            && there.is_none_or(|(id, at)| {
+                near(plain, at, id) || near(&whole[0], at, id) || by_itself(0, at, id)
+            });
         if !fits {
             wrong += 1;
             *among.entry((kind(a), kind(b))).or_insert(0) += 1;

@@ -1,0 +1,390 @@
+{
+  "schema": 1,
+  "case": "outline",
+  "command": "verify outline --refine 1 --report bench/pass/20261231T0436Z-9b0ed0f9fa5a/gates",
+  "refine": 1,
+  "source": "9b0ed0f9fa5a0e603faa887c5192723b3abdf132cc7115ab45a0268c41e22668",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 3.079314375,
+  "passed": 42,
+  "gates": [
+    {
+      "case": "E05 outline, Board: F.Mask",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 4147 pixels, by the part alone in double precision; around all that has another name it would be 649 of 2648"
+    },
+    {
+      "case": "E05 outline, Board: F.Mask",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 1876 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Board: F.Mask",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 4147 at rest"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: U1 mould",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 2143 pixels, by the part alone in double precision; around all that has another name it would be 0 of 917"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: U1 mould",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0010905125408942203,
+      "rule": "AtMost",
+      "basis": "1 of 917 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: U1 mould",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 2143 at rest"
+    },
+    {
+      "case": "E05 outline, Edge connector: J2.17 F.Cu",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 305 pixels, by the part alone in double precision; around all that has another name it would be 2 of 113"
+    },
+    {
+      "case": "E05 outline, Edge connector: J2.17 F.Cu",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 109 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Edge connector: J2.17 F.Cu",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 305 at rest"
+    },
+    {
+      "case": "E05 outline, Supply pad: J1.1 barrel",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0016611295681063123,
+      "rule": "AtMost",
+      "basis": "2 of 1204 pixels, by the part alone in double precision; around all that has another name it would be 0 of 500"
+    },
+    {
+      "case": "E05 outline, Supply pad: J1.1 barrel",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 268 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Supply pad: J1.1 barrel",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 1204 at rest"
+    },
+    {
+      "case": "E05 outline, Via: via9 barrel",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.00341130604288499,
+      "rule": "AtMost",
+      "basis": "7 of 2052 pixels, by the part alone in double precision; around all that has another name it would be 96 of 1043"
+    },
+    {
+      "case": "E05 outline, Via: via9 barrel",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 764 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Via: via9 barrel",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 2052 at rest"
+    },
+    {
+      "case": "E05 outline, Return plane from below: plane In1.Cu",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 5425 pixels, by the part alone in double precision; around all that has another name it would be 516 of 2495"
+    },
+    {
+      "case": "E05 outline, Return plane from below: plane In1.Cu",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 1240 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Return plane from below: plane In1.Cu",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 5425 at rest"
+    },
+    {
+      "case": "E05 outline, Package contact: U1.D1 ball",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.005185185185185185,
+      "rule": "AtMost",
+      "basis": "7 of 1350 pixels, by the part alone in double precision; around all that has another name it would be 0 of 630"
+    },
+    {
+      "case": "E05 outline, Package contact: U1.D1 ball",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 440 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Package contact: U1.D1 ball",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 1350 at rest"
+    },
+    {
+      "case": "E05 outline, Memory array: storage rod",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 2588 pixels, by the part alone in double precision; around all that has another name it would be 0 of 1072"
+    },
+    {
+      "case": "E05 outline, Memory array: storage rod",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 977 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Memory array: storage rod",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 2588 at rest"
+    },
+    {
+      "case": "E05 outline, Memory cell: storage rod",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 1503 pixels, by the part alone in double precision; around all that has another name it would be 8197 of 8942"
+    },
+    {
+      "case": "E05 outline, Memory cell: storage rod",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 390 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Memory cell: storage rod",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 1503 at rest"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: track558 F.Cu",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 345 pixels, by the part alone in double precision; around all that has another name it would be 0 of 0"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: track558 F.Cu",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 142 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: track558 F.Cu",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 345 at rest"
+    },
+    {
+      "case": "E05 outline, Edge connector: track640 F.Cu",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 329 pixels, by the part alone in double precision; around all that has another name it would be 1 of 26"
+    },
+    {
+      "case": "E05 outline, Edge connector: track640 F.Cu",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 113 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Edge connector: track640 F.Cu",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 329 at rest"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: via21 F.Cu",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 266 pixels, by the part alone in double precision; around all that has another name it would be 0 of 0"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: via21 F.Cu",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 94 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: via21 F.Cu",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 266 at rest"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: legend F.SilkS",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.002155594748187341,
+      "rule": "AtMost",
+      "basis": "11 of 5103 pixels, by the part alone in double precision; around all that has another name it would be 0 of 2090"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: legend F.SilkS",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.00047709923664122136,
+      "rule": "AtMost",
+      "basis": "1 of 2096 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Chip and capacitors: legend F.SilkS",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 5103 at rest"
+    },
+    {
+      "case": "E05 outline, Board: legend F.SilkS",
+      "name": "share of the line where the part does not end",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0023939808481532147,
+      "rule": "AtMost",
+      "basis": "7 of 2924 pixels, by the part alone in double precision; around all that has another name it would be 0 of 1231"
+    },
+    {
+      "case": "E05 outline, Board: legend F.SilkS",
+      "name": "share of the part's visible end without the line",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 of 1255 pixels beside a pixel that shows the part, by the part alone in double precision"
+    },
+    {
+      "case": "E05 outline, Board: legend F.SilkS",
+      "name": "share of the line that is elsewhere when the eye arrives in motion",
+      "unit": "",
+      "expected": 0.01,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "0 pixels with a line in one of the two pictures only, beside 2924 at rest"
+    }
+  ]
+}

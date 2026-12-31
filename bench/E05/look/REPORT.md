@@ -201,8 +201,8 @@ picture may take two refreshes. After stage 1 it was 0 %.
 
 ## Known limits
 
-- 30 of the 55 rows in the surface table are chosen. 13 are measured, 2 are fitted to measured spectra of real boards, 7 come from
-  data sheets and 3 are calculated. How the pictures compare with real boards: [photographs.md](photographs.md).
+- 32 of the 60 rows in the surface table are chosen. 14 are measured, 2 are fitted to measured spectra of real boards, 8 come from
+  data sheets and 4 are calculated. How the pictures compare with real boards: [first](photographs.md) and [second round](photographs-2.md).
 - Three colour channels in the tracer. Only the die's colours were worked out from the spectrum.
 - Light that has bounced meets simplified shapes: flat film, no filaments.
 - The film is one surface. Where it stands free over a gap, light from below its rim is missing.

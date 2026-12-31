@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "case": "trips",
+  "command": "trips target/pass-runs/base --out bench/pass/20261231T0436Z-9b0ed0f9fa5a/gates",
+  "refine": 1,
+  "source": "9b0ed0f9fa5a0e603faa887c5192723b3abdf132cc7115ab45a0268c41e22668",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 425.119478167,
+  "passed": 28,
+  "gates": [
+    {
+      "case": "E06 traversal",
+      "name": "drift of the picked point, back outside",
+      "unit": "px",
+      "expected": 0.5,
+      "actual": 0.0000435578582666196,
+      "rule": "AtMost",
+      "basis": "100 trips from the pad to a cell and back, 1.5e3 times closer"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "drift of the picked point, at the nearest place",
+      "unit": "px",
+      "expected": 0.5,
+      "actual": 0.00004355757822422306,
+      "rule": "AtMost",
+      "basis": "docket 5"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "bookmark against the view it was made from",
+      "unit": "px",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "exact"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "trips that ended on another part",
+      "unit": "",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "original entity recovered"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "trips where the part under the pointer changed on the way in",
+      "unit": "",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "picking"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "trips that did not reach the registered cell",
+      "unit": "",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "row 512, column 4096"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "times a value of the run changed",
+      "unit": "",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "every curve at the playhead, six temperatures, 64 cells; compared bit by bit"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "trips with a brick that is not the state's own",
+      "unit": "",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "3900 bricks worked out again"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "trips on which the eye went inside the plated hole",
+      "unit": "",
+      "expected": 50.0,
+      "actual": 50.0,
+      "rule": "AtLeast",
+      "basis": "every trip into the hole; the other 50 went to the pad around it"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "growth of the process from trip 10 to trip 100",
+      "unit": "MB",
+      "expected": 64.0,
+      "actual": 52.5625,
+      "rule": "AtMost",
+      "basis": "181 MB at the start, 196 MB at the end; limit chosen here"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "the run on disk is still the same",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "digest of its manifest"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "requests given up when the eye left",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 11.0,
+      "rule": "AtLeast",
+      "basis": "12 were under way"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "given up bricks that were kept",
+      "unit": "",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "asked for at the cell, looked for at the board"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "the same bricks come when the eye returns",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "39 bricks worked out again"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "bricks evicted under a budget of 512 KiB",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 6873.0,
+      "rule": "AtLeast",
+      "basis": "a slide of 0.36 mm along the array and back"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "most bytes held under that budget",
+      "unit": "KiB",
+      "expected": 528.0,
+      "actual": 512.0,
+      "rule": "AtMost",
+      "basis": "the budget and one brick"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "frames without any state to show",
+      "unit": "",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "the coarsest brick is pinned"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "evicted bricks come back the same",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "worked out again and compared, every frame"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "values after eviction",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "bit by bit"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "a view written down and read again",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "eye, cut, part, instant, look and readings, exactly"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "resize: drift of the focus from the middle",
+      "unit": "px",
+      "expected": 0.5,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "900x1200, 2200x700, 640x400, 1920x1080 and back"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "resize: pixels out of square",
+      "unit": "",
+      "expected": 1e-9,
+      "actual": 2.220446049250313e-16,
+      "rule": "AtMost",
+      "basis": "900x1200, 2200x700, 640x400, 1920x1080 and back"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "resize: sizes that lost the picture or the cell",
+      "unit": "",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "900x1200, 2200x700, 640x400, 1920x1080 and back"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "changes of level that were looked at",
+      "unit": "",
+      "expected": 3.0,
+      "actual": 3.0,
+      "rule": "AtLeast",
+      "basis": "array painted with volts, eye and light still; levels 0 to 1 at 182 um across, 1 to 2 at 362 um across, 2 to 3 at 726 um across"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "jump of luminance where the level of detail changes",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.000055620627993357985,
+      "rule": "AtMost",
+      "basis": "array painted with volts, eye and light still; levels 0 to 1 at 182 um across, 1 to 2 at 362 um across, 2 to 3 at 726 um across"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "the same in the worst of all blocks of 20x20 pixels",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0002920626441000884,
+      "rule": "AtMost",
+      "basis": "618 blocks"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "control: the worst block when levels do not blend",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.05471235850145595,
+      "rule": "AtLeast",
+      "basis": "the same comparison finds the jump that the blend takes away"
+    },
+    {
+      "case": "E06 traversal",
+      "name": "the picture says that voltage is painted on",
+      "unit": "yes",
+      "expected": 1.0,
+      "actual": 1.0,
+      "rule": {
+        "Within": 0.0
+      },
+      "basis": "Voltage, painted on"
+    }
+  ]
+}

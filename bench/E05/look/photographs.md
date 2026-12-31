@@ -8,6 +8,9 @@ little too yellow. Photographs settle very little. Their cameras are unknown, an
 factor of two in every ratio but one. That one is a miss, and it is open: in a polished section our solder is too bright
 beside copper.
 
+*This is the first round. The [second round](photographs-2.md) worked through the list "Still off" below. Colours and thickness of the mask,
+solder, laminate, drilled walls and foils have changed since.*
+
 The new mask is closer to real boards on average, not on every board. See "The test".
 
 ## What was changed
@@ -203,7 +206,7 @@ All numbers with the photographs' names: [photographs.txt](photographs.txt).
 5. **Drilled walls and the bonded side of foils are too smooth**, walls by a factor of 3 to 8, foils by 1.4 to 4.
 6. **Metal ends of capacitors are straight.** In the photographs their edge towards the body is bowed.
 
-Points 3 to 6 are proposals for a next step. None of them was changed.
+Points 3 to 6 were proposals for a next step. What became of all six: [second round](photographs-2.md).
 
 ## Three colour channels
 

@@ -15,7 +15,7 @@ const MM: f64 = 1e-3;
 /// n and k of metals, one of each per channel.
 const GOLD: [[f64; 3]; 2] = [[0.048, 0.475, 1.747], [3.403, 2.231, 1.831]];
 const COPPER: [[f64; 3]; 2] = [[0.418, 1.776, 1.708], [3.373, 2.596, 1.775]];
-const TIN: [[f64; 3]; 2] = [[2.160; 3], [6.350; 3]];
+const TIN: [[f64; 3]; 2] = [[2.0; 3], [4.789, 4.348, 3.257]];
 
 /// What a picked solid is. `id` in the drawing is its place in the list plus one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -59,18 +59,28 @@ pub enum Stuff {
     /// The die's face as light sees it: oxide on silicon, and the memory array below oxide.
     Face,
     Cells,
+    /// The outside of the moulding compound.
+    Case,
+    /// Copper foil as its bonded side looks: grown with teeth that hold the resin.
+    Teeth,
 }
 /// How they look. `look::CARDS` says where each number comes from.
 pub fn matters() -> Vec<Matter> {
     let coated = |colour, rough| Matter::Coated { colour, index: 1.5, rough, veil: [0.0; 3] };
     vec![
-        // Fitted to spectra of real boards; `bench/E05/look/boards.py`.
-        Matter::Film { absorb: [57.3e3, 8.5e3, 14.2e3], index: 1.52, rough: 0.03, deep: 90e-6 },
+        // Fitted to spectra of real boards; `bench/E05/look/pigment.py`. Its own pigment throws back what stands last.
+        Matter::Film {
+            absorb: [34.5e3, 6.7e3, 16.9e3],
+            index: 1.52,
+            rough: 0.03,
+            deep: 90e-6,
+            own: [0.013, 0.120, 0.114],
+        },
         coated([0.40, 0.31, 0.14], 0.22),
         coated([0.40, 0.31, 0.14], 0.22),
         coated([0.20, 0.23, 0.12], 0.42),
-        // The outside of a package. On a cut its binder is darker: `surface::BINDER`.
-        coated([0.092, 0.092, 0.092], 0.42),
+        // The black resin of a package, seen between glass balls where it is cut. Outside it is `Case`.
+        coated([0.0075, 0.0072, 0.007], 0.42),
         // Silicon at about 630, 532 and 460 nm.
         Matter::Conductor { eta: [3.88, 4.15, 4.58], k: [0.019, 0.044, 0.13], rough: 0.08 },
         coated([0.035, 0.05, 0.075], 0.10),
@@ -95,6 +105,8 @@ pub fn matters() -> Vec<Matter> {
         coated([0.33, 0.33, 0.325], 0.42),
         Matter::Layered { table: die().plain.clone(), thick: 1.0, rough: 0.004 },
         Matter::Layered { table: die().array.clone(), thick: 1.0, rough: 0.004 },
+        coated([0.092, 0.092, 0.092], 0.42),
+        Matter::Conductor { eta: COPPER[0], k: COPPER[1], rough: 0.34 },
     ]
 }
 /// What `bench/E05/look/die.py` worked out for the die's face, wavelength by wavelength.

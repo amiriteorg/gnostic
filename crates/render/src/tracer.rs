@@ -643,9 +643,10 @@ impl Tracer {
                     table = t.values.iter().flatten().copied().collect();
                     RawMatter { kind: 4, rough: rough[0] as f32, deep: rough[1] as f32, ..Default::default() }
                 }
-                Matter::Film { absorb, index, rough, deep } => RawMatter {
+                Matter::Film { absorb, index, rough, deep, own } => RawMatter {
                     kind: 5,
                     a: plain(*absorb),
+                    b: plain(*own),
                     index: *index as f32,
                     rough: *rough as f32,
                     deep: *deep as f32,
@@ -689,6 +690,8 @@ impl Tracer {
             Some(h) => h,
             None => {
                 let mut words = s.relief.as_ref().map_or(vec![0u16; 2], |r| r.values.clone());
+                words.resize(words.len().next_multiple_of(2), 0);
+                words.extend(s.relief.iter().flat_map(|r| &r.around));
                 words.resize(words.len().next_multiple_of(2), 0);
                 Heights { of: s.relief.clone(), on_card: buffer("heights", bytemuck::cast_slice(&words)) }
             }
@@ -794,8 +797,9 @@ impl Tracer {
             frame.film_base = at.map(|x| x.floor() as i32);
             frame.film_part = at.map(|x| (x - x.floor()) as f32);
             frame.film_count = r.count.map(|n| n as i32);
-            frame.film_there = 1;
+            frame.film_there = if r.around.is_empty() { 1 } else { 2 };
             frame.film = [r.pitch as f32, (r.base - origin[2]) as f32, r.step as f32, r.steep as f32];
+            frame.scan[1] = r.bent as f32;
         }
         for (k, c) in s.cloths.iter().take(12).enumerate() {
             frame.cloth[2 * k] = [c.middle, c.half, c.pitch[0], c.pitch[1]].map(|x| x as f32);

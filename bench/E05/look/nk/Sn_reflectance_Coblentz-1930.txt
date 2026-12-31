@@ -1,0 +1,24 @@
+# Reflectance of tin at normal incidence, read from figure 3 of
+# W. W. Coblentz and R. Stair, Ultra-violet reflecting power of aluminum and several other metals, Bureau of Standards
+# Journal of Research 4, 189 (1930), RP141, https://nvlpubs.nist.gov/nistpubs/jres/4/jresv4n2p189_A2b.pdf
+# A work of the United States government, in the public domain. Read off the drawn curves of the scan, whose grid is off
+# by at most 0.2 nm and 0.2 %. Points were measured at 404.7, 435.8 and 578 nm; between them the authors drew the curve.
+# A block of cast pure tin. nm, freshly polished %, the same after one night in the laboratory %
+260 34.4 21.1
+280 35.9 23.5
+300 37.9 26.2
+320 40.4 29.0
+340 43.4 31.6
+360 46.6 34.4
+380 50.0 37.0
+400 53.3 39.9
+420 56.4 42.8
+440 59.2 45.8
+460 61.8 48.9
+480 64.3 52.0
+500 66.7 54.9
+520 69.0 57.7
+540 70.9 60.2
+560 72.4 62.6
+580 73.4 64.5
+600 74.0 65.7

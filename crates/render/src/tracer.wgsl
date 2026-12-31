@@ -62,7 +62,7 @@ struct Frame {
     // is still on its way when its bounces are used up counts as if it met the open room.
     lattice: vec4u,
     // The electron detector: which way it stands and how much it favours what starts towards it. Then how far away
-    // something may stand and still be in an electron's way.
+    // something may stand and still be in an electron's way, and how much the film is bent upwards at most.
     tower: vec4f,
     scan: vec4f,
     // Edges that stray: a place of the plane where they are looked up and how far they go, the plane's normal and the
@@ -206,6 +206,26 @@ fn flake(p: vec3f, share: f32, salt: u32) -> f32 {
     let d = length(p.xy - low - middle);
     if d >= r { return 0.0; }
     return clamp(1.0 - d / r + 0.35 * noise(vec3f(4.5 * p.xy, 0.0), salt).w, 0.0, 1.0);
+}
+// Share of copper around a place of the laminate. These values come after the heights, one for every second one of them.
+fn copper_around(at: vec2f) -> f32 {
+    let q = 0.5 * (at / frame.film.x + frame.film_part + vec2f(frame.film_base));
+    let near = round(q);
+    let f = q - near;
+    let wx = vec3f(0.5 * (0.5 - f.x) * (0.5 - f.x), 0.75 - f.x * f.x, 0.5 * (0.5 + f.x) * (0.5 + f.x));
+    let wy = vec3f(0.5 * (0.5 - f.y) * (0.5 - f.y), 0.75 - f.y * f.y, 0.5 * (0.5 + f.y) * (0.5 + f.y));
+    let i = vec2i(near);
+    let count = (frame.film_count + 1) / 2;
+    let start = (u32(frame.film_count.x) * u32(frame.film_count.y) + 1u) & 0xfffffffeu;
+    var sum = 0.0;
+    for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+            let k = clamp(i + vec2i(x - 1, y - 1), vec2i(0), count - 1);
+            let n = start + u32(k.y) * u32(count.x) + u32(k.x);
+            sum += wx[x] * wy[y] * f32((heights[n >> 1u] >> (16u * (n & 1u))) & 0xffffu);
+        }
+    }
+    return sum / 65535.0;
 }
 // The film's height above the origin (z) and its slope (xy).
 fn film(at: vec2f) -> vec3f {
@@ -480,6 +500,7 @@ const AIR = 4e-8;
 const CORNER = 85e-6;
 const SHARP = 0.31622777;  // 1 / sqrt(1 + 3^2)
 const GENTLE = 0.81923192; // 1 / sqrt(1 + 0.7^2)
+const BOWED = 0.16;
 fn gap(s: Solid, at: vec3f) -> f32 {
     let q = turned(s.turn, at - vec3f(s.a.xy, 0.5 * (s.a.z + s.b.z)));
     let half = vec3f(s.b.xy, 0.5 * (s.b.z - s.a.z));
@@ -487,14 +508,16 @@ fn gap(s: Solid, at: vec3f) -> f32 {
     switch s.kind {
         case 6u: {
             var p = q;
+            var bent = 0.0;
             if s.seam > 0.0 {
                 let to = clamp(0.5 + 0.5 * s.lean * q.x / half.x, 0.0, 1.0);
-                p.x += s.lean * to * s.seam * noise(own / 90e-6, 11u).w;
+                p.x += s.lean * to * (s.seam * noise(own / 90e-6, 11u).w + BOWED * q.y * q.y / half.y);
+                bent = 2.0 * BOWED / 3.0;
             }
             let e = abs(p) - half + s.edge;
             var out = length(max(e, vec3f(0.0))) + min(max(e.x, max(e.y, e.z)), 0.0) - s.edge;
             if s.rag > 0.0 { out += s.rag * noise(own / 320e-6, 12u).w; }
-            return out * calm(s.seam / 90e-6 + s.rag / 320e-6);
+            return out * calm(s.seam / 90e-6 + s.rag / 320e-6 + bent);
         }
         case 7u: {
             let x = q.x - clamp(q.x, -half.x, half.x);
@@ -503,7 +526,7 @@ fn gap(s: Solid, at: vec3f) -> f32 {
             if out >= 0.0 { return max(out * calm(s.rag / 28e-6), AIR); }
             var ground = s.a.z;
             var thick = 2.0 * half.z;
-            if s.seam > 0.0 && frame.film_there == 1u { ground = film(at.xy).z; thick = s.seam; }
+            if s.seam > 0.0 && frame.film_there != 0u { ground = film(at.xy).z; thick = s.seam; }
             let u = min(-out / s.edge, 1.0);
             return (at.z - ground - thick * u * (2.0 - u)) * SHARP;
         }
@@ -539,10 +562,10 @@ fn gap(s: Solid, at: vec3f) -> f32 {
 // The gap, and how far a ray can go before it might meet the surface: without end if it only moves away.
 fn pace(s: Solid, at: vec3f, along: vec3f) -> vec2f {
     if frame.film_there == 0u || s.kind < 7u || s.kind == 8u || (s.kind == 7u && s.seam <= 0.0) { return vec2f(gap(s, at)); }
-    var over = at.z;
+    let f = film(at.xy);
+    var over = at.z - f.z;
     var g = 0.0;
     if s.kind == 9u {
-        over -= film(at.xy).z;
         g = over * GENTLE;
     } else {
         // Ink has a level top, and only its rim is steep.
@@ -550,13 +573,18 @@ fn pace(s: Solid, at: vec3f, along: vec3f) -> vec2f {
         let x = q.x - clamp(q.x, -s.b.x, s.b.x);
         let out = length(vec2f(x, q.y)) - s.b.y - s.rag * noise((at + frame.origin) / 28e-6, 13u).w;
         if out >= 0.0 { return vec2f(max(out * calm(s.rag / 28e-6), AIR)); }
-        over -= film(at.xy).z + s.seam;
+        over -= s.seam;
         let u = 1.0 - min(-out / s.edge, 1.0);
         g = (over + s.seam * u * u) * SHARP;
     }
     if over < 0.0 { return vec2f(g); }
-    let closing = frame.film.w * length(along.xy) - along.z;
-    return vec2f(g, select(FAR, max(g, over / closing), closing > 0.0));
+    // As steep as any place of the film, or as steep as the place below and bent upwards from there as much as any.
+    let level = dot(along.xy, along.xy);
+    let closing = frame.film.w * sqrt(level) - along.z;
+    if closing <= 0.0 { return vec2f(g, FAR); }
+    let here = dot(f.xy, along.xy) - along.z;
+    let bent = 2.0 * over / (here + sqrt(here * here + 2.0 * frame.scan.y * level * over));
+    return vec2f(g, max(max(g, over / closing), bent));
 }
 fn slope(s: Solid, at: vec3f) -> vec3f {
     if s.kind == 9u {
@@ -1149,23 +1177,24 @@ fn kept_of(size: f32, spread: f32) -> f32 {
     return smoothstep(0.0, 1.0, (size / spread - 1.0) / 2.0);
 }
 const DEEP = vec3f(0.045, 0.05, 0.04);
-const SHALLOW = 22e-6;
+const THERE_AND_BACK = 2.1;
+const OPAQUE = 20.0;
 const RESIN = vec3f(0.32, 0.225, 0.095);
 const PACKED = vec3f(0.19, 0.145, 0.07);
 const LYING = vec3f(0.42, 0.355, 0.215);
 const STANDING = vec3f(0.60, 0.56, 0.45);
-const OVER_GLASS = vec3f(0.40, 0.345, 0.20);
-const OVER_GAP = vec3f(0.31, 0.26, 0.145);
+const OVER_GLASS = vec3f(0.386, 0.340, 0.140);
+const OVER_GAP = vec3f(0.299, 0.256, 0.101);
+const UNDER_COPPER = vec3f(0.958, 0.929, 0.618);
 const SEAM = vec3f(0.10, 0.045, 0.025);
 
 const POLISHED = 0.3;
-const STEEPEST = 0.015;
+const STEEPEST = 0.06;
 fn askew(p: vec3f) -> vec3f {
     return vec3f(dot(vec3f(0.7364, 0.4243, -0.5270), p), dot(vec3f(-0.6184, 0.7373, -0.2716), p), dot(vec3f(0.2733, 0.5259, 0.8053), p));
 }
 const BALLS = array<f32, 5>(64e-6, 41e-6, 26e-6, 16e-6, 9.5e-6);
 const BALL = vec3f(0.062, 0.063, 0.066);
-const BINDER = vec3f(0.0075, 0.0072, 0.007);
 const COVERS = 0.096;
 const DOTS = 3.6e-6;
 const CROWD = 75e-6;
@@ -1233,6 +1262,10 @@ fn finish(k: u32, solid: u32, at: vec3f, n: vec3f, cut: bool, spread: f32) -> Fa
             here = mix(RESIN, mix(PACKED, glass, threads), c.glass);
         }
         m.a = mix(mean, here, strong) * shade;
+        if n.z > 0.7 && frame.film_there == 2u {
+            let out = m.a / (1.0 - m.a * m.kept) * (1.0 - UNDER_COPPER * copper_around(at.xy));
+            m.a = out / (1.0 + out * m.kept);
+        }
     } else if m.pattern == 2u && cut && solid != NONE {
         let s = solids[solid];
         var far = 1.0;
@@ -1249,7 +1282,7 @@ fn finish(k: u32, solid: u32, at: vec3f, n: vec3f, cut: bool, spread: f32) -> Fa
         }
     }
     if m.pattern == 3u && cut && kind == 3u {
-        var here = BINDER;
+        var here = matters[k].a;
         for (var i = 0u; i < 5u; i++) {
             var sizes = BALLS;
             let size = sizes[i];
@@ -1311,6 +1344,21 @@ fn bright_at(l: Light, x: vec2f) -> f32 { return (1.0 - l.fall * x.x * x.x) * (1
 // What rays are sent for at every place that light comes to, in this order: for the other matter beside a cut, for what
 // lies under a film, and to every lamp.
 const BESIDE = 0u;
+// How far a line on a cut strays, in waves of 31 and of 5.2 um: across at a drilled wall, up at the bonded side of a foil,
+// and wherever something was etched, printed or soldered.
+const WALL = vec2f(7e-6, 2e-6);
+const TEETH = vec2f(1.5e-6, 3e-6);
+const PLAIN = vec2f(1.5e-6, 0.7e-6);
+const WAVES = vec2f(31e-6, 5.2e-6);
+// Copper is this rough towards the laminate only, and the laminate not where the edge of a foil was etched.
+fn meets(k: u32, high: f32, other: u32) -> bool {
+    let own = matters[k].pattern;
+    if own - 1u > 1u { return true; }
+    let o = solids[other];
+    let its = matters[o.matter].pattern;
+    if own == 2u { return its - 1u < 2u; }
+    return its != 2u || o.seam > 0.0 || high < o.a.z || high > o.b.z;
+}
 const BELOW = 1u;
 const LAMP = 2u;
 // One place in the program sends all of them, and one more the rays along the path. Drivers put a copy of the whole search
@@ -1397,12 +1445,14 @@ fn light(start: vec3f, first: vec3f) -> vec3f {
             var bright = 0.0;
             if goal == BESIDE {
                 sent = false;
-                let close = kept_of(6e-6, spread);
-                if !plain && solid != NONE && (h.flags & 1u) != 0u && matters[k].pattern != 0u && close > 0.0 {
+                let close = vec2f(kept_of(WAVES.x, spread), kept_of(WAVES.y, spread));
+                if !plain && solid != NONE && (h.flags & 1u) != 0u && matters[k].pattern != 0u && close.x > 0.0 {
                     // Two materials never meet in a perfect line. Look a little beside this place, along the cut.
                     let p = at + frame.origin;
-                    let a = close * (1.5e-6 * noise(p / 31e-6, 41u).w + 0.7e-6 * noise(p / 5.2e-6, 42u).w);
-                    let b = close * (1.5e-6 * noise(p / 31e-6, 43u).w + 0.7e-6 * noise(p / 5.2e-6, 44u).w);
+                    let rough = matters[k].pattern <= 2u;
+                    let drilled = matters[k].pattern == 1u || (rough && solids[solid].seam > 0.0);
+                    let a = dot(close * select(PLAIN, WALL, drilled), vec2f(noise(p / WAVES.x, 41u).w, noise(p / WAVES.y, 42u).w));
+                    let b = dot(close * select(PLAIN, TEETH, rough), vec2f(noise(p / WAVES.x, 43u).w, noise(p / WAVES.y, 44u).w));
                     var off = vec3f(a, a, b);
                     off -= h.normal * dot(off, h.normal);
                     sent = true;
@@ -1462,7 +1512,7 @@ fn light(start: vec3f, first: vec3f) -> vec3f {
                 shade = g.shade;
                 cut = (g.flags & 1u) != 0u;
                 if met { what = solids[part].matter; }
-            } else if met && (g.flags & 1u) != 0u && g.cell == NONE {
+            } else if met && (g.flags & 1u) != 0u && g.cell == NONE && meets(k, at.z, g.solid) {
                 part = g.solid;
                 what = solids[part].matter;
             }
@@ -1476,9 +1526,9 @@ fn light(start: vec3f, first: vec3f) -> vec3f {
                 if film { k = solids[h.solid].matter; }
             } else {
                 f.m.kind = 3u;
-                f.m.veil = f.m.a * select(SHALLOW, g.t * -dot(toward, h.normal), met);
-                f.m.a = DEEP;
-                if met { f.m.a = body(seen_so.m); }
+                f.m.veil = min(f.m.a * select(0.0, g.t * -dot(toward, h.normal), met), vec3f(OPAQUE));
+                f.m.a = f.m.b;
+                if met { f.m.a = body(seen_so.m) + f.m.b * (exp(THERE_AND_BACK * f.m.veil) - 1.0); }
             }
             if film && goal == BESIDE { continue; }
             // While the eye moves, a ray that could have gone almost anywhere stands for all those ways. The mirror image

@@ -1,0 +1,43 @@
+pass  E05 outline, Board: F.Mask share of the line where the part does not end              0.000000 , limit 0.010000
+pass  E05 outline, Board: F.Mask share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Board: F.Mask share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Chip and capacitors: U1 mould share of the line where the part does not end              0.000000 , limit 0.010000
+pass  E05 outline, Chip and capacitors: U1 mould share of the part's visible end without the line           0.001091 , limit 0.010000
+pass  E05 outline, Chip and capacitors: U1 mould share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Edge connector: J2.17 F.Cu share of the line where the part does not end              0.000000 , limit 0.010000
+pass  E05 outline, Edge connector: J2.17 F.Cu share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Edge connector: J2.17 F.Cu share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Supply pad: J1.1 barrel share of the line where the part does not end              0.001661 , limit 0.010000
+pass  E05 outline, Supply pad: J1.1 barrel share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Supply pad: J1.1 barrel share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Via: via9 barrel share of the line where the part does not end              0.003411 , limit 0.010000
+pass  E05 outline, Via: via9 barrel share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Via: via9 barrel share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Return plane from below: plane In1.Cu share of the line where the part does not end              0.000000 , limit 0.010000
+pass  E05 outline, Return plane from below: plane In1.Cu share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Return plane from below: plane In1.Cu share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Package contact: U1.D1 ball share of the line where the part does not end              0.005185 , limit 0.010000
+pass  E05 outline, Package contact: U1.D1 ball share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Package contact: U1.D1 ball share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Memory array: storage rod share of the line where the part does not end              0.000000 , limit 0.010000
+pass  E05 outline, Memory array: storage rod share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Memory array: storage rod share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Memory cell: storage rod share of the line where the part does not end              0.000000 , limit 0.010000
+pass  E05 outline, Memory cell: storage rod share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Memory cell: storage rod share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Chip and capacitors: track558 F.Cu share of the line where the part does not end              0.000000 , limit 0.010000
+pass  E05 outline, Chip and capacitors: track558 F.Cu share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Chip and capacitors: track558 F.Cu share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Edge connector: track640 F.Cu share of the line where the part does not end              0.000000 , limit 0.010000
+pass  E05 outline, Edge connector: track640 F.Cu share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Edge connector: track640 F.Cu share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Chip and capacitors: via21 F.Cu share of the line where the part does not end              0.000000 , limit 0.010000
+pass  E05 outline, Chip and capacitors: via21 F.Cu share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Chip and capacitors: via21 F.Cu share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Chip and capacitors: legend F.SilkS share of the line where the part does not end              0.002156 , limit 0.010000
+pass  E05 outline, Chip and capacitors: legend F.SilkS share of the part's visible end without the line           4.7710e-4 , limit 0.010000
+pass  E05 outline, Chip and capacitors: legend F.SilkS share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+pass  E05 outline, Board: legend F.SilkS share of the line where the part does not end              0.002394 , limit 0.010000
+pass  E05 outline, Board: legend F.SilkS share of the part's visible end without the line           0.000000 , limit 0.010000
+pass  E05 outline, Board: legend F.SilkS share of the line that is elsewhere when the eye arrives in motion 0.000000 , limit 0.010000
+42 of 42 gates passed. Source 9b0ed0f9

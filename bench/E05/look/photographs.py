@@ -42,7 +42,7 @@ def split(v):
     h, e = np.histogram(v, 256)
     c, w, m = (e[1:] + e[:-1]) / 2, np.cumsum(h), np.cumsum(h * (e[1:] + e[:-1]) / 2)
     with np.errstate(all="ignore"):
-        return c[np.nanargmax((m[-1] * w / w[-1] - m) ** 2 / (w * (w[-1] - w)))]
+        return c[np.nanargmax(((m[-1] * w / w[-1] - m) ** 2 / (w * (w[-1] - w)))[:-1])]  # nothing is left beyond the last
 
 
 # Areas by hand, looked at one by one: x0, y0, x1, y1.
