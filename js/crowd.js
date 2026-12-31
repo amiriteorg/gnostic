@@ -1,0 +1,5 @@
+import { rng } from './gl.js';
+// The cortex from its surface to the white matter: how thick each layer is in micrometres, neurons per cubic millimetre, radius of their bodies. Densities: Alonso-Nanclares and others 2008, area 21, mean of women and men.
+export const LAYERS = [[250, 11300, 4.5], [250, 52000, 4.6], [420, 17700, 6], [380, 15900, 7.4], [270, 48800, 4.4], [600, 25200, 7], [530, 16400, 5.6]], DEEP = 1690; // this cell lies 0.626 of the way down (Allen Institute)
+export function crowd(wide = 780, seed = 9) { // a round column of cortex about the cell, as x y z radius, from the top down
+  const R = rng(seed), o = []; let y = DEEP; for (const [h, d, r] of LAYERS) { const N = Math.round(Math.PI * wide * wide * h * d * 1e-9), l = []; for (let i = 0; i < N; i++) { const q = wide * Math.sqrt(R()), a = R() * 6.2832; l.push([q * Math.cos(a), y - R() * h, q * Math.sin(a), r * (.75 + .5 * R())]); } l.sort((a, b) => b[1] - a[1]); for (const c of l) if (Math.hypot(...c.slice(0, 3)) > 32) o.push(...c); y -= h; } return Float32Array.from(o); }

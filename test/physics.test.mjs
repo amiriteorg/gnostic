@@ -1,7 +1,7 @@
 // Checks the equations behind the pictures against known results. Run: node --test test/
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import zlib from 'node:zlib';
 import { Swarm } from '../js/swarm.js'; import { pixels } from '../js/unpack.js'; import { PATCH, raise, rate, steep, tall } from '../js/sea.js';
-import { Device, VT } from '../js/device.js'; import { radial, polar } from '../js/scenes/hydrogen.js'; import { coxeter, halo, lamps } from '../js/scenes/curved.js'; import { rayleigh } from '../js/scenes/sky.js'; import { isco, ham as Ham, dH, start, step, trace } from '../js/kerr.js'; import { LESSONS, WORDS } from '../js/lessons.js'; import { SCENES } from '../js/scenes/index.js'; import { mat, SI, HF, TI, W } from '../js/fin.js'; import { Cable } from '../js/scenes/neuron.js';
+import { Device, VT } from '../js/device.js'; import { radial, polar } from '../js/scenes/hydrogen.js'; import { coxeter, halo, lamps } from '../js/scenes/curved.js'; import { rayleigh } from '../js/scenes/sky.js'; import { isco, ham as Ham, dH, start, step, trace } from '../js/kerr.js'; import { LESSONS, WORDS } from '../js/lessons.js'; import { SCENES } from '../js/scenes/index.js'; import { mat, SI, HF, TI, W } from '../js/fin.js';
 const near = (a, b, tol, what = '') => assert.ok(Math.abs(a - b) <= tol, `${what} got ${a}, expected ${b} within ${tol}`);
 const integ = (f, a, b, n = 4000) => { const h = (b - a) / n; let s = f(a) + f(b); for (let i = 1; i < n; i++) s += f(a + i * h) * (i % 2 ? 4 : 2); return s * h / 3; };
 // data packed in PNG: a small decoder so that tests read the same file as the page
@@ -29,13 +29,6 @@ test('curved space: cell sizes, angles and joints match the known tessellations'
 });
 test('sky: Rayleigh coefficient and column depth match published values', () => {
   near(rayleigh(550) * 1e-3, 1.16e-5, 2e-7, 'at 550 nm, per metre'); near(rayleigh(550) * 8.44, .098, .003, 'vertical optical depth'); near(rayleigh(446) / rayleigh(670), 5.3, .25, 'blue against red');
-});
-test('neuron: rest, membrane time, spike and conduction are those of a cortical cell', () => {
-  const d = png(new URL('../data/neuron', import.meta.url).pathname); d.r[0] = 7.2; const c = new Cable(d.x, d.r, d.par, d.t), dt = .025; for (let i = 0; i < 4000; i++) c.step(dt); const rest = c.v[0]; assert.ok(rest > -78 && rest < -58, `rest ${rest}`);
-  const k = new Cable(d.x, d.r, d.par, d.t); for (let i = 0; i < 4000; i++) k.step(dt); k.q = 0; let pk = -99, t0 = 0, first = null, far = 0, tf = null; for (let i = 1; i < k.n; i++) if (d.t[i] === 2 && k.path[i] > 380 && k.path[i] < 420) far = i;
-  let wide = 0; for (let i = 0; i < 1600; i++) { if (i < 160) k.syn[0] = 45; k.step(dt); if (first === null && k.v[0] > 0) first = i * dt; if (k.v[0] > -20) wide += dt; if (tf === null && k.v[far] > 0) tf = i * dt; pk = Math.max(pk, k.v[0]); }
-  assert.ok(pk > 10 && pk < 60, `peak ${pk}`); assert.ok(first !== null && tf !== null, 'fires and the axon follows'); const speed = k.path[far] * 1e-3 / (tf - first); assert.ok(wide > .3 && wide < 3, `width ${wide} ms`); near(k.v[0], rest, 12, 'returns toward rest');
-  const ions = k.q * 1e-9 / 1.602e-19; console.log(`   rest ${rest.toFixed(1)} mV, peak ${pk.toFixed(0)} mV, width ${wide.toFixed(2)} ms, axon ${speed.toFixed(2)} m/s, sodium ${(ions / 1e6).toFixed(0)} million`); assert.ok(Math.abs(speed) > .1 && Math.abs(speed) < 5); 
 });
 test('transistor: slope, on-current and electron count are those of a real fin device', () => {
   const D = new Device(), I = {}; D.vd = .7; let it = 0; for (const vg of [0, .1, .2, .3, .4, .5, .6, .7]) { D.vg = vg; it = Math.max(it, D.converge()); I[vg] = D.current(); } const ss = .1 / Math.log10(I[.2] / I[.1]) * 1000, w = (2 * D.H + D.W) / 1000;

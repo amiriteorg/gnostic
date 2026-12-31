@@ -28,7 +28,7 @@ export class GPU {
   // Runs `draw` until everything it draws with has been used once. The driver builds a program at its first use, which can take a tenth of a second
   // during which nothing moves, so each run draws with only one program that is new, and the page gets a few frames in between.
   async first(draw, go = () => true) {
-    const { gl } = this, how = ['drawArrays', 'drawArraysInstanced', 'drawElements'];
+    const { gl } = this, how = ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced'];
     for (let more = true; more;) {
       if (!go()) return false; let one = null; more = false;
       for (const d of how) gl[d] = (...a) => { const P = this.now; if (P.drawn) return; if (one && one !== P) { more = true; return; } one = P; WebGL2RenderingContext.prototype[d].apply(gl, a); };
