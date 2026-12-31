@@ -12,8 +12,12 @@ use crate::{
     vec::*,
     world::{Body, Drive, World},
 };
-use gnostic_matter::{ATMOSPHERE, Material, STEFAN, planck};
-use std::{collections::HashMap, f64::consts::PI};
+use gnostic_matter::{ATMOSPHERE, Material, Oxide, STEFAN, planck};
+use std::{
+    collections::{BTreeMap, HashMap},
+    f64::consts::PI,
+    sync::{Arc, Mutex},
+};
 
 /// Grid of one body, in the body's own directions.
 #[derive(Clone, Debug)]
@@ -478,6 +482,37 @@ pub struct Law {
     /// body that sends it, both in even steps of their logarithm from [`COLD`] to [`HOT`].
     pub take: Vec<f64>,
     pub density: f64,
+    /// What changes with a film of oxide, for metals that get one.
+    pub film: Option<Film>,
+}
+/// A film of oxide, at the even steps of [`Law`], and for each of [`FILMS`] thicknesses.
+#[derive(Clone, Debug)]
+pub struct Film {
+    /// The logarithm of the seconds until it is 100 nm thick, and the power of its thickness that the time goes by.
+    pub wait: Vec<f64>,
+    pub power: Vec<f64>,
+    /// W/m² that the surface radiates more than when it is bare.
+    pub more: Vec<Vec<f64>>,
+    /// As [`Law::take`].
+    pub take: Vec<Vec<f64>>,
+}
+/// Thicknesses of 40 nm and more, each twice the last. In between, a straight line.
+pub const FILMS: usize = 10;
+const THIN: f64 = 40.0;
+pub fn film_level(nm: f64) -> f64 {
+    let x = (nm / THIN).clamp(0.0, (1 << (FILMS - 1)) as f64);
+    if x < 1.0 {
+        return x;
+    }
+    let twice = (x as usize).ilog2();
+    f64::from(twice) + x / f64::from(1 << twice)
+}
+/// Between a bare surface and the levels of a film.
+fn by_film(nm: f64, bare: f64, level: impl Fn(usize) -> f64) -> f64 {
+    let x = film_level(nm);
+    let i = (x as usize).min(FILMS - 1);
+    let low = if i == 0 { bare } else { level(i - 1) };
+    low + (level(i) - low) * (x - i as f64)
 }
 pub const SURFACES: usize = 12;
 pub const SOURCES: usize = 24;
@@ -502,15 +537,14 @@ struct Black {
 }
 impl Black {
     const COARSE: usize = 60;
-    fn new(face: &Material, chord: f64) -> Self {
+    /// At so many temperatures, from how much of a wavelength a surface sends out.
+    fn new(many: usize, share: impl Fn(f64, f64) -> f64) -> Self {
         // Even steps of the logarithm, from where the hottest has hardly begun to shine to where the coldest has ended.
         let (lo, hi) = (300.0 / HOT, 60_000.0 / COLD);
         const N: usize = 256;
         let um: Vec<f64> = (0..N).map(|i| lo * (hi / lo).powf((i as f64 + 0.5) / N as f64)).collect();
-        let spot = |i: usize| COLD * (HOT / COLD).powf(i as f64 / (Self::COARSE - 1) as f64);
-        let part = (0..Self::COARSE)
-            .map(|i| um.iter().map(|um| face.emittance(*um, spot(i), chord)).collect())
-            .collect();
+        let spot = |i: usize| COLD * (HOT / COLD).powf(i as f64 / (many - 1) as f64);
+        let part = (0..many).map(|i| um.iter().map(|um| share(*um, spot(i))).collect()).collect();
         Self { part, um }
     }
     fn weights(&self, source: f64) -> Vec<f64> {
@@ -519,8 +553,8 @@ impl Black {
         w.iter().map(|w| w / all).collect()
     }
     fn take(&self, kelvin: f64, weights: &[f64]) -> f64 {
-        let x = ((kelvin / COLD).ln() / (HOT / COLD).ln() * (Self::COARSE - 1) as f64)
-            .clamp(0.0, Self::COARSE as f64 - 1.001);
+        let last = (self.part.len() - 1) as f64;
+        let x = ((kelvin / COLD).ln() / (HOT / COLD).ln() * last).clamp(0.0, last - 0.001);
         let (i, f) = (x as usize, x.fract());
         let (a, b) = (&self.part[i], &self.part[i + 1]);
         a.iter().zip(b).zip(weights).map(|((a, b), w)| w * (a + (b - a) * f)).sum()
@@ -531,9 +565,10 @@ impl Law {
         let m = b.part.material;
         let [volume, area] = b.part.solid.size();
         let chord = if b.part.skin.is_some() { 1.0 } else { 4.0 * volume / area };
-        let black = Black::new(b.part.face(), chord);
+        let face = b.part.face();
+        let black = Black::new(Black::COARSE, |um, k| face.emittance(um, k, chord));
         let cross = b.part.solid.wire.map_or(1.0, |w| w[1]);
-        Self::of(
+        let mut law = Self::of(
             m,
             w,
             |own, source| black.take(own, source),
@@ -544,7 +579,11 @@ impl Law {
                 steam(b, k, w) + 1e7 * (k - m.hottest().unwrap_or(HOT)).max(0.0)
             },
             |k| m.resistivity(k).unwrap_or(0.0) * (b.current / cross).powi(2),
-        )
+        );
+        if let Some(o) = b.part.grows() {
+            law.film = Some(Film::new(m, o, &law, w));
+        }
+        law
     }
     /// The bench: black to heat, and warm spots on it stir the air as warm plates of 50 mm do.
     pub fn stone(w: &World) -> Self {
@@ -572,13 +611,7 @@ impl Law {
         let at = |i: usize| COLD + (HOT - COLD) * i as f64 / (STEPS - 1) as f64;
         let table = |f: &dyn Fn(f64) -> f64| (0..STEPS).map(|i| f(at(i))).collect::<Vec<f64>>();
         // The share of a black body's heat that it sends out changes slowly: a few points are enough.
-        let spot = |i: usize, n: usize| COLD * (HOT / COLD).powf(i as f64 / (n - 1) as f64);
-        let read = |t: &[f64], k: f64| even(t, (k / COLD).ln() / (HOT / COLD).ln() * (t.len() - 1) as f64);
-        const COARSE: usize = Black::COARSE;
-        let room = source(w.room);
-        let out: Vec<f64> = (0..COARSE).map(|i| spot(i, COARSE)).map(|t| take(t, &source(t))).collect();
-        let into: Vec<f64> = (0..COARSE).map(|i| take(spot(i, COARSE), &room)).collect();
-        let from: Vec<Vec<f64>> = (0..SOURCES).map(|i| source(spot(i, SOURCES))).collect();
+        let (glow, take) = radiates(&take, &source, w.room);
         let mut law = Self {
             kelvin: vec![],
             least: m.enthalpy(COLD).unwrap_or(0.0),
@@ -587,11 +620,10 @@ impl Law {
             loss: vec![],
             gain: table(&gain),
             air: table(&|k| air(k) * (k - w.room)),
-            glow: table(&|k| STEFAN * (read(&out, k) * k.powi(4) - read(&into, k) * w.room.powi(4))),
-            take: (0..SURFACES)
-                .flat_map(|i| from.iter().map(|f| take(spot(i, SURFACES), f)).collect::<Vec<_>>())
-                .collect(),
+            glow,
+            take,
             density: m.density,
+            film: None,
         };
         law.loss = (0..STEPS).map(|i| law.air[i] + law.glow[i] + more(at(i))).collect();
         law.kelvin = (0..CONTENTS)
@@ -608,24 +640,31 @@ impl Law {
     pub fn glow(&self, kelvin: f64) -> f64 {
         by_kelvin(&self.glow, kelvin)
     }
+    /// The same under so many nanometres of oxide.
+    pub fn glow_under(&self, nm: f64, kelvin: f64) -> f64 {
+        self.glow(kelvin) + self.more(nm, kelvin)
+    }
+    fn more(&self, nm: f64, kelvin: f64) -> f64 {
+        self.film.as_ref().map_or(0.0, |f| by_film(nm, 0.0, |i| by_kelvin(&f.more[i], kelvin)))
+    }
     /// Heat conduction at a temperature, as the slope of its sum.
     pub fn conducts(&self, kelvin: f64) -> f64 {
         0.25 * (self.flow(kelvin + 2.0) - self.flow(kelvin - 2.0))
     }
-    /// Share of the heat from a black body at `source` that a surface takes.
+    /// Share of the heat from a black body at `source` that a surface takes, under so many nanometres of oxide.
+    pub fn takes_under(&self, nm: f64, kelvin: f64, source: f64) -> f64 {
+        let bare = taken(&self.take, kelvin, source);
+        self.film.as_ref().map_or(bare, |f| by_film(nm, bare, |i| taken(&f.take[i], kelvin, source)))
+    }
     pub fn takes(&self, kelvin: f64, source: f64) -> f64 {
-        let x = |k: f64, n: usize| {
-            ((k / COLD).ln() / (HOT / COLD).ln() * (n - 1) as f64).clamp(0.0, n as f64 - 1.001)
-        };
-        let (a, b) = (x(kelvin, SURFACES), x(source, SOURCES));
-        let at = |i: usize| {
-            let r = &self.take[i * SOURCES + b as usize..];
-            r[0] + (r[1] - r[0]) * b.fract()
-        };
-        at(a as usize) + (at(a as usize + 1) - at(a as usize)) * a.fract()
+        self.takes_under(0.0, kelvin, source)
     }
     pub fn loss(&self, kelvin: f64) -> f64 {
         by_kelvin(&self.loss, kelvin)
+    }
+    /// The same under so many nanometres of oxide.
+    pub fn loss_under(&self, nm: f64, kelvin: f64) -> f64 {
+        self.loss(kelvin) + self.more(nm, kelvin)
     }
     pub fn flow(&self, kelvin: f64) -> f64 {
         by_kelvin(&self.flow, kelvin)
@@ -633,6 +672,70 @@ impl Law {
     pub fn gain(&self, kelvin: f64) -> f64 {
         by_kelvin(&self.gain, kelvin)
     }
+}
+impl Film {
+    fn new(m: &'static Material, o: &Oxide, law: &Law, w: &World) -> Self {
+        // The same for every piece of this metal, and slow to work out.
+        type All = BTreeMap<&'static str, Arc<Vec<Black>>>;
+        static KNOWN: Mutex<All> = Mutex::new(BTreeMap::new());
+        let blacks = KNOWN
+            .lock()
+            .expect("nothing panics in here")
+            .entry(&m.id)
+            .or_insert_with(|| {
+                let nm = |i: usize| THIN * (1 << i) as f64;
+                Arc::new(
+                    (0..FILMS).map(|i| Black::new(16, |um, k| m.emittance_under(nm(i), um, k))).collect(),
+                )
+            })
+            .clone();
+        let at = |i: usize| COLD + (HOT - COLD) * i as f64 / (STEPS - 1) as f64;
+        let (more, take) = blacks
+            .iter()
+            .map(|b| {
+                let (mut glow, take) = radiates(&|own, w| b.take(own, w), &|t| b.weights(t), w.room);
+                glow.iter_mut().zip(&law.glow).for_each(|(a, b)| *a -= b);
+                (glow, take)
+            })
+            .unzip();
+        let pace = (0..STEPS).map(|i| o.pace(at(i)));
+        Self { wait: pace.clone().map(|p| p[0]).collect(), power: pace.map(|p| p[1]).collect(), more, take }
+    }
+}
+/// What a surface radiates at every temperature, less what the room sends it, and which share it takes of what others send.
+fn radiates(
+    take: &dyn Fn(f64, &[f64]) -> f64,
+    source: &dyn Fn(f64) -> Vec<f64>,
+    room: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    // The share of a black body's heat that it sends out changes slowly: a few points are enough.
+    let spot = |i: usize, n: usize| COLD * (HOT / COLD).powf(i as f64 / (n - 1) as f64);
+    let read = |t: &[f64], k: f64| even(t, (k / COLD).ln() / (HOT / COLD).ln() * (t.len() - 1) as f64);
+    const COARSE: usize = Black::COARSE;
+    let walls = source(room);
+    let out: Vec<f64> = (0..COARSE).map(|i| spot(i, COARSE)).map(|t| take(t, &source(t))).collect();
+    let into: Vec<f64> = (0..COARSE).map(|i| take(spot(i, COARSE), &walls)).collect();
+    let from: Vec<Vec<f64>> = (0..SOURCES).map(|i| source(spot(i, SOURCES))).collect();
+    let glow = (0..STEPS).map(|i| COLD + (HOT - COLD) * i as f64 / (STEPS - 1) as f64);
+    (
+        glow.map(|k| STEFAN * (read(&out, k) * k.powi(4) - read(&into, k) * room.powi(4))).collect(),
+        (0..SURFACES)
+            .flat_map(|i| from.iter().map(move |f| (i, f)))
+            .map(|(i, f)| take(spot(i, SURFACES), f))
+            .collect(),
+    )
+}
+/// From [`Law::take`].
+fn taken(take: &[f64], kelvin: f64, source: f64) -> f64 {
+    let x = |k: f64, n: usize| {
+        ((k / COLD).ln() / (HOT / COLD).ln() * (n - 1) as f64).clamp(0.0, n as f64 - 1.001)
+    };
+    let (a, b) = (x(kelvin, SURFACES), x(source, SOURCES));
+    let at = |i: usize| {
+        let r = &take[i * SOURCES + b as usize..];
+        r[0] + (r[1] - r[0]) * b.fract()
+    };
+    at(a as usize) + (at(a as usize + 1) - at(a as usize)) * a.fract()
 }
 
 /// The numbers of one step in `s` parts: factors of the last state, the one before, and the two flows.
@@ -672,6 +775,9 @@ pub struct Heat {
     sums: Vec<[f64; 3]>,
     /// J/kg in every box.
     pub content: Vec<f64>,
+    /// Nanometres of oxide on what is bare of every box, and what lets it grow: none in a vacuum.
+    pub film: Vec<f64>,
+    grows: Option<&'static Oxide>,
     /// Temperature or watts per m² of each drive.
     drives: Vec<Drive>,
     /// J that came in through driven ends and from currents, and that left through the bare surface.
@@ -688,6 +794,8 @@ impl Heat {
         let m = Material::stone();
         Self {
             content: vec![m.enthalpy(w.room).unwrap_or(0.0); grid.boxes.len()],
+            film: vec![0.0; grid.boxes.len()],
+            grows: None,
             law: Law::stone(w),
             material: m,
             sums: sums(m),
@@ -704,6 +812,8 @@ impl Heat {
         let start = b.part.material.enthalpy(b.kelvin).expect("a material with a known heat content");
         Self {
             content: vec![start; grid.boxes.len()],
+            film: vec![b.part.film(); grid.boxes.len()],
+            grows: b.part.grows().filter(|_| w.air),
             law: Law::new(b, w),
             material: b.part.material,
             sums: sums(b.part.material),
@@ -757,7 +867,7 @@ impl Heat {
             let mut out = 0.0;
             if b.bare > 0.0 {
                 // The surface is a little cooler than the middle of its box, by what heat needs to get there.
-                let loss = |t: f64| self.loss_at(t);
+                let loss = |t: f64| self.loss_at(c, t);
                 let way = 0.5 * b.fill * g.volume() / b.bare;
                 let slope = (loss(k[c] + 1.0) - loss(k[c] - 1.0))
                     / (self.law.flow(k[c] + 1.0) - self.law.flow(k[c] - 1.0));
@@ -784,8 +894,17 @@ impl Heat {
         }
         (watts, [taken, lost], k)
     }
-    fn loss_at(&self, kelvin: f64) -> f64 {
-        self.instead.map_or_else(|| self.law.loss(kelvin), |f| f(kelvin))
+    fn loss_at(&self, c: usize, kelvin: f64) -> f64 {
+        self.instead.map_or_else(|| self.law.loss_under(self.film[c], kelvin), |f| f(kelvin))
+    }
+    /// The film after a step: as thick as if it had been this warm all along. What melts sheds it.
+    fn grow(&mut self, seconds: f64) {
+        let Some(o) = self.grows else { return };
+        let melts = self.material.melts().unwrap_or(f64::MAX);
+        for c in 0..self.film.len() {
+            let t = self.kelvin(c);
+            self.film[c] = if t >= melts { 0.0 } else { o.grown(self.film[c].max(o.first), t, seconds) };
+        }
     }
     fn driven(&self, drive: u8) -> f64 {
         self.grid.boxes.iter().filter(|b| b.drive == drive).map(|b| b.driven).sum()
@@ -838,7 +957,7 @@ pub fn together(all: &mut [Heat], shared: &Shared, seconds: f64) {
             let sealed = c.all.min(bare);
             // What was counted as lost there is not.
             let back = c.air.min(bare - sealed) * if h.instead.is_some() { 0.0 } else { h.law.air(t) }
-                + sealed * h.loss_at(t);
+                + sealed * h.loss_at(b, t);
             out[i].0[b] += back;
             out[i].1[1] -= back;
         }
@@ -874,6 +993,7 @@ pub fn together(all: &mut [Heat], shared: &Shared, seconds: f64) {
         h.content.iter_mut().zip(d).for_each(|(a, b)| *a += b);
         h.taken += s[0][0];
         h.lost += s[1][0];
+        h.grow(seconds);
     }
 }
 fn sums(m: &Material) -> Vec<[f64; 3]> {

@@ -12,6 +12,10 @@ rod 6 x 90 mm iron at 0 0 hold left 1000 C finish satin
 rod 6 x 90 mm titanium at 0 -20 hold left 1000 C finish satin`,
     text: ['Copper, iron and titanium. The left end of each rod is kept at 1,000 °C.', 'In copper the electrons that carry current also carry heat, and hardly anything stops them. In titanium they are stopped all the time. So the glow runs far along the copper and stays at the end of the titanium.'],
     acts: [['Two minutes later', e => { e.speed(12); }], ['Look with a heat camera', e => { e.see('heat'); }], ['Touch the far ends', e => { e.probe(0, [.042, 0, .003]); }]] },
+  { group: 'Heat', name: 'The colours of hot iron', speed: 20, world: `light 900 lux
+block 110 x 16 x 2.5 mm iron at 0 0 12 fixed hold left 560 C finish polished`,
+    text: ['A polished strip of iron. Its left end is kept at 560 °C, and time runs twenty times as fast as it should.', 'In air, hot iron grows a film of oxide, the hotter the faster. Light comes back from the top of the film and from the metal under it, and where the two meet out of step they cancel each other. Which colour goes missing depends on how thick the film is: at 17 nanometres it is blue, and the iron looks brown. At 40 it is red, and the iron looks blue. A hair is two thousand times as thick.', 'Smiths read the heat of steel from these colours. But time counts as much: iron turns blue in about ten minutes at 300 °C, and in a day at 220 °C.'],
+    acts: [['How thick is the film here?', e => { e.probe(0, [-.028, 0, .00125]); }], ['A torch on a plate', e => { e.rewrite(() => 'light 900 lux\nblock 46 x 46 x 1.5 mm iron at 0 0 14 fixed finish polished'); e.speed(4); e.use('heat'); }], ['One disc for each colour', e => { e.rewrite(() => 'light 900 lux\n' + [2, 9, 17, 28, 40, 60, 90, 130, 156].map((n, i) => `disc 13 x 2 mm iron oxide ${n} nm at ${15 * (i - 4)} 0 finish satin`).join('\n')); }], ['Without air', e => { e.reset(); e.rewrite(t => `vacuum\n${t}`); }], ['Start again', e => { e.reset(); }]] },
   { group: 'Heat', name: 'A wire and a current', world: `vacuum
 light 60 lux
 wire 0.4 x 50 mm tungsten current 11 A at 0 0 12 fixed

@@ -1,0 +1,21 @@
+[
+  {
+    "on": "iron",
+    "of": [["haematite", 0.5], ["magnetite", 0.5]],
+    "first": 2.0,
+    "law": [
+      [373.15, 5.048e10, 3.279],
+      [843.15, 0.7954, 1.877],
+      [873.15, 0.68, 2.0],
+      [922.15, 0.0857, 2.0],
+      [971.15, 0.0215, 2.0],
+      [1077.15, 0.00192, 2.0],
+      [1176.15, 0.00068, 2.0]
+    ],
+    "sources": [
+      "Colours: McAdam, Geil: Rate of Oxidation of Steels as Determined from Interference Colors of Oxide Films, J. Res. Natl. Bur. Stand. 23, 63 (1939), figures 1 (electrolytic iron, 100 to 355 °C) and 20",
+      "Weights: Desgranges, Bertrand, Gauvain, Terlain, Poquillon, Monceau: Model for Low Temperature Oxidation during Long Term Interim Storage (2004), figure 3: iron in air from 260 to 500 °C, and above 570 °C values of Caplan et al., Corros. Sci. 21, 689 (1981) and of Taniguchi and Carpenter (1979)",
+      "First layer: Tronstad and Höverstad, as quoted by McAdam and Geil"
+    ]
+  }
+]

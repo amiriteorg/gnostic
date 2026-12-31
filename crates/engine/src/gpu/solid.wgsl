@@ -216,30 +216,30 @@ fn within(i: u32, o: vec3f, d: vec3f, start: f32, inside: bool, best: ptr<functi
   let m = border(b, p, w, start - near, inside);
   if (m.side != NONE && m.t + near < (*best).t) { *best = Hit(m.t + near, i, m.side, p + w * m.t); }
 }
-// Kelvin inside a body, between the middles of the boxes that hold something.
-fn warmth(b: Body, p: vec3f) -> f32 {
-  if (b.cell == NONE) { return b.kelvin; }
+// Kelvin inside a body, between the middles of the boxes that hold something, and nanometres of oxide on it there.
+fn warmth(b: Body, p: vec3f) -> vec2f {
+  if (b.cell == NONE) { return vec2f(b.kelvin, 0.0); }
   let g = (p - b.lo) / b.step - 0.5;
   let f = floor(g);
   let part = g - f;
-  var sum = vec2f(0.0);
+  var sum = vec3f(0.0);
   for (var i = 0u; i < 8u; i++) {
     let o = vec3i(i32(i & 1u), i32((i >> 1u) & 1u), i32(i >> 2u));
     let c = clamp(vec3i(f) + o, vec3i(0), vec3i(b.n) - 1);
-    let t = state[b.cell + u32(c.x) + b.n.x * (u32(c.y) + b.n.y * u32(c.z))].x;
+    let t = state[b.cell + u32(c.x) + b.n.x * (u32(c.y) + b.n.y * u32(c.z))].xz;
     let w = select(1.0 - part, part, o == vec3i(1));
     let k = w.x * w.y * w.z + 1e-6;
-    if (t > 0.0) { sum += vec2f(t, 1.0) * k; }
+    if (t.x > 0.0) { sum += vec3f(t, 1.0) * k; }
   }
-  if (sum.y > 0.0) { return sum.x / sum.y; }
+  if (sum.z > 0.0) { return sum.xy / sum.z; }
   // At the tip of a sliver that was joined to its neighbour: look one box around.
   for (var i = 0u; i < 27u; i++) {
     let o = vec3i(i32(i % 3u), i32((i / 3u) % 3u), i32(i / 9u)) - 1;
     let c = clamp(vec3i(round(g)) + o, vec3i(0), vec3i(b.n) - 1);
-    let t = state[b.cell + u32(c.x) + b.n.x * (u32(c.y) + b.n.y * u32(c.z))].x;
-    if (t > 0.0) { return t; }
+    let t = state[b.cell + u32(c.x) + b.n.x * (u32(c.y) + b.n.y * u32(c.z))].xz;
+    if (t.x > 0.0) { return t; }
   }
-  return b.kelvin;
+  return vec2f(b.kelvin, 0.0);
 }
 
 // Kelvin of the bench. Outside the piece that is worked out it is as warm as the room.

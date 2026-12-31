@@ -6,10 +6,12 @@
 //! entered by hand.
 mod light;
 mod optics;
+mod oxide;
 mod table;
 
 pub use light::*;
 pub use optics::*;
+pub use oxide::*;
 pub use table::*;
 
 use serde::Deserialize;
@@ -160,6 +162,18 @@ impl Material {
                 ..Self::ideal(1.0, 1.0, 1.0, None).clone()
             }
         })
+    }
+    /// Something that only light meets.
+    pub(crate) fn film(name: &str, nk: Vec<[f64; 3]>) -> Material {
+        Material {
+            id: name.into(),
+            name: name.into(),
+            nk,
+            enthalpy: None,
+            conductivity: None,
+            phases: vec![],
+            ..Self::ideal(1.0, 1.0, 1.0, None).clone()
+        }
     }
     /// By id, name or formula.
     pub fn find(word: &str) -> Option<&'static Material> {

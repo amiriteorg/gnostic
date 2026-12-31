@@ -12,7 +12,10 @@ struct Stage {
   // One over how much hotter than the room the flame is.
   fades: f32,
   // Boxes that share heat with other bodies: where their list begins, and how many there are.
-  heads: u32, shares: u32, p2: f32,
+  heads: u32, shares: u32,
+  // Seconds that the oxide grows, only in the last part of a step; where it comes off, and what air makes of a bare
+  // surface at once, 0 for what gets none.
+  grow: f32, melts: f32, first_film: f32, p2: f32, p3: f32,
 }
 struct Cell {
   // Conduction to the neighbours: -x, +x, -y, +y, then -z, +z; per kg.
@@ -26,7 +29,7 @@ struct Cell {
 @group(0) @binding(1) var<storage, read_write> content: array<f32>;
 @group(0) @binding(2) var<storage, read_write> change: array<vec2f>;
 @group(0) @binding(3) var<storage, read_write> began: array<f32>;
-@group(0) @binding(4) var<storage, read_write> state: array<vec2f>;
+@group(0) @binding(4) var<storage, read_write> state: array<vec4f>;
 @group(0) @binding(5) var<storage, read> cells: array<Cell>;
 @group(0) @binding(6) var<storage, read> law: array<f32>;
 
@@ -47,11 +50,31 @@ fn last(c: u32) -> f32 { return select(change[c].y, change[c].x, S.turn == 0u); 
 fn tell(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= S.count) { return; }
   let c = S.first + id.x;
-  if (content[c] < -1e19) { state[c] = vec2f(0.0); return; }
+  if (content[c] < -1e19) { state[c] = vec4f(0.0); return; }
   var j = content[c];
   if (S.start == 0u) { j += last(c); }
   let t = even(S.law, CONTENTS, (j - S.least) * f32(CONTENTS - 1u) / (S.most - S.least));
-  state[c] = vec2f(t, table(FLOW, t));
+  var film = state[c].zw;
+  if (S.grow > 0.0 && S.first_film > 0.0) { film = grown(film, t); }
+  state[c] = vec4f(t, table(FLOW, t), film);
+}
+// The film after this step, as thick as if it had been this warm all along. What melts sheds it.
+fn grown(film: vec2f, t: f32) -> vec2f {
+  if (t >= S.melts) { return vec2f(0.0); }
+  let nm = max(film.x, S.first_film);
+  let wait = film_table(S.law, 0u, t);
+  let power = film_table(S.law, 1u, t);
+  let more = S.grow * exp(-wait) * pow(nm / 100.0, -power);
+  // A little more is kept aside until it counts, or it would be rounded away.
+  let next = film.y + select(nm * (pow(1.0 + more, 1.0 / power) - 1.0), nm * more / power, more < 1e-3);
+  if (next < 1e-3 * nm) { return vec2f(nm, next); }
+  return vec2f(min(nm + next, 1e6), 0.0);
+}
+// What a surface loses, W/m².
+fn loses(kelvin: f32, nm: f32) -> f32 {
+  let bare = table(LOSS, kelvin);
+  if (nm <= 0.0) { return bare; }
+  return bare + film_glow(S.law, kelvin, nm);
 }
 
 @compute @workgroup_size(64)
@@ -59,11 +82,12 @@ fn share(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= S.shares) { return; }
   let head = ties[S.heads + 2u * id.x];
   let size = bitcast<vec4f>(ties[S.heads + 2u * id.x + 1u]);
-  let t = state[head.x].x;
+  let mine = state[head.x];
+  let t = mine.x;
   // What flows may have left the place, or come to it since its mass was worked out.
   if (t <= 0.0 || size.x <= 0.0) { extra[head.x].x = 0.0; return; }
   let k = conducts(S.law, t);
-  var watts = size.y * table(AIR, t) + size.z * table(LOSS, t);
+  var watts = size.y * table(AIR, t) + size.z * loses(t, mine.z);
   for (var i = 0u; i < head.z; i++) {
     let a = ties[head.y + 2u * i];
     let b = bitcast<vec4f>(ties[head.y + 2u * i + 1u]);
@@ -93,8 +117,8 @@ fn flow(@builtin(global_invocation_id) id: vec3u) {
   if (b.up.y > 0.0) { rate += b.up.y * (state[c + S.stride.z].y - here.y); }
   if (b.bare > 0.0) {
     let way = 0.5 / (b.bare * S.density);
-    let slope = (table(LOSS, here.x + 2.0) - table(LOSS, here.x - 2.0)) / (table(FLOW, here.x + 2.0) - table(FLOW, here.x - 2.0));
-    rate -= b.bare * table(LOSS, here.x) / (1.0 + max(slope * way, 0.0));
+    let slope = (loses(here.x + 2.0, here.z) - loses(here.x - 2.0, here.z)) / (table(FLOW, here.x + 2.0) - table(FLOW, here.x - 2.0));
+    rate -= b.bare * loses(here.x, here.z) / (1.0 + max(slope * way, 0.0));
   }
   rate += table(GAIN, here.x) / S.density + extra[c].x + extra[c].y;
   if (S.shine > 0.0 && b.bare > 0.0) {

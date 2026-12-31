@@ -26,7 +26,7 @@ fn main() -> Result<(), String> {
     }
     _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
     eprintln!("heat after {:.2} s", began.elapsed().as_secs_f64());
-    let state: Vec<[f32; 2]> = wait_for(&gpu, &heater.state)?;
+    let state: Vec<[f32; 4]> = wait_for(&gpu, &heater.state)?;
     for (i, f) in heater.fields.iter().enumerate() {
         if let Some(f) = f {
             let a = f.first as usize;

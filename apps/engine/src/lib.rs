@@ -58,8 +58,9 @@ pub fn at(d: &Desk, s: Spot) -> Option<Value> {
     let cut = |v: Option<f64>| v.map(|v| digits(v, 3));
     Some(json!({
         "body": b.map(|_| s.body), "line": b.map(|b| b.line), "name": b.map_or("Bench", |b| b.name.as_str()), "material": m.name, "id": m.id, "formula": m.formula, "metal": m.metal,
+        "oxide": digits(d.oxide(s), 2),
         "skin": b.and_then(|b| b.part.skin).map(|m| m.name.clone()),
-        "kelvin": t, "phase": phase(m, t, d.world.air), "apparent": d.apparent(s), "glows": digits(d.glows(s.body, t), 2),
+        "kelvin": t, "phase": phase(m, t, d.world.air), "apparent": d.apparent(s), "glows": digits(d.glows(s, t), 2),
         "conductivity": cut(m.conductivity(t)), "capacity": cut(m.heat_capacity(t)), "resistivity": cut(m.resistivity(t)),
         "density": m.density, "melts": m.melts(), "boils": m.boils(), "hottest": m.hottest(), "known": m.conducts(),
         "x": place.map(|p| p.0), "y": place.map(|p| p.1), "free": place.is_some_and(|p| p.2),
@@ -73,7 +74,8 @@ pub fn materials() -> Value {
             let s = &m.sources;
             json!({
                 "id": m.id, "name": m.name, "formula": m.formula, "metal": m.metal, "melts": m.melts(), "known": m.conducts(), "note": m.note,
-                "sources": { "optics": s.optics, "heat": s.heat, "conductivity": s.conductivity, "resistivity": s.resistivity, "xray": s.xray, "stiffness": s.stiffness, "melt": s.melt },
+                "sources": { "optics": s.optics, "heat": s.heat, "conductivity": s.conductivity, "resistivity": s.resistivity, "xray": s.xray, "stiffness": s.stiffness, "melt": s.melt,
+                    "oxide": m.oxide().map_or(&[][..], |o| &o.sources) },
             })
         })
         .collect()

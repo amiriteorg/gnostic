@@ -20,7 +20,7 @@ struct View {
 @group(0) @binding(0) var<uniform> V: View;
 @group(0) @binding(1) var<storage, read> sides: array<Side>;
 @group(0) @binding(2) var<storage, read> bodies: array<Body>;
-@group(0) @binding(3) var<storage, read> state: array<vec2f>;
+@group(0) @binding(3) var<storage, read> state: array<vec4f>;
 @group(0) @binding(4) var<storage, read> optic: array<vec2f>;
 @group(0) @binding(5) var<storage, read_write> fresh: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> seen: array<vec4f>;
@@ -123,6 +123,41 @@ fn conductor(m: Index, c: f32) -> vec4f {
   let t3 = c * c * ab + s2 * s2;
   let t4 = t2 * s2;
   return clamp(0.5 * (rs + rs * (t3 - t4) / max(t3 + t4, vec4f(1e-20))), vec4f(0.0), vec4f(1.0));
+}
+// A metal `m` under `nm` nanometres of the oxide `f`, seen at this cosine: what the metal throws back crosses the film
+// twice and meets what the film's top throws back, in step or out of it (Airy, 1833). Both together answer like one
+// surface with an index of its own, which is what this gives. Exact straight on; slanted, off by 1 of 100 on the whole,
+// and by up to 12 where light all but grazes.
+fn under(m: Index, f: Index, nm: f32, um: vec4f, c: f32) -> Index {
+  let s2 = 1.0 - c * c;
+  let u = f.n * f.n - f.k * f.k - s2;
+  let v = 2.0 * f.n * f.k;
+  let size = sqrt(u * u + v * v);
+  let twice = 4e-3 * PI * nm / um;
+  let fade = exp(-min(twice * sqrt(max(0.5 * (size - u), vec4f(0.0))), vec4f(60.0)));
+  let lag = twice * sqrt(max(0.5 * (size + u), vec4f(0.0)));
+  let d = f.n - m.n;
+  let e = f.k - m.k;
+  let s = f.n + m.n;
+  let t = f.k + m.k;
+  let whole = fade / (s * s + t * t);
+  let x = (d * s + e * t) * whole;
+  let y = (e * s - d * t) * whole;
+  let back = x * cos(lag) - y * sin(lag);
+  let side = x * sin(lag) + y * cos(lag);
+  // (1 - b) / (1 + b) for the wave b that comes back inside the film.
+  let one = 1.0 / ((1.0 + back) * (1.0 + back) + side * side);
+  let p = (1.0 - back * back - side * side) * one;
+  let q = -2.0 * side * one;
+  let n = f.n * p - f.k * q;
+  let k = f.n * q + f.k * p;
+  // Slanted light is bent as the film bends it, not as this index would. Half way between what either half of the light
+  // needs, the errors of both nearly cancel.
+  let w = 0.7 * s2 * s2 * s2;
+  let g = n * n - k * k + w * (1.0 - p * p + q * q);
+  let h = 2.0 * (n * k - w * p * q);
+  let far = sqrt(g * g + h * h);
+  return Index(sqrt(max(0.5 * (far + g), vec4f(0.0))), sqrt(max(0.5 * (far - g), vec4f(0.0))));
 }
 // From a clear medium into another; `ratio` is the index behind over the index in front.
 fn glassy(ratio: vec4f, c: f32) -> vec4f {
@@ -374,8 +409,11 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
       let b = dressed(h, n);
       if (!aside && inside != NONE) { n = -n; }
       if (dot(n, v) > -1e-3) { n = normalize(n - v * (dot(n, v) + 2e-3)); }
-      let kelvin = warmth(b, h.p);
-      let m = index(b.face, um, kelvin);
+      let warm = warmth(b, h.p);
+      let kelvin = warm.x;
+      var m = index(b.face, um, kelvin);
+      // Its oxide comes right after a metal in the table. Where it is cut open for the eye, there is none.
+      if (warm.y > 0.0 && (h.side == SKIN || (sides[min(h.side, arrayLength(&sides) - 1u)].kind & 8u) == 0u)) { m = under(m, index(b.bare + 1u, um, kelvin), warm.y, um, clamp(-dot(n, v), 0.0, 1.0)); }
       if (!aside) {
         p = o + d * h.t;
         me = h.body;
@@ -389,7 +427,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
           let fade = exp(-min(4.0e4 * PI * m.k / um * h.t, vec4f(60.0)));
           let deep = -log(1.0 - roll().x * (1.0 - fade.x) + 1e-9) / max(4.0e4 * PI * m.k.x / um.x, 1e-9);
           let q = o + d * clamp(h.t - deep, 0.0, h.t);
-          sum += gain * (1.0 - fade) * planck(um, warmth(b, inner(b, q - b.at)));
+          sum += gain * (1.0 - fade) * planck(um, warmth(b, inner(b, q - b.at)).x);
           gain *= fade;
           ratio = 1.0 / m.n;
         }

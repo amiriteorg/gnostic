@@ -719,12 +719,14 @@ fn side(s: &Side, kind: u32) -> SideData {
         ..Default::default()
     }
 }
-/// What meets the light in this world, everything once. Where something covered by a skin melts, the skin is gone.
+/// What meets the light in this world, everything once. Where something covered by a skin melts, the skin is gone. Right after
+/// every metal that gets a film of oxide comes that oxide.
 fn faces(w: &World) -> Vec<&'static Material> {
     let mut faces: Vec<&'static Material> = vec![];
     for m in w.bodies.iter().flat_map(|b| [b.part.face(), b.part.material]) {
         if !faces.iter().any(|f| std::ptr::eq(*f, m)) {
             faces.push(m);
+            faces.extend(m.oxide().map(|o| o.matter()));
         }
     }
     faces

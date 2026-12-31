@@ -1,0 +1,33 @@
+# Iron in air. Read by eye from the figures of
+#   McAdam, Geil, J. Res. Natl. Bur. Stand. 23, 63 (1939): figure 20 (light) and figure 1, electrolytic iron (time)
+#   Desgranges et al., Model for Low Temperature Oxidation during Long Term Interim Storage (2004): figure 3 (weight)
+#
+# light COLOUR: micrometres and per cent thrown back, mean of six pieces each
+light straw .392 38.1 .40 38.6 .44 41.9 .48 44.7 .52 46.7 .56 48.3 .60 49.7 .64 50.9 .68 52.1 .72 53.3 .75 54.1
+light brown .392 15.6 .44 14.7 .47 16.7 .48 17.7 .52 21.7 .56 25.3 .60 30.2 .64 35.4 .68 39.0 .72 41.7 .75 43.5
+light blue .392 19.5 .42 20.1 .44 19.5 .48 15.3 .52 11.8 .56 8.9 .60 4.9 .64 4.0 .68 4.8 .72 7.3 .75 9.7
+# time COLOUR CELSIUS: minutes in the furnace until it was seen, every piece; the first 1.3 go into warming it.
+# blue2 and blue3 are the blues that come back as the film grows on.
+time straw 220 5.4
+time straw 180 37.5 44.6
+time straw 100 20300
+time brown 251 26.9 61.5
+time brown 220 148 181
+time brown 180 1340 2900
+time blue 302 9.5 11.6 11.6 11.6 14.3 17.9 17.9
+time blue 251 148 191
+time blue 220 1200 1200 1460
+time blue 180 11300 20300
+time blue2 355 11.2 19.8
+time blue2 302 199 248
+time blue2 251 12700 18600
+time blue2 220 67900 84000 229000
+time blue2 180 454000
+time blue3 355 69 165
+time blue3 302 1580 1580
+time blue3 220 666000
+# weight CELSIUS: decimal logarithm of the parabolic rate in mg²/cm⁴/s, over 260 hours
+weight 260 -8.94
+weight 300 -7.6
+weight 400 -5.64
+weight 500 -4.59

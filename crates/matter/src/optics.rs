@@ -26,7 +26,49 @@ pub fn fresnel(from: f64, to: Index, cos: f64) -> f64 {
     0.5 * (rs + rp)
 }
 
+/// The same with a film on it, `thick` times as thick as the wave is long in air. What comes back from the metal has crossed
+/// the film twice, joins what the film's top throws back, in step or out of it, and goes on between the two (Airy, 1833).
+pub fn coated(film: Index, thick: f64, below: Index, cos: f64) -> f64 {
+    let c = cos.clamp(0.0, 1.0);
+    let s2 = 1.0 - c * c;
+    let (e1, e2) = (square(film), square(below));
+    // Index times cosine inside each of the two.
+    let inner = |[re, im]: [f64; 2]| {
+        let q = root([re - s2, im]);
+        [q.n, q.k]
+    };
+    let (q1, q2) = (inner(e1), inner(e2));
+    let twice = [-4.0 * PI * thick * q1[1], 4.0 * PI * thick * q1[0]];
+    let e = twice[0].exp();
+    let turn = [e * twice[1].cos(), e * twice[1].sin()];
+    let back = |over: [f64; 2], mid: [f64; 2], deep: [f64; 2], deeper: [f64; 2]| {
+        let a = divide(minus(over, mid), plus(over, mid));
+        let b = times(divide(minus(deep, deeper), plus(deep, deeper)), turn);
+        let r = divide(plus(a, b), plus([1.0, 0.0], times(a, b)));
+        r[0] * r[0] + r[1] * r[1]
+    };
+    let rs = back([c, 0.0], q1, q1, q2);
+    let rp = back([e1[0] * c, e1[1] * c], q1, times(e2, q1), times(e1, q2));
+    0.5 * (rs + rp)
+}
+fn plus(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [a[0] + b[0], a[1] + b[1]]
+}
+fn minus(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [a[0] - b[0], a[1] - b[1]]
+}
+fn times(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]
+}
+fn divide(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    let d = b[0] * b[0] + b[1] * b[1];
+    [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]
+}
+
 impl Material {
+    pub(crate) fn wavelengths(&self) -> impl Iterator<Item = f64> {
+        self.nk.iter().map(|r| r[0])
+    }
     /// The measured index at room temperature.
     fn measured(&self, um: f64) -> Index {
         let t = &self.nk;
@@ -62,6 +104,15 @@ impl Material {
     pub fn reflectance(&self, um: f64, kelvin: f64, cos: f64) -> f64 {
         fresnel(1.0, self.index(um, kelvin), cos)
     }
+    /// The same under a film of its own oxide.
+    pub fn tarnished(&self, um: f64, kelvin: f64, cos: f64, nm: f64) -> f64 {
+        match self.oxide() {
+            Some(o) if nm > 0.0 => {
+                coated(o.matter().index(um, kelvin), nm * 1e-3 / um, self.index(um, kelvin), cos)
+            }
+            _ => self.reflectance(um, kelvin, cos),
+        }
+    }
     /// Per metre: how fast light dies inside.
     pub fn absorption(&self, um: f64, kelvin: f64) -> f64 {
         4.0 * PI * self.index(um, kelvin).k / (um * 1e-6)
@@ -72,20 +123,24 @@ impl Material {
     pub fn emittance(&self, um: f64, kelvin: f64, thick: f64) -> f64 {
         let index = self.index(um, kelvin);
         let pass = (-self.absorption(um, kelvin) * thick).exp();
-        const STEPS: usize = 12;
-        (0..STEPS)
-            .map(|i| {
-                // Equal shares of the cosine weighted half space.
-                let cos = ((i as f64 + 0.5) / STEPS as f64).sqrt();
-                let r = fresnel(1.0, index, cos);
-                (1.0 - r) * (1.0 - pass) / (1.0 - r * pass)
-            })
-            .sum::<f64>()
-            / STEPS as f64
+        around(|cos| {
+            let r = fresnel(1.0, index, cos);
+            (1.0 - r) * (1.0 - pass) / (1.0 - r * pass)
+        })
+    }
+    /// The same for a metal under so many nanometres of its oxide.
+    pub fn emittance_under(&self, nm: f64, um: f64, kelvin: f64) -> f64 {
+        around(|cos| 1.0 - self.tarnished(um, kelvin, cos, nm))
     }
     /// The same over all wavelengths of a black body at `source` kelvin: with the body's own temperature this is how well
     /// it radiates, with the room's how much of the room's heat it takes.
     pub fn total_emittance(&self, kelvin: f64, source: f64, thick: f64) -> f64 {
+        Self::total(source, |um| self.emittance(um, kelvin, thick))
+    }
+    pub fn total_emittance_under(&self, nm: f64, kelvin: f64, source: f64) -> f64 {
+        Self::total(source, |um| self.emittance_under(nm, um, kelvin))
+    }
+    fn total(source: f64, share: impl Fn(f64) -> f64) -> f64 {
         // Equal steps of the logarithm of the wavelength, from where a black body has hardly begun to where it has ended.
         const STEPS: usize = 160;
         let (lo, hi) = (300.0 / source, 60_000.0 / source);
@@ -93,13 +148,18 @@ impl Material {
         for i in 0..STEPS {
             let um = lo * (hi / lo).powf((i as f64 + 0.5) / STEPS as f64);
             let w = planck(um * 1e-6, source) * um;
-            sum += w * self.emittance(um, kelvin, thick);
+            sum += w * share(um);
             all += w;
         }
         sum / all
     }
 }
 
+/// Mean over all directions above a surface, each by its cosine.
+fn around(f: impl Fn(f64) -> f64) -> f64 {
+    const STEPS: usize = 12;
+    (0..STEPS).map(|i| f(((i as f64 + 0.5) / STEPS as f64).sqrt())).sum::<f64>() / STEPS as f64
+}
 /// Response of free electrons, as real and imaginary part of the square of the index.
 fn free([wp, g]: [f64; 2], um: f64) -> [f64; 2] {
     let w = 2.0 * PI * LIGHT / (um * 1e-6);

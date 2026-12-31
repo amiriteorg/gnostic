@@ -45,7 +45,7 @@ fn the_card_computes_the_same_heat() {
         if step % 10 != 9 {
             continue;
         }
-        let state: Vec<[f32; 2]> = wait_for(&gpu, &heater.state).unwrap();
+        let state: Vec<[f32; 4]> = wait_for(&gpu, &heater.state).unwrap();
         let joules: Vec<f32> = wait_for(&gpu, heater.content()).unwrap();
         for ((h, f), b) in slow.iter().zip(&heater.fields).zip(&w.bodies) {
             let f = f.as_ref().unwrap();
@@ -69,6 +69,46 @@ fn the_card_computes_the_same_heat() {
             // Where metal melts, boxes finish melting a moment earlier or later.
             let melting = m.melts().is_some_and(|t| mean / n > t - 5.0);
             assert!(off.abs() < 0.05 && worst < if melting { 4.0 } else { 0.3 }, "{}", b.name);
+        }
+    }
+}
+
+/// Iron from 100 to 900 °C along one rod, and a ball that cools: the oxide of either is as thick as the slow way says, and
+/// none grows in a vacuum or where something else keeps the air away.
+#[test]
+fn the_card_grows_the_same_oxide() {
+    let (_one, gpu) = card();
+    for air in ["", "vacuum\n"] {
+        let w = World::read(&format!(
+            "{air}rod 6 x 60 mm iron 500 C hold left 900 C hold right 100 C\nball 9 mm iron 700 C oxide 300 nm\n\
+             ball 9 mm iron 700 C skin magnetite\nball 9 mm copper 700 C"
+        ))
+        .unwrap();
+        let mut heater = Heater::new(&gpu, &w, 1500);
+        let mut slow: Vec<Heat> = w.bodies.iter().map(|b| Heat::new(b, &w, 1500)).collect();
+        heater.tie(&gpu, &Shared::default(), w.room);
+        for _ in 0..40 {
+            let mut e = gpu.device.create_command_encoder(&Default::default());
+            heater.run(&gpu, &mut e, 0.1);
+            gpu.queue.submit([e.finish()]);
+            slow.iter_mut().for_each(|h| h.step(0.1));
+        }
+        let state: Vec<[f32; 4]> = wait_for(&gpu, &heater.state).unwrap();
+        for ((h, f), b) in slow.iter().zip(&heater.fields).zip(&w.bodies) {
+            let f = f.as_ref().unwrap();
+            let (mut worst, mut least, mut most) = (0.0f64, f64::MAX, 0.0f64);
+            for c in (0..f.grid.boxes.len()).filter(|c| f.grid.boxes[*c].fill > 0.0) {
+                // What is about to come counts as well.
+                let s = state[f.first as usize + c];
+                let (got, want) = (s[2] as f64 + s[3] as f64, h.film[c]);
+                worst = worst.max((got - want).abs() / want.max(1.0));
+                (least, most) = (least.min(want), most.max(want));
+            }
+            println!("{air:?} {:<12} {least:.1} to {most:.0} nm, off by {worst:.5} at most", b.name);
+            // The card knows the pace every two kelvin; near 580 °C, where another oxide takes over, that is a little coarse.
+            assert!(worst < 1e-2, "{}", b.name);
+            let grows = air.is_empty() && b.part.grows().is_some();
+            assert!(if grows { most > 300.0 } else { least == b.part.film() && most == least }, "{}", b.name);
         }
     }
 }
@@ -119,7 +159,7 @@ fn the_card_shares_heat_the_same_way() {
         gpu.queue.submit([e.finish()]);
         together(&mut slow, &ties, 0.1);
     }
-    let state: Vec<[f32; 2]> = wait_for(&gpu, &heater.state).unwrap();
+    let state: Vec<[f32; 4]> = wait_for(&gpu, &heater.state).unwrap();
     for (i, (h, f)) in slow.iter().zip(&heater.fields).enumerate() {
         let f = f.as_ref().unwrap();
         let (mut worst, mut mean, mut off, mut n, mut most) = (0.0f64, 0.0, 0.0, 0.0, 0.0f64);
@@ -221,12 +261,15 @@ fn facing_squares_see_as_much_of_each_other_as_their_formula_says() {
 fn two_balls_warm_each_other_as_much_as_they_should() {
     let (_one, gpu) = card();
     let w = World::read(
-        "vacuum\nfloating\nball 20 mm iron 900 K at -13 0 0 skin magnetite\nball 10 mm iron 900 K at 5 0 5 skin magnetite",
+        "vacuum\nfloating\nball 20 mm iron 900 K at -13 0 0 skin magnetite\nball 10 mm iron 900 K at 5 0 5 oxide 700 nm",
     )
     .unwrap();
     let (heater, extra) = radiation(&gpu, &w, 8000, 100, 64);
-    let law = &heater.fields[0].as_ref().unwrap().law;
-    let (glow, takes) = (law.glow(900.0), law.takes(900.0, 900.0));
+    let sends = [0, 1].map(|i| {
+        let (law, nm) = (&heater.fields[i].as_ref().unwrap().law, w.bodies[i].part.film());
+        (law.glow_under(nm, 900.0), law.takes_under(nm, 900.0, 900.0))
+    });
+    println!("glow and share taken: {sends:.3?}");
     let balls = [([-0.013, 0.0, 0.01], 0.01), ([0.005, 0.0, 0.01], 0.005)];
     // Any numbers that look random will do (Vigna's splitmix).
     let mut seed = 1u64;
@@ -259,13 +302,13 @@ fn two_balls_warm_each_other_as_much_as_they_should() {
                 if t <= 0.0 || deep <= 0.0 {
                     break;
                 }
-                sum += gain * glow;
-                gain *= 1.0 - takes;
-                n = unit(sub(mad(p, d, t - deep.sqrt()), mid));
                 on = 1 - on;
+                sum += gain * sends[on].0;
+                gain *= 1.0 - sends[on].1;
+                n = unit(sub(mad(p, d, t - deep.sqrt()), mid));
             }
         }
-        let want = 4.0 * PI * balls[i].1.powi(2) * takes * sum / WAYS as f64;
+        let want = 4.0 * PI * balls[i].1.powi(2) * sends[i].1 * sum / WAYS as f64;
         let got = taken(&heater, &extra, i);
         println!("ball {i} takes {got:.4} W for {want:.4}");
         assert!((got / want - 1.0).abs() < 0.01);

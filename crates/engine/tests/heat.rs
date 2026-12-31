@@ -6,7 +6,7 @@ use std::f64::consts::PI;
 fn body(solid: Solid, material: &'static Material, kelvin: f64) -> Body {
     Body {
         name: "test".into(),
-        part: Part { solid, material, skin: None, rough: 0.0, edge: 0.0 },
+        part: Part { solid, material, skin: None, oxide: None, rough: 0.0, edge: 0.0 },
         pose: Pose::default(),
         kelvin,
         drives: vec![],
@@ -230,5 +230,26 @@ fn nothing_gets_hotter_than_it_boils() {
         println!("copper under 2 kW, air {air}: {hot:.0} K at most, boils at {boils:.0} K");
         assert!(if air { hot > boils - 20.0 && hot < boils + 260.0 } else { hot < last }, "{hot}");
         last = hot;
+    }
+}
+/// The tables know a few thicknesses of oxide. Between them they have to say what the film's own optics say.
+#[test]
+fn oxide_makes_iron_glow_more() {
+    let iron = Material::find("iron").unwrap();
+    let w = World::default();
+    let b = body(Solid::ball(0.01), iron, 900.0);
+    let law = Law::new(&b, &w);
+    for t in [400.0, 900.0, 1500.0] {
+        let sends = |nm: f64| law.glow_under(nm, t) / STEFAN / (t.powi(4) - w.room.powi(4));
+        for nm in [2.0, 15.0, 50.0, 170.0, 540.0, 1700.0, 5000.0, 2e4] {
+            // What the room sends is taken a little less well than the surface's own heat would be.
+            let [own, into] = [t, w.room].map(|s| iron.total_emittance_under(nm, t, s));
+            let want = (own * t.powi(4) - into * w.room.powi(4)) / (t.powi(4) - w.room.powi(4));
+            let got = sends(nm);
+            println!("{t} K, {nm} nm: {got:.3} of a black body, {want:.3} by the film itself");
+            assert!((got - want).abs() < 0.04, "{t} K, {nm} nm");
+            assert!((law.takes_under(nm, t, 900.0) - iron.total_emittance_under(nm, t, 900.0)).abs() < 0.04);
+        }
+        assert!(sends(1e4) > 2.0 * sends(2.0));
     }
 }

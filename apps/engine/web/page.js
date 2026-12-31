@@ -97,7 +97,8 @@ const clock = s => s < 60 ? `${s.toFixed(1)} s` : s < 3600 ? `${Math.floor(s / 6
 function pin() {
   const p = now.probe, e = $('#pin'); e.hidden = !p || p.x == null; if (e.hidden) return; const w = view.clientWidth, h = view.clientHeight;
   e.style.transform = `translate(${p.x * w}px,${p.y * h}px)`; e.style.opacity = p.free ? 1 : .35; e.className = p.x * w > w - 270 ? 'left' : ''; e.querySelector('b').textContent = degrees(p.kelvin);
-  const bits = [`${p.skin ? `${p.material} under ${p.skin.toLowerCase()}` : p.material}${p.phase ? `, ${p.phase}` : ''}.`];
+  const film = p.oxide > 0 && (p.oxide < 1000 ? `${p.oxide < 10 ? few.format(p.oxide) : whole.format(p.oxide)} nanometres` : `${few.format(p.oxide / 1000)} micrometres`);
+  const bits = [`${p.skin ? `${p.material} under ${p.skin.toLowerCase()}` : film ? `${p.material} under ${film} of oxide` : p.material}${p.phase ? `, ${p.phase}` : ''}.`];
   if (now.band === 'heat') bits.push(Math.abs(p.apparent - p.kelvin) > 3 ? `It sends out only ${whole.format(p.glows * 100)} % of what something black would. A heat camera takes it for ${degrees(p.apparent)}.` : 'The heat camera is nearly right here.');
   else if (p.conductivity) bits.push(`Conducts ${few.format(p.conductivity)} W/m/K, stores ${whole.format(p.capacity)} J/kg/K.`);
   e.querySelector('span').textContent = bits.join(' ');

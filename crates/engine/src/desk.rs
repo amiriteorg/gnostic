@@ -100,7 +100,7 @@ pub struct Desk {
     heater: Heater,
     eye: Eye,
     fetch: Fetch,
-    state: Vec<[f32; 2]>,
+    state: Vec<[f32; 4]>,
     /// What bodies radiate at each other, and what they share where they lie close together.
     glows: GlowPrograms,
     glow: Glow,
@@ -130,6 +130,8 @@ pub struct Desk {
     drift: Vec<f64>,
     /// How fast the light of all that glows changes, as a share per second.
     flicker: f64,
+    /// The same for the colours of oxide.
+    tint: f64,
     looked: f64,
     section: Option<Section>,
     torch: Option<Torch>,
@@ -226,6 +228,7 @@ impl Desk {
             seen: 0.0,
             drift: vec![],
             flicker: 0.0,
+            tint: 0.0,
             looked: 0.0,
             shown: 0.0,
             section: None,
@@ -496,18 +499,27 @@ impl Desk {
         }
         let b = &self.world.bodies[s.body];
         let at = if b.blob.is_some() { self.place(s) } else { s.at };
-        self.heater.kelvin(&self.state, s.body, at).unwrap_or(if b.blob.is_some() {
-            self.now[s.body].mean
-        } else {
-            b.kelvin
-        })
+        self.heater
+            .read(&self.state, s.body, at)
+            .map_or(if b.blob.is_some() { self.now[s.body].mean } else { b.kelvin }, |r| r[0])
+    }
+    /// Nanometres of its own oxide on a body at a place.
+    pub fn oxide(&self, s: Spot) -> f64 {
+        let Some(b) = self.world.bodies.get(s.body) else { return 0.0 };
+        let at = if b.blob.is_some() { self.place(s) } else { s.at };
+        self.heater.read(&self.state, s.body, at).map_or(b.part.film(), |r| r[1])
     }
     /// What a heat camera that takes everything for black would say about a place, seen straight on.
     pub fn apparent(&self, s: Spot) -> f64 {
         let t = self.kelvin(s);
         // The bench is black to it.
         let Some(b) = self.world.bodies.get(s.body) else { return t };
-        let e = b.part.face().emittance(10.0, t, if b.part.skin.is_some() { 1.0 } else { thick(b) });
+        let nm = self.oxide(s);
+        let e = if nm > 0.0 {
+            b.part.material.emittance_under(nm, 10.0, t)
+        } else {
+            b.part.face().emittance(10.0, t, if b.part.skin.is_some() { 1.0 } else { thick(b) })
+        };
         let got = e * heat_radiance(t) + (1.0 - e) * heat_radiance(self.world.room);
         let (mut lo, mut hi) = (100.0, 5000.0);
         for _ in 0..40 {
@@ -517,8 +529,12 @@ impl Desk {
         lo
     }
     /// Share of a black body's heat that it sends out at this temperature.
-    pub fn glows(&self, body: usize, kelvin: f64) -> f64 {
-        let Some(b) = self.world.bodies.get(body) else { return 1.0 };
+    pub fn glows(&self, s: Spot, kelvin: f64) -> f64 {
+        let Some(b) = self.world.bodies.get(s.body) else { return 1.0 };
+        let nm = self.oxide(s);
+        if nm > 0.0 {
+            return b.part.material.total_emittance_under(nm, kelvin, kelvin);
+        }
         b.part.face().total_emittance(kelvin, kelvin, if b.part.skin.is_some() { 1.0 } else { thick(b) })
     }
     /// Heat on one spot from now on, or no more.
@@ -664,9 +680,20 @@ impl Desk {
 
     /// What came back from the card about temperatures.
     fn listen(&mut self) {
-        let Some(state) = self.fetch.take::<[f32; 2]>() else { return };
-        self.state = state;
+        let Some(state) = self.fetch.take::<[f32; 4]>() else { return };
         let passed = (self.shown - self.looked).max(1e-3);
+        // How fast the colours of oxide change, as a share of the light per second: some 12 nm make a new one, until the
+        // film is too thick for light to cross it twice.
+        // Where boxes have changed, nothing can be said.
+        let before = if state.len() == self.state.len() { &self.state[..] } else { &[] };
+        let thicker = state
+            .iter()
+            .zip(before)
+            .filter(|(_, was)| was[2] < 500.0)
+            .map(|(s, was)| (s[2] - was[2]).abs())
+            .fold(0.0, f32::max);
+        self.tint = thicker.min(500.0) as f64 / 12.0 / passed;
+        self.state = state;
         let world = self.sent - self.seen;
         self.looked = self.shown;
         self.seen = self.sent;
@@ -695,10 +722,11 @@ impl Desk {
                 n.least = n.least.min(t);
                 n.most = n.most.max(t);
                 n.mean += c.fill * t;
-                let [glow, air] = [f.law.glow(t), f.law.air(t)];
+                let nm = s[2] as f64;
+                let [glow, air] = [f.law.glow_under(nm, t), f.law.air(t)];
                 n.gives[0] += c.bare * glow;
                 n.gives[1] += c.bare * air;
-                n.gives[3] += c.bare * (f.law.loss(t) - glow - air);
+                n.gives[3] += c.bare * (f.law.loss_under(nm, t) - glow - air);
                 n.glow += c.bare * (-14_388.0 / 0.6 / t).exp();
                 // Within a melting box the thermometer stands still; count those above.
                 n.liquid += c.fill * f64::from(t > melt + 0.5);
@@ -964,7 +992,7 @@ impl Desk {
     /// How fast the picture changes by itself, as a share of its brightness per second.
     fn change(&self) -> f64 {
         match self.band {
-            Band::Light => self.flicker,
+            Band::Light => self.flicker.max(self.tint),
             Band::Heat => {
                 self.drift.iter().map(|d| d / (self.scale[1] - self.scale[0]) * 3.0).fold(0.0, f64::max)
             }
@@ -995,6 +1023,7 @@ impl Desk {
         let steady = self.torch.is_none()
             && self.time > 1.0
             && self.seen > 0.0
+            && self.tint < 1e-3 * self.speed.min(1.0)
             && self.drift.iter().all(|d| *d < 1e-3 * self.speed.min(1.0));
         self.follow();
         let moves = self.running && self.motion.moving();

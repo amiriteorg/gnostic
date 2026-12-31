@@ -35,6 +35,38 @@ fn mirror(n: f64, k: f64, c: f64) -> f64 {
     let rp = ((a * c - p).powi(2) + (b * c - q).powi(2)) / ((a * c + p).powi(2) + (b * c + q).powi(2));
     0.5 * (rs + rp)
 }
+/// The same with a film on it, `thick` waves in air deep: the fields on both of its sides, tied by its matrix (Abelès).
+fn filmed(film: Index, thick: f64, below: Index, c: f64) -> f64 {
+    type Z = [f64; 2];
+    let mul = |a: Z, b: Z| [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+    let div = |a: Z, b: Z| mul(a, [b[0] / (b[0] * b[0] + b[1] * b[1]), -b[1] / (b[0] * b[0] + b[1] * b[1])]);
+    let add = |a: Z, b: Z| [a[0] + b[0], a[1] + b[1]];
+    let root = |z: Z| {
+        let m = z[0].hypot(z[1]);
+        [(0.5 * (m + z[0])).max(0.0).sqrt(), (0.5 * (m - z[0])).max(0.0).sqrt()]
+    };
+    let (n1, n2) = ([film.n, film.k], [below.n, below.k]);
+    let along = |n: Z| {
+        let e = mul(n, n);
+        root([e[0] - (1.0 - c * c), e[1]])
+    };
+    let (q1, q2) = (along(n1), along(n2));
+    let d = [TAU * thick * q1[0], TAU * thick * q1[1]];
+    // Cosine and sine of a complex number.
+    let (cos, sin) = (
+        [d[0].cos() * d[1].cosh(), -d[0].sin() * d[1].sinh()],
+        [d[0].sin() * d[1].cosh(), d[0].cos() * d[1].sinh()],
+    );
+    // Light that goes on is written as exp(+ikz) here, so the matrix has -i.
+    let i = [0.0, -1.0];
+    let back = |own: f64, y1: Z, y2: Z| {
+        let b = add(cos, mul(mul(i, div(sin, y1)), y2));
+        let e = add(mul(mul(i, sin), y1), mul(cos, y2));
+        let r = div(add([own * b[0], own * b[1]], [-e[0], -e[1]]), add([own * b[0], own * b[1]], e));
+        r[0] * r[0] + r[1] * r[1]
+    };
+    0.5 * (back(c, q1, q2) + back(1.0 / c, div(mul(n1, n1), q1), div(mul(n2, n2), q2)))
+}
 /// Share that small mirrors with this mean slope throw from `v` towards `l`, times the cosine of `l`, without Fresnel.
 fn small_mirrors(n: V, v: V, l: V, a: f64) -> (f64, f64) {
     let h = unit(add(v, l));
@@ -97,6 +129,12 @@ fn trace(w: &World, room: &Room, mut o: V, mut d: V, um: f64, dice: &mut Dice) -
         let b = &w.bodies[i];
         let m = b.part.face();
         let x = m.index(um, b.kelvin);
+        let nm = b.part.film();
+        let over = b.part.grows().map(|o| o.matter().index(um, b.kelvin)).filter(|_| nm > 0.0);
+        let mirror = |n: f64, k: f64, c: f64| match over {
+            Some(film) => filmed(film, nm * 1e-3 / um, Index { n, k }, c),
+            None => mirror(n, k, c),
+        };
         o = mad(o, d, t);
         if m.metal || b.part.skin.is_some() {
             let hot = planck(um * 1e-6, b.kelvin) * 1e-6;
@@ -192,6 +230,9 @@ fn slow(w: &World, c: &Camera, [wide, high]: [usize; 2], samples: usize) -> Vec<
     rows.into_iter().flat_map(|r| r.into_inner().unwrap()).collect()
 }
 fn quick(gpu: &Gpu, w: &World, c: &Camera, size: [usize; 2], samples: u32, band: Band) -> Vec<f64> {
+    pictures(gpu, w, c, size, samples, band).iter().map(|l| l[1] as f64).collect()
+}
+fn pictures(gpu: &Gpu, w: &World, c: &Camera, size: [usize; 2], samples: u32, band: Band) -> Vec<[f32; 4]> {
     let heater = Heater::new(gpu, w, 4000);
     let mut eye = Eye::new(gpu, w, &heater, wgpu::TextureFormat::Rgba8Unorm);
     let f = Frame {
@@ -209,7 +250,7 @@ fn quick(gpu: &Gpu, w: &World, c: &Camera, size: [usize; 2], samples: u32, band:
         eye.frame(gpu, &mut e, &heater, c, &f, false);
         gpu.queue.submit([e.finish()]);
     }
-    eye.light(gpu).unwrap().iter().map(|l| l[1] as f64).collect()
+    eye.light(gpu).unwrap()
 }
 /// The card, for one test at a time: Windows' own software card breaks when several programs open it at once.
 fn card() -> Option<(MutexGuard<'static, ()>, Gpu)> {
@@ -370,6 +411,42 @@ fn metals_match_the_slow_tracer() {
         "light 800 lux\nball 20 mm gold at -24 0 finish satin\ncube 16 mm copper at 0 6 turn 25 finish matte\ntube 18 x 12 x 24 mm iron at 28 0 finish mirror",
         3000,
     );
+}
+/// Straw, blue and the second blue, from everywhere at once.
+#[test]
+fn tempered_iron_matches_the_slow_tracer() {
+    let Some((_one, gpu)) = card() else { return };
+    compare(
+        &gpu,
+        "tempered",
+        "light 800 lux\nball 20 mm iron oxide 9 nm at -24 0 finish satin\nball 20 mm iron oxide 42 nm at 0 6 finish mirror\nrod 16 x 24 mm iron oxide 156 nm at 28 0 turn 70 finish matte",
+        3000,
+    );
+}
+#[test]
+fn a_film_of_oxide_has_its_own_colour() {
+    let Some((_one, gpu)) = card() else { return };
+    for nm in [4.0, 17.0, 41.0, 90.0, 270.0, 5000.0] {
+        let w = sharp(&format!(
+            "vacuum\nlight off\nfloating\nball 20 mm iron 1100 K oxide {nm} nm finish mirror"
+        ));
+        let at = w.extent().0;
+        let c = Camera { eye: [at[0], -1.0, at[2]], target: at, wide: 1e-4, lens: 0.0 };
+        let iron = Material::find("iron").unwrap();
+        let film = iron.oxide().unwrap().matter();
+        let mut want = [0.0; 3];
+        for l in (0..400).map(|i| 380.5 + i as f64) {
+            let um = l * 1e-3;
+            let r = filmed(film.index(um, 1100.0), nm / l, iron.index(um, 1100.0), 1.0);
+            for (w, eye) in want.iter_mut().zip(observer(l)) {
+                *w += (1.0 - r) * planck(l * 1e-9, 1100.0) * 1e-6 * eye * 1e-3 * LUMENS;
+            }
+        }
+        let all = pictures(&gpu, &w, &c, [16, 16], 1024, Band::Light);
+        let got = [0, 1, 2].map(|k| all.iter().map(|l| l[k] as f64).sum::<f64>() / all.len() as f64);
+        println!("{nm} nm: {got:.4?} for {want:.4?}");
+        assert!((0..3).all(|k| (got[k] / want[k] - 1.0).abs() < 0.01), "{nm} nm");
+    }
 }
 #[test]
 fn glowing_bodies_match_the_slow_tracer() {

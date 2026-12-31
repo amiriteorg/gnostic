@@ -35,7 +35,12 @@ struct Stage {
     fades: f32,
     heads: u32,
     shares: u32,
-    p: f32,
+    /// Seconds that its oxide grows, only in the last part of a step.
+    grow: f32,
+    /// Kelvin where the oxide comes off, and nanometres that air makes of a bare surface at once; none for what gets no oxide.
+    melts: f32,
+    first_film: f32,
+    p: [f32; 2],
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -72,7 +77,8 @@ pub struct Heater {
     /// Boxes that shared heat until now.
     shares: Vec<u32>,
     content: wgpu::Buffer,
-    /// Kelvin and conduction of every box; zero where there is nothing.
+    /// Of every box kelvin and conduction, then nanometres of oxide on it and those that are about to come; zero where there
+    /// is nothing.
     pub state: wgpu::Buffer,
     /// What each box gets from other bodies: J/kg/s by touch and by radiation, then W/m² that arrive and that stay.
     pub extra: wgpu::Buffer,
@@ -118,7 +124,7 @@ impl Heater {
     }
     /// With about this many boxes for each body.
     pub fn with(gpu: &Gpu, programs: &HeatPrograms, w: &World, boxes: &[usize]) -> Self {
-        let (mut cells, mut content, mut laws) = (vec![], vec![], vec![]);
+        let (mut cells, mut content, mut laws, mut state) = (vec![], vec![], vec![], vec![]);
         let bench = !w.bare;
         let list = w.bodies.iter().map(Some).chain(bench.then_some(None));
         let fields: Vec<Option<Field>> = list
@@ -139,8 +145,10 @@ impl Heater {
                 let face =
                     [grid.step[1] * grid.step[2], grid.step[2] * grid.step[0], grid.step[0] * grid.step[1]];
                 let start = m.enthalpy(kelvin).unwrap_or(0.0) as f32;
+                let film = b.map_or(0.0, |b| b.part.film()) as f32;
                 let mut total = [0.0; 2];
                 for (c, x) in grid.boxes.iter().enumerate() {
+                    state.push([0.0, 0.0, if x.fill > 0.0 { film } else { 0.0 }, 0.0]);
                     if x.fill == 0.0 {
                         cells.push(Cell::zeroed());
                         content.push(NOTHING);
@@ -182,6 +190,11 @@ impl Heater {
                     density: law.density as f32,
                     drive,
                     step: grid.step.map(|v| (100.0 * v) as f32),
+                    melts: m.melts().unwrap_or(f64::MAX) as f32,
+                    first_film: b
+                        .and_then(|b| b.part.grows())
+                        .filter(|_| w.air)
+                        .map_or(0.0, |o| o.first as f32),
                     ..Zeroable::zeroed()
                 };
                 debug_assert!(law.kelvin.len() == CONTENTS && law.flow.len() == STEPS);
@@ -190,13 +203,18 @@ impl Heater {
                 for t in [&law.kelvin, &law.flow, &law.loss, &law.gain, &law.air, &law.glow, &law.take] {
                     laws.extend(t.iter().map(|v| *v as f32));
                 }
+                if let Some(f) = &law.film {
+                    for t in [&f.wait, &f.power].into_iter().chain(&f.more).chain(&f.take) {
+                        laws.extend(t.iter().map(|v| *v as f32));
+                    }
+                }
                 Some(Field { simple: simple_step(&grid, m), grid, first, law, material: m, tables, base })
             })
             .collect();
         use wgpu::BufferUsages as U;
         let n = cells.len() as u64;
         let content = gpu.filled("content", &content, U::STORAGE | U::COPY_SRC);
-        let state = gpu.room("state", 8 * n, U::STORAGE | U::COPY_SRC);
+        let state = gpu.filled("state", &state, U::STORAGE | U::COPY_SRC);
         let change = gpu.room("change", 8 * n, U::STORAGE | U::COPY_SRC);
         let began = gpu.room("began", 4 * n, U::STORAGE | U::COPY_SRC);
         let cells = gpu.filled("cells", &cells, U::STORAGE | U::COPY_SRC);
@@ -263,7 +281,7 @@ impl Heater {
             stages.clone(),
             longer(content, "content", 4),
         ];
-        (self.state, self.extra) = (longer(&self.state, "state", 8), longer(&self.extra, "extra", 16));
+        (self.state, self.extra) = (longer(&self.state, "state", 16), longer(&self.extra, "extra", 16));
         gpu.queue.submit([e.finish()]);
         (self.content, self.rest) = (rest[4].clone(), rest);
         self.bound = bind(gpu, &self.programs, &self.rest, &self.state, &self.laws, &self.extra, &self.ties);
@@ -393,7 +411,7 @@ impl Heater {
         }
     }
     /// Kelvin of the bench at a place in the room.
-    pub fn stone(&self, state: &[[f32; 2]], p: V) -> Option<f64> {
+    pub fn stone(&self, state: &[[f32; 4]], p: V) -> Option<f64> {
         let f = self.fields.last().filter(|_| self.bench)?.as_ref()?;
         let g = &f.grid;
         let x = [0, 1].map(|k| (p[k] - g.lo[k]) / g.step[k]);
@@ -419,23 +437,24 @@ impl Heater {
     pub fn boxes(&self) -> usize {
         self.fields.iter().flatten().map(|f| f.grid.boxes.len()).sum()
     }
-    /// Kelvin at a place in a body's own directions, from numbers read back from [`Self::state`].
-    pub fn kelvin(&self, state: &[[f32; 2]], body: usize, p: V) -> Option<f64> {
+    /// Kelvin at a place in a body's own directions and nanometres of oxide there, from numbers read back from
+    /// [`Self::state`].
+    pub fn read(&self, state: &[[f32; 4]], body: usize, p: V) -> Option<[f64; 2]> {
         let f = self.fields[body].as_ref()?;
         let g = &f.grid;
         let x = [0, 1, 2].map(|k| (p[k] - g.lo[k]) / g.step[k] - 0.5);
-        let (mut sum, mut all) = (0.0, 0.0);
+        let (mut sum, mut all) = ([0.0; 2], 0.0);
         for i in 0..27 {
             let o = [i % 3, i / 3 % 3, i / 9].map(|v| v as f64 - 1.0);
             let q = [0, 1, 2].map(|k| (x[k].round() + o[k]).clamp(0.0, g.n[k] as f64 - 1.0));
             let t = *state.get(f.first as usize + g.at(q.map(|v| v as usize)))?;
             if t[0] > 0.0 {
                 let w: f64 = (0..3).map(|k| (1.0 - (q[k] - x[k]).abs()).max(0.0)).product::<f64>() + 1e-6;
-                sum += w * t[0] as f64;
+                sum = [sum[0] + w * t[0] as f64, sum[1] + w * t[2] as f64];
                 all += w;
             }
         }
-        (all > 0.0).then_some(sum / all)
+        (all > 0.0).then_some(sum.map(|v| v / all))
     }
     /// Seconds that fit into one step with this many stages for the most demanding body.
     pub fn reach(&self, stages: usize) -> f64 {
@@ -499,7 +518,7 @@ impl Heater {
                 let at = add(&|f| Stage { turn: (table.len() as u32 + 1) % 2, ..*f });
                 go(at, "settle");
             }
-            let at = add(&|f| Stage { start: 1, ..*f });
+            let at = add(&|f| Stage { start: 1, grow: seconds as f32, ..*f });
             go(at, "tell");
         }
         let mut bytes = vec![0u8; list.len() * APART as usize];

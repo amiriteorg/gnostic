@@ -1,6 +1,6 @@
 //! A world: things on a bench, the air and the light around them. It can be written down in a few words.
 use crate::{blob::Blob, motion::EARTH, shape::Solid, vec::*};
-use gnostic_matter::Material;
+use gnostic_matter::{Material, Oxide};
 use std::sync::Arc;
 
 pub const ZERO: f64 = 273.15;
@@ -26,6 +26,8 @@ pub struct Part {
     pub material: &'static Material,
     /// Something else that covers it, too thin to matter for its heat and too thick to see through.
     pub skin: Option<&'static Material>,
+    /// Nanometres of its own oxide at the start; without a number what air makes of it at once.
+    pub oxide: Option<f64>,
     /// Slope of the surface's small unevenness; 0 is a perfect mirror.
     pub rough: f64,
     /// Radius of its edges in metres.
@@ -35,6 +37,14 @@ impl Part {
     /// What meets the light.
     pub fn face(&self) -> &'static Material {
         self.skin.unwrap_or(self.material)
+    }
+    /// Nanometres of oxide at the start. Whatever else covers it keeps the air away.
+    pub fn film(&self) -> f64 {
+        self.grows().map_or(0.0, |o| self.oxide.unwrap_or(o.first))
+    }
+    /// What air makes of its surface.
+    pub fn grows(&self) -> Option<&'static Oxide> {
+        self.material.oxide().filter(|_| self.skin.is_none())
     }
 }
 
@@ -302,7 +312,7 @@ impl World {
         })?;
         let material = w.material()?;
         let least = [0, 1, 2].map(|k| solid.hi[k] - solid.lo[k]).into_iter().fold(f64::MAX, f64::min);
-        let mut part = Part { solid, material, skin: None, rough: 0.12, edge: 0.03 * least };
+        let mut part = Part { solid, material, skin: None, oxide: None, rough: 0.12, edge: 0.03 * least };
         if !material.metal {
             part.rough = 0.0;
         }
@@ -351,6 +361,13 @@ impl World {
                         }
                 }
                 "skin" => part.skin = Some(w.material()?),
+                "oxide" => {
+                    part.oxide = Some(w.need("nanometres")?.clamp(0.0, 1e5));
+                    w.at += usize::from(w.peek() == Some("nm"));
+                    if material.oxide().is_none() {
+                        return Err(format!("how {} oxidises is not in this collection", material.name));
+                    }
+                }
                 "edge" => part.edge = w.need("millimetres")?.clamp(0.0, 1e3 * least) * 1e-3,
                 "hold" => {
                     let end = w.end()?;
