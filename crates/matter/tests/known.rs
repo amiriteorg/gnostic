@@ -325,3 +325,25 @@ fn a_film_adds_up_all_waves_in_it() {
         assert!((coated(film, 60.0, below, cos) - fresnel(1.0, film, cos)).abs() < 1e-9);
     }
 }
+
+/// Iron and nickel lose their magnetism with heat as Crangle and Goodman measured it.
+#[test]
+fn heat_takes_magnetism_away() {
+    let mut worst = 0.0f64;
+    for line in include_str!("magnet.txt").lines().filter(|l| !l.starts_with('#')) {
+        let [name, t, m] = line.split_whitespace().collect::<Vec<_>>()[..] else { panic!("{line}") };
+        let (t, m): (f64, f64) = (t.parse().unwrap(), m.parse().unwrap());
+        let metal = Material::find(name).unwrap();
+        let soft = metal.soft().unwrap();
+        let got = soft.most(metal.density, t * soft.curie) / soft.most(metal.density, 0.0);
+        println!("{name} at {t:.2} of its Curie temperature: {got:.3} for {m:.3}");
+        worst = worst.max((got - m).abs());
+    }
+    assert!(worst < 0.035, "{worst}");
+    // 221.7 A m²/kg near absolute zero (Behrendt and Hegland, 1972).
+    let iron = Material::find("iron").unwrap();
+    let cold = iron.soft().unwrap().most(1.0, 0.0);
+    assert!((cold / 221.7 - 1.0).abs() < 3e-3, "{cold}");
+    let neo = Material::find("neodymium").unwrap().hard().unwrap();
+    assert!((neo.remanence(393.15) / 1.144 - 1.0).abs() < 1e-3 && neo.remanence(600.0) == 0.0);
+}

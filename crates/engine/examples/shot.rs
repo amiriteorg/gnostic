@@ -1,6 +1,6 @@
 //! One picture of a world in a text file: `shot WORLD OUT.png [light|heat|xray] [seconds] [samples] [WxH] [cut]`
 //! Here every body cools for itself; what they pass on to each other is worked out in `desk.rs`.
-use gnostic_engine::{World, gpu::*, vec::*};
+use gnostic_engine::{World, gpu::*, motion::Motion, vec::*};
 
 fn main() -> Result<(), String> {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
             }
         }
     }
+    let still = Motion::new(&w);
+    while eye.films.develop(&gpu, &w, still.field.as_ref()) || !eye.films.sharp() {}
     let mut camera = Camera::of(&w);
     for k in a.iter().skip(6) {
         if k == "cut" {

@@ -6,7 +6,16 @@ use std::f64::consts::PI;
 fn body(solid: Solid, material: &'static Material, kelvin: f64) -> Body {
     Body {
         name: "test".into(),
-        part: Part { solid, material, skin: None, oxide: None, rough: 0.0, edge: 0.0 },
+        part: Part {
+            solid,
+            material,
+            skin: None,
+            oxide: None,
+            north: None,
+            film: false,
+            rough: 0.0,
+            edge: 0.0,
+        },
         pose: Pose::default(),
         kelvin,
         drives: vec![],

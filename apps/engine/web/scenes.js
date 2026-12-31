@@ -119,5 +119,49 @@ light 700 lux
 block 12 x 34 x 60 mm titanium spinning 1.2 y spinning 0.01 x finish satin`,
     text: ['A titanium block floats without weight and spins around its middle axis. Nothing touches it, and still it turns over again and again.', 'Around its longest and its shortest axis a body spins steadily. Around the one in between, every small error grows until the block has turned over, and then it grows back. Cosmonaut Vladimir Dzhanibekov saw a wing nut do this on a space station in 1985.', 'No energy is spent. Its spin as a whole, how much and in which direction, stays the same all the time.'],
     acts: [['Around the long axis', e => { e.rewrite(t => t.replace(/spinning.*x/, 'spinning 1.2 z spinning 0.01 x')); }], ['Around the short axis', e => { e.rewrite(t => t.replace(/spinning.*x/, 'spinning 1.2 x spinning 0.01 x')); }], ['Around the middle one', e => { e.reset(); }]] },
+  { group: 'Magnets', name: 'Where the field runs', world: `light 700 lux
+disc 22 x 6 mm neodymium at -30 0 finish polished
+block 34 x 12 x 6 mm neodymium at 14 6 turn 20 north right finish polished
+ring 20 x 10 x 6 mm neodymium at 44 -16 finish polished
+block 110 x 62 x 1 mm glass film fixed at 0 0 6.4`,
+    text: ['A disc, a bar and a ring, all strong magnets. Just above them lies a sheet of glass with a green film on it, as one can buy it.', 'In the film float tiny flakes of nickel, and each turns until the field runs along it. Where the field runs flat through the film, the flakes lie flat and shine. Where it comes straight up, they stand on edge and the film stays dark. So the poles are dark, and a bright line shows where the field bends over from north to south.', 'Choose Move and push the glass about: the pattern stays with the magnets. The glass also keeps the three lying flat. Take it away, and they tip up and snap together.'],
+    acts: [['How strong is it over the disc?', e => { e.probe(3, [-.03, 0, .0005]); }], ['Put iron next to the bar', e => { e.rewrite(t => `${t.replace(/\nnut.*/, '')}\nnut 13 x 6.8 x 6 mm iron at 20 -14`); }], ['Take the film away', e => { e.speed(.2); e.rewrite(t => t.replace(/\nblock 110.*/, '')); }], ['Put it back', e => { e.reset(); }]] },
+  { group: 'Magnets', name: 'A magnet in a copper pipe', speed: 1, cut: .5, world: `light 800 lux
+tube 24 x 16 x 110 mm copper stand fixed at -22 0 16 finish satin
+tube 24 x 16 x 110 mm copper stand fixed at 22 0 16 finish satin
+disc 14 x 10 mm neodymium at -22 0 128 finish polished
+disc 14 x 10 mm titanium at 22 0 128 finish satin`,
+    text: ['Two copper pipes, cut open. A magnet falls through the left one, a piece of titanium of the same size through the right one.', 'Copper is not magnetic. But where the magnet passes, the field in the wall changes, and a changing field drives a current round the pipe. That current makes a field of its own, which holds the magnet back. The faster it falls, the harder it is held, until that carries its whole weight. From then on it sinks at 2 centimetres a second.', 'All the energy of its fall goes into the copper as heat: about a hundredth of a joule.'],
+    acts: [['Again', e => { e.again(); }], ['A thinner pipe', e => { e.rewrite(t => t.replace(/tube \d+/g, 'tube 18')); }], ['Pipes of titanium', e => { e.rewrite(t => t.replace(/mm copper( 500 C)?/g, 'mm titanium')); }], ['Copper at 500 °C', e => { e.rewrite(t => t.replace(/mm (copper|titanium)( 500 C)? stand/g, 'mm copper 500 C stand')); }], ['As it was', e => { e.reset(); }]] },
+  { group: 'Magnets', name: 'Magnets that float', speed: .5, world: `light 700 lux
+rod 7 x 150 mm titanium stand fixed at 0 0 finish satin
+ring 20 x 7.6 x 2.5 mm neodymium at 0 0 finish polished
+ring 20 x 7.6 x 2.5 mm neodymium at 0 0 66 north bottom finish polished
+ring 20 x 7.6 x 2.5 mm neodymium at 0 0 134 finish polished`,
+    text: ['Three magnets on a post. Each meets its neighbour with the same pole, and equal poles push each other away. So two of them float.', 'The push grows quickly as they come closer. Each ring sinks until the push carries it and all that floats above it. That is why the lower gap is the smaller one.', 'Without the post none of them would stay there for a moment. In 1842 Samuel Earnshaw showed that fixed magnets can never hold another one in the air by themselves: it always slips aside or flips over.'],
+    acts: [['Again', e => { e.again(); }], ['Without the post', e => { e.speed(.1); e.rewrite(t => t.replace(/\nrod.*/, '')); }], ['Turn one over', e => { e.speed(.1); e.rewrite(t => t.replace(' north bottom', '')); }], ['As it was', e => { e.reset(); }]] },
+  { group: 'Magnets', name: 'Six that find each other', speed: .08, world: `light 700 lux
+ball 10 mm neodymium at -26 0 finish polished
+ball 10 mm neodymium at 0 12 turn 70 x finish polished
+ball 10 mm neodymium at 22 -6 turn 40 y finish polished
+ball 10 mm neodymium at -8 -22 turn 120 x finish polished
+ball 10 mm neodymium at 30 20 turn 90 y finish polished
+ball 10 mm neodymium at -30 26 turn 200 x finish polished`,
+    text: ['Six balls, each one a magnet with a north and a south pole. Nobody can see where their poles are.', 'Each turns the others and pulls them in, and the closer they are, the harder. After a tenth of a second they hang together as a chain, north to south. Time runs at a twelfth of its speed here; otherwise there would be nothing to see but the result.', 'Two of them in touch hold on to each other with more than four hundred times their weight.'],
+    acts: [['Again', e => { e.again(); }], ['In real time', e => { e.speed(1); e.again(); }], ['Pull one away', e => { e.speed(1); e.use('move'); }]] },
+  { group: 'Magnets', name: 'The ball that jumps', speed: 2, tilt: -.35, world: `light 200 lux
+disc 24 x 10 mm neodymium fixed at 0 0 22 finish polished
+disc 34 x 2 mm silica fixed at 0 0 20
+ball 10 mm iron 850 C at 0 0 skin magnetite finish matte`,
+    text: ['An iron ball at 850 °C lies under a strong magnet, with a glass plate between them. The magnet does nothing to it.', 'Every atom of iron is a small magnet. In cold iron they hold each other in line, and the ball can become a magnet as a whole. Above 770 °C heat shakes them out of line, and iron is no more magnetic than copper. Pierre Curie measured this in 1895.', 'Watch it cool. As it passes that point, it jumps.'],
+    acts: [['Again', e => { e.again(); }], ['Look with a heat camera', e => { e.see('heat'); }], ['A ball of nickel at 400 °C', e => { e.see('light'); e.speed(6); e.rewrite(t => t.replace(/ball.*/, 'ball 10 mm nickel 400 C at 0 0 finish matte')); }], ['Iron again', e => { e.reset(); }]] },
+  { group: 'Magnets', name: 'Too hot for a magnet', speed: 8, tilt: -.25, world: `light 500 lux
+disc 24 x 10 mm neodymium fixed at 0 0 46 feed top 50 W finish polished
+ball 12 mm iron at 0 0 33.9 finish polished
+ball 12 mm iron at 0.4 0.2 21.8 finish polished
+ball 12 mm iron at -0.3 0.3 9.7 finish polished
+ring 66 x 60 x 14 mm silica fixed finish polished`,
+    text: ['Three iron balls hang from a magnet and from each other: next to a magnet, iron becomes one too. The magnet is being heated from above.', 'The best magnets are the ones that heat ruins first. Above roughly 100 °C this one begins to lose strength for good: part after part of it turns over, and cooling does not bring it back. At 310 °C nothing is left.', 'Click the magnet to see how strong it still is.'],
+    acts: [['How strong is it still?', e => { e.probe(0, [0, -.012, 0]); }], ['Again', e => { e.again(); }], ['Look with a heat camera', e => { e.see('heat'); }]] },
 ];
-export const THINGS = [['Ball', 'ball 16 mm copper'], ['Cube', 'cube 14 mm iron'], ['Rod', 'rod 6 x 50 mm copper'], ['Tube', 'tube 14 x 10 x 30 mm aluminium'], ['Cup', 'cup 20 x 20 x 1.5 mm silver'], ['Cone', 'cone 16 x 20 mm titanium'], ['Ring', 'ring 20 x 14 x 5 mm gold'], ['Nut', 'nut 13 x 6.8 x 6.5 mm iron'], ['Prism', 'prism 16 x 30 mm glass'], ['Lens', 'lens 24 x 20 mm silica'], ['Glass ball', 'ball 18 mm silica']];
+export const THINGS = [['Ball', 'ball 16 mm copper'], ['Cube', 'cube 14 mm iron'], ['Rod', 'rod 6 x 50 mm copper'], ['Tube', 'tube 14 x 10 x 30 mm aluminium'], ['Cup', 'cup 20 x 20 x 1.5 mm silver'], ['Cone', 'cone 16 x 20 mm titanium'], ['Ring', 'ring 20 x 14 x 5 mm gold'], ['Nut', 'nut 13 x 6.8 x 6.5 mm iron'], ['Magnet', 'disc 16 x 6 mm neodymium'], ['Prism', 'prism 16 x 30 mm glass'], ['Lens', 'lens 24 x 20 mm silica'], ['Glass ball', 'ball 18 mm silica']];

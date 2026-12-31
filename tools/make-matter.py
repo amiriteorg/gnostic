@@ -33,6 +33,8 @@ NIST_X = "Hubbell, Seltzer: NIST X-Ray Mass Attenuation Coefficients (NISTIR 563
 CRC_E = "Young's modulus and Poisson's ratio: CRC Handbook of Chemistry and Physics, as listed in Elastic properties of the elements (data page), Wikipedia, read in December 2026"
 CRC_H = "Hardness: Samsonov, Handbook of the physicochemical properties of the elements (1968), as listed in Hardnesses of the elements (data page), Wikipedia, read in December 2026; softest Vickers value for annealed metal, highest value for worked metal"
 ASHBY = "How stiffness falls with heat: Frost, Ashby: Deformation-Mechanism Maps (1982)"
+ARNOLD = "Arnold Magnetic Technologies: Sintered Neodymium-Iron-Boron Magnets, N42H, rev. 210607"
+ECLIPSE = "Eclipse Magnetics: Neodymium Iron Boron, standard range, data sheet rev. 1"
 MERCHANT = "How hardness falls with heat: Merchant et al.: Hardness-temperature relationships in metals, J. Mater. Sci. 8, 437 (1973)"
 
 
@@ -380,6 +382,7 @@ STIFF = dict(
     glass=([72, .21, 5.74, 5.74], 0, [0, 0], ["Soda-lime glass, Wikipedia, read in December 2026 (Knoop hardness)"]),
     sapphire=([356, .30, 22.5, 22.5], .35, MEAN, ["Goodfellow (AZoM 1721): stiffness; Kyocera SA100: hardness; Frost, Ashby: Deformation-Mechanism Maps (1982): how stiffness falls with heat"]),
     magnetite=([165, .26, 8.7, 8.7], 0, [0, 0], ["Nanoindentation of single crystals, arXiv 2606.06001 (2026); Poisson's ratio assumed"]),
+    neodymium=([160, .24, 6.08, 6.08], 0, [0, 0], [ECLIPSE + ": stiffness", ARNOLD + ": hardness"]),
     haematite=([281, .26, 18.5, 18.5], .2, [0, 0], ["Nanoindentation of single crystals, arXiv 2606.06001 (2026); Poisson's ratio assumed"]),
 )
 SOLID = "solid"
@@ -411,6 +414,10 @@ M = [
     dict(id="platinum", name="Platinum", formula="Pt", density=21450, z=[(78, 1)], k="Pt", metal=True,
          nk=[("Pt_nk_Rakic-BB", "main", 0.24, 12.4)], sgte=("PT", 195.084, 2041.5, 4000),
          boil=[(700, 2041, 4.888, -29387, 1.1039, -0.4527e-3), (2041.6, 4000, 11.392, -26856, 0, 0)]),
+    # Sold with a coat of nickel, or it would rust to powder: its optics are those of the coat. How strong it is stands in magnet.json.
+    dict(id="neodymium", name="Neodymium magnet", formula="Nd2Fe14B", density=7600, z=[(60, .266826), (26, .723177), (5, .009997)], metal=True,
+         nk=[("Ni_nk_Rakic-BB", "main", 0.25, 6), ("Ni_nk_Ordal", "main", 6, 300)], rho293=7.0,
+         sheet=dict(cp=460.5, k=6.45, rho=[[200, 1.374e-6], [583, 1.481e-6]], top=1400), note="Plated with nickel, as it is sold."),
     dict(id="silicon", name="Silicon", formula="Si", density=2329, z=[(14, 1)], k="Si",
          nk=[("Si_nk_Green-2008", "main", 0.25, 1.4), ("Si_nk_Franta-25C", "main", 1.4, 310)], cea=[("Si(cr)", SOLID), ("Si(L)", "liquid")], gas=[("Si", 1), ("Si2", 2), ("Si3", 3)], top=4000),
     dict(id="graphite", name="Graphite", formula="C", density=1730, z=[(6, 1)], k="graphite",
@@ -454,19 +461,27 @@ def main():
             sources["heat"] = [SGTE]
             r["vapour"] = vapour_by_formula(m["boil"], m["sgte"][1], m["sgte"][3])
             sources["heat"].append("Vapour pressure: equations listed in Vapor pressures of the elements (data page), Wikipedia, read in December 2026; for the liquid used beyond their range")
-        if "k" in m:
+        if "sheet" in m:  # what its maker says, measured near room temperature
+            a = m["sheet"]
+            r["enthalpy"] = [[t, round(a["cp"] * (t - 293.15), 1)] for t in (200, 293.15, a["top"])]
+            r["phases"] = [("solid", 200, a["top"])]
+            r["conductivity"] = [[200, a["k"]], [a["top"], a["k"]]]
+            r["resistivity"] = a["rho"]
+            sources["heat"] = sources["conductivity"] = [ARNOLD]
+            sources["resistivity"] = [ARNOLD, ECLIPSE + ": how it grows with heat"]
+        elif "k" in m:
             r["conductivity"] = pairs(K[m["k"]])
             sources["conductivity"] = [POWELL if m["k"] in ("silica", "alumina") else HO]
         if "rho" in m:
             text, ref = RHO[m["rho"]]
             r["resistivity"] = [[a, b * 1e-8] for a, b in pairs(text)]
             sources["resistivity"] = [ref]
-        elif m.get("metal"):
+        elif m.get("metal") and "sheet" not in m:
             r["resistivity"] = [[a, float(f"{LORENZ*a/b:.4g}")] for a, b in pairs(K[m["k"]])]
             sources["resistivity"] = ["Derived from the heat conductivity with the Wiedemann-Franz law, which can be off by 40 %"]
         if m.get("metal"):
             at = np.array(r["resistivity"])
-            rho = float(np.interp(293.15, at[:, 0], at[:, 1]))
+            rho = m.get("rho293", float(np.interp(293.15, at[:, 0], at[:, 1])) * 1e8) * 1e-8
             r["drude"], r["drude_miss"] = drude(nk, rho * 1e8, m["id"])
         try:
             r["xray"] = xray(m["z"])

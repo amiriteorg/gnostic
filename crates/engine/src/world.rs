@@ -1,5 +1,11 @@
 //! A world: things on a bench, the air and the light around them. It can be written down in a few words.
-use crate::{blob::Blob, motion::EARTH, shape::Solid, vec::*};
+use crate::{
+    blob::Blob,
+    magnet::{Pole, Way},
+    motion::EARTH,
+    shape::Solid,
+    vec::*,
+};
 use gnostic_matter::{Material, Oxide};
 use std::sync::Arc;
 
@@ -28,6 +34,10 @@ pub struct Part {
     pub skin: Option<&'static Material>,
     /// Nanometres of its own oxide at the start; without a number what air makes of it at once.
     pub oxide: Option<f64>,
+    /// How it is magnetised, if it is a magnet.
+    pub north: Option<Way>,
+    /// A magnetic viewing film lies on its flat top: in there, small flakes of nickel turn along the field.
+    pub film: bool,
     /// Slope of the surface's small unevenness; 0 is a perfect mirror.
     pub rough: f64,
     /// Radius of its edges in metres.
@@ -232,6 +242,44 @@ fn solid(kind: &str, w: &mut Words) -> Result<Option<Solid>, String> {
     }))
 }
 
+/// Half the sizes of a block, seen along one of its axes.
+fn boxed(s: &Solid, axis: usize) -> V {
+    let half = mul(sub(s.hi, s.lo), 0.5);
+    [half[(axis + 1) % 3], half[(axis + 2) % 3], half[axis]]
+}
+/// How a magnet of this shape is magnetised: along its axis, otherwise upwards.
+fn poles(kind: &str, s: &Solid) -> Result<Way, String> {
+    let half = mul(sub(s.hi, s.lo), 0.5);
+    let round = |axis: usize, hole: f64| Way {
+        pole: Pole::Round([half[(axis + 1) % 3], half[axis], hole]),
+        axis,
+        back: false,
+    };
+    Ok(match kind {
+        "ball" => Way { pole: Pole::Ball(half[0]), axis: 2, back: false },
+        "cube" | "block" => Way { pole: Pole::Block(boxed(s, 2)), axis: 2, back: false },
+        "rod" | "wire" => round(0, 0.0),
+        "disc" => round(2, 0.0),
+        "tube" | "ring" => {
+            let axis = if kind == "tube" { 0 } else { 2 };
+            // The volume tells the hole.
+            let ([r, h, _], volume) = (
+                match round(axis, 0.0).pole {
+                    Pole::Round(r) => r,
+                    _ => unreachable!(),
+                },
+                s.size()[0],
+            );
+            round(axis, (r * r - volume / (std::f64::consts::TAU * h)).max(0.0).sqrt())
+        }
+        _ => {
+            return Err(format!(
+                "the field of a {kind} is not known here; a magnet can be a ball, cube, block, rod, disc, tube or ring"
+            ));
+        }
+    })
+}
+
 impl World {
     /// One thing in each line, for example `ball 20 mm iron 1200 C at -30 0 finish satin`. The shape and its size come
     /// first, then the material, then anything else in any order. `#` starts a remark.
@@ -312,9 +360,21 @@ impl World {
         })?;
         let material = w.material()?;
         let least = [0, 1, 2].map(|k| solid.hi[k] - solid.lo[k]).into_iter().fold(f64::MAX, f64::min);
-        let mut part = Part { solid, material, skin: None, oxide: None, rough: 0.12, edge: 0.03 * least };
+        let mut part = Part {
+            solid,
+            material,
+            skin: None,
+            oxide: None,
+            north: None,
+            film: false,
+            rough: 0.12,
+            edge: 0.03 * least,
+        };
         if !material.metal {
             part.rough = 0.0;
+        }
+        if material.hard().is_some() {
+            part.north = Some(poles(kind, &part.solid)?);
         }
         let mut b = (None, room, vec![], 0.0);
         let (mut fixed, mut speed, mut spin) = (false, [0.0; 3], [0.0; 3]);
@@ -368,6 +428,29 @@ impl World {
                         return Err(format!("how {} oxidises is not in this collection", material.name));
                     }
                 }
+                "north" => {
+                    let Some(way) = &mut part.north else {
+                        return Err(format!("{} is no magnet", material.name));
+                    };
+                    let end = w.end()?;
+                    match way.pole {
+                        Pole::Block(_) => way.pole = Pole::Block(boxed(&part.solid, end.axis)),
+                        Pole::Round(_) if end.axis != way.axis => {
+                            return Err(format!("this {kind} is magnetised along its own axis"));
+                        }
+                        _ => {}
+                    }
+                    (way.axis, way.back) = (end.axis, !end.far);
+                }
+                "film" => {
+                    if !matches!(kind, "block" | "cube" | "disc") {
+                        return Err(
+                            "a viewing film needs something flat to lie on: a block, a cube or a disc".into(),
+                        );
+                    }
+                    // Its foil is clear plastic, and light treats that much like glass.
+                    (part.film, part.skin) = (true, Material::find("glass"));
+                }
                 "edge" => part.edge = w.need("millimetres")?.clamp(0.0, 1e3 * least) * 1e-3,
                 "hold" => {
                     let end = w.end()?;
@@ -411,6 +494,10 @@ impl World {
                 "name" => b.0 = w.next().map(str::to_owned),
                 _ => return Err(format!("“{word}” means nothing here")),
             }
+        }
+        if part.film {
+            // Foil is never as smooth as a mirror.
+            part.rough = part.rough.max(0.07);
         }
         if !b.2.is_empty() || b.3 != 0.0 {
             material

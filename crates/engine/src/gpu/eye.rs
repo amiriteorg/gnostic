@@ -1,5 +1,5 @@
 //! Instruments on the card: an eye behind a lens, a heat camera and X-rays, all looking at the same bodies.
-use super::{Fetch, Gpu, Heater, Slab};
+use super::{Fetch, Films, Gpu, Heater, Slab};
 use crate::{MOST, World, room::Room, shape::Side, vec::*, world::Body};
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::{Material, daylight, observer, planck};
@@ -272,6 +272,8 @@ pub struct Eye {
     sides: wgpu::Buffer,
     bodies: wgpu::Buffer,
     optic: wgpu::Buffer,
+    /// What magnetic viewing films show.
+    pub films: Films,
     scale: wgpu::Buffer,
     view: wgpu::Buffer,
     settings: wgpu::Buffer,
@@ -313,6 +315,7 @@ impl Eye {
             sides: gpu.room("sides", size_of::<SideData>() as u64 * 32 * MOST as u64, U::STORAGE),
             bodies: gpu.room("bodies", size_of::<BodyData>() as u64 * MOST as u64, U::STORAGE),
             optic: optics(gpu, w),
+            films: Films::new(gpu, w),
             scale: gpu.filled("scale", &heat_scale(), U::STORAGE),
             view: gpu.room("view", size_of::<ViewData>() as u64, U::UNIFORM),
             settings: gpu.room("settings", APART * (ROUNDS as u64 + 1), U::UNIFORM),
@@ -341,6 +344,7 @@ impl Eye {
     /// Look at another world from now on.
     pub fn turn_to(&mut self, gpu: &Gpu, w: &World, heater: &Heater) {
         self.optic = optics(gpu, w);
+        self.films = Films::new(gpu, w);
         self.base = base(w);
         self.lux = w.lux;
         self.hottest = w.bodies.iter().map(|b| b.kelvin).collect();
@@ -363,7 +367,7 @@ impl Eye {
         let (mut sides, mut bodies) = (vec![], vec![]);
         // Melts lie one above the other in their picture.
         let mut high = 0;
-        for (b, f) in w.bodies.iter().zip(&heater.fields) {
+        for (i, (b, f)) in w.bodies.iter().zip(&heater.fields).enumerate() {
             let m = b.part.face();
             let first = sides.len() as u32;
             let s = &b.part.solid;
@@ -400,10 +404,13 @@ impl Eye {
                 bare: face(b.part.material),
                 rough: b.part.rough as f32,
                 edge: (b.part.edge * CM) as f32,
-                clear: u32::from(clear(0.55)) | u32::from(clear(10.0)) << 1,
+                clear: u32::from(clear(0.55)) | u32::from(clear(10.0)) << 1 | self.films.layer(i) << 4,
                 xray: (b.part.material.xray(kev) / CM) as f32,
                 ..Default::default()
             };
+            if b.part.film {
+                d.lo = f3(mul(s.lo, CM));
+            }
             if let Some(f) = f {
                 d.cell = f.first;
                 d.lo = f3(mul(f.grid.lo, CM));
@@ -557,6 +564,7 @@ impl Eye {
                 &[
                     wgpu::BindingResource::TextureView(&heater.atlas.view),
                     wgpu::BindingResource::Sampler(&heater.atlas.soft),
+                    wgpu::BindingResource::TextureView(&self.films.view),
                 ],
             ]
             .concat(),
@@ -820,7 +828,7 @@ impl EyePrograms {
         let develop = gpu.shader("develop", include_str!("develop.wgsl"));
         let halo = gpu.shader("halo", include_str!("halo.wgsl"));
         let paint = gpu.shader("paint", include_str!("paint.wgsl"));
-        let look_group = gpu.group("urrrrwwts", At::COMPUTE);
+        let look_group = gpu.group("urrrrwwtst", At::COMPUTE);
         let blend_group = gpu.group("urrrrwwwru", At::COMPUTE);
         let halo_group = gpu.group("urw", At::COMPUTE);
         let paint_group = gpu.group("urrrr", At::FRAGMENT);

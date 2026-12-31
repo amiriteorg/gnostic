@@ -18,15 +18,16 @@ wire 0.4 x 50 mm tungsten current 11 A at 0 0 12
 ball 14 mm gold at 40 0 100 moving 0.2 0 0 spinning 3 z
 ```
 
-Places are in millimetres; a third number is a height to fall from. `fixed` holds a thing there. Lines of their own: `vacuum`, `floating`, `room 20 C`, `gravity 1.62`, `friction 0.2`.
+Places are in millimetres; a third number is a height to fall from. `fixed` holds a thing there. What is made of `neodymium` is a magnet along its own axis, or along another one with `north right`. `film` puts a magnetic viewing film on a block, cube or disc. Lines of their own: `vacuum`, `floating`, `room 20 C`, `gravity 1.62`, `friction 0.2`.
 
 ## Three layers, one state
 
-1. **Matter** (`crates/matter`). Nineteen materials, each a set of measurements with sources: refractive index from ultraviolet to far infrared, heat content through every phase, heat conduction, electrical resistance, density, X-ray attenuation, stiffness and hardness. Colour, gloss, glow, emissivity, boiling points and how high things bounce are never entered; they follow. `tools/make-matter.py` builds the tables from the published files.
+1. **Matter** (`crates/matter`). Twenty materials, each a set of measurements with sources: refractive index from ultraviolet to far infrared, heat content through every phase, heat conduction, electrical resistance, density, X-ray attenuation, stiffness and hardness. Colour, gloss, glow, emissivity, boiling points and how high things bounce are never entered; they follow. `tools/make-matter.py` builds the tables from the published files.
 2. **Laws** (`heat.rs`, `gpu/heat.wgsl`). Every body carries a grid of boxes cut by its true surface. Heat content is stored rather than temperature, so melting takes its latent heat. Heat leaves by radiation, warm air and evaporation; it comes in through held ends, a torch or a current.
    Between bodies, and into the granite of the bench, it takes two ways. `share.rs` finds the surfaces that lie close together and lets heat cross the peaks of their roughness and the air between them ([Song and Yovanovich 1988](https://doi.org/10.2514/3.60)); what is tied together is stepped together, so nothing gets lost on the way. `gpu/glow.wgsl` sends rays from every patch of surface and counts what it receives from others, over up to eight reflections.
    The card does this in single precision, `heat.rs` does the same in double precision to check it.
    Bodies move by `motion.rs`, on the processor. `form.rs` takes corners, edges and round faces from the exact surfaces and finds where two bodies touch by Newton's method. Flight and spin are followed with the full equations of a rigid body, in steps of a millisecond or shorter up to the next impact. How much speed an impact gives back follows from stiffness, hardness, radius and mass ([Thornton 1997](https://doi.org/10.1115/1.2787319)). Contacts and friction are solved together for everything that hangs together, with a correction for how surfaces bend away from each other, so that rolling loses nothing by itself.
+   Magnets, and what they do to iron and to all metals, are in `magnet.rs`; see below.
    What begins to melt loses its formula and becomes a form on a grid of cubes (`blob.rs`). `gpu/flow.wgsl` moves its surface as a level set and its liquid by the Navier-Stokes equations for a constant density, with speeds on the faces of the cubes, surface tension as a pressure step at the surface, and `gpu/press.wgsl` for the pressure. What is still solid is one rigid piece in it, which the liquid carries and pushes. `gpu/melt.wgsl` hands heat back and forth between those cubes and the boxes of the heat solver. Density, surface tension and viscosity of eleven molten metals are from Valencia and Quested (2008).
 3. **Instruments** (`gpu/eye.wgsl`). A spectral path tracer for visible light, the same tracer from 7.5 to 13.5 µm as a heat camera, and X-rays along straight lines. All of them look at the same temperatures and the same surfaces.
 
@@ -65,6 +66,32 @@ Places are in millimetres; a third number is a height to fall from. `fixed` hold
 | A film of oxide against all waves in it added up one by one, and against its field matrix | nine digits; on the card 0.05 % straight on, about 1 of 100 slanted and up to 12 where light all but grazes |
 | Oxide that grows on the card against double precision | 0.7 % at worst, where one oxide takes over from another |
 
+| Fields of round magnets, rings and blocks against the poles on their faces added up one by one | within 0.2 % |
+| Pull between a magnet and a plate of iron that is all but infinite, by its mirror image | 378.23 g for 378.23 g |
+| A magnet in a copper pipe against rings of current worked out one by one | within 0.5 % |
+| Magnets and iron that fly past each other: energy | off by at most 0.6 % of what the field holds; iron that passes with 2 mJ has them again to 0.05 % |
+| Iron that jumps to a magnet, bounces and rolls to rest | never has more energy than at first |
+| An iron ball that spins in a field against the heat of the currents in it | 13 to 22 % too much, of which 19 % is that the ball of boxes is magnetised 9 % too strongly |
+| Magnetic viewing film against the slow tracer | whole picture 0.1 %, patches 0.6 % rms, worst 2.3 % |
+
+### Magnets
+
+A magnet is magnetised evenly along one axis. Its field is known by formula: a ball, a cylinder or ring ([Derby and Olbert](https://arxiv.org/abs/0909.3880)), or a block. Magnets act on each other through the poles on their ends. How strong they are, and how that falls with heat, is from [the maker's sheet for N42H](https://www.arnoldmagnetics.com/wp-content/uploads/2017/11/N42H-151021.pdf), up to 120 °C; from there both remanence and coercivity are led to nothing at the Curie temperature. Where the field against a magnet is more than it withstands, it loses strength for good.
+
+Iron and nickel are cut into about 300 boxes. Each is magnetised along the field of the magnets and of all other boxes, up to the measured limit at its temperature. Boxes of one piece act on each other as blocks averaged over each other; boxes of two pieces act as balls, the closest ones eighth by eighth, so that both sides of every pull are the same to the last digit and none gains energy from the other. When the magnetisation of a layer of boxes changes, the currents round that layer hold it back.
+
+In every other metal a moving magnet drives currents through a net of boxes, or of rings and wedges for what was turned on a lathe. Their brake is worked out for all six ways a magnet can move and solved together with its speed at the end of each step.
+
+The viewing film is a cloud of flakes that lie along the field, as in [the films that are sold](https://en.wikipedia.org/wiki/Magnetic_field_viewing_film), drawn with the microflake model of [Heitz and others (2015)](https://doi.org/10.1145/2766988). The processor works out the direction at 128 × 128 places whenever something has moved.
+
+| Against measurements | Here |
+|---|---|
+| Six magnets sinking through a copper pipe, 6.9 to 24.7 cm/s (Derby and Olbert 2010) | 3 % slower on average, 1.8 to 8.7 % off |
+| Push between two magnetic rods at 17 distances, 195 to 12.5 N ([data](https://zenodo.org/record/5137942)) | 5 % rms, with their strength fitted as 1.378 T |
+| Magnetisation of iron and nickel up to 0.98 of the Curie temperature (Crangle and Goodman 1971) | within 0.015 of the whole, 0.03 for nickel at the very end; the two numbers of the formula were chosen to meet them |
+
+Coarse boxes cost something. A disc of 20 x 8 mm on a plate of iron is held with 104.5 N, where its mirror image gives 115.9. The far pull on a ball of iron is 9 % too strong. Two balls of iron that touch, under a magnet, hold with 19 N at 300 boxes and 21.6 N at 2,000, and that depends by some 8 % on how the grid lies.
+
 ### Oxide on iron
 
 `crates/matter/data/oxide.json` holds how fast it grows: the seconds until it is 100 nm thick, and the power of its thickness that the time goes by, from 100 to 900 °C. Up to 570 °C both are fitted to 43 readings from two sources that share nothing: colours of electrolytic iron (McAdam and Geil, 1939) and weights (Desgranges and others, 2004). The thickness that belongs to a colour comes from the optics of iron, haematite and magnetite in `matter.json`, laid over the reflectance that McAdam and Geil measured for straw, brown and blue. Only the thickness was free there: 4.2, 16.7 and 40.6 nm, off by 1.4, 2.2 and 2.5 of 100. The law is then typically 1.29 times too thick or too thin, from 4 nm after two weeks at 100 °C to 30 µm after eleven days at 500 °C. The readings are in `crates/matter/tests/oxide.txt`.
@@ -93,5 +120,7 @@ Joints: `crates/engine/tests/joints.txt` holds 86 values that [Hegazy](https://u
 Bounces: copper balls of 9.4 mm dropped on steel by [King, White, Maxwell and Menon](https://doi.org/10.1209/0295-5075/93/14002) (2011) kept 0.79, 0.74 and 0.67 of their speed at 0.13, 0.26 and 0.64 m/s, as read from their figure. Here they keep 0.82, 0.71 and 0.57.
 
 ## What is missing
+
+Magnets: iron keeps nothing when the magnet goes, and pulls the same whichever way it was magnetised before. A magnet weakens as a whole, by its mean temperature. No currents run in magnets and graphite, and the heat of all these currents is added up but does not warm anything (it would be some millionths of a kelvin). The field that currents make in one metal does not reach the next. Copper, titanium and glass are taken for not magnetic at all. The field of the Earth is not there, and a current in a wire makes none.
 
 Bodies are rigid: they keep no dents, do not ring and do not break. Air does not slow them down. Friction (0.35) and rolling resistance (0.001) are the same for all materials and were chosen. The hardness of the stone bench is an estimate. How readily a melt spreads is chosen, not measured: its edge creeps on above 140° and draws back below 115°, for every metal on every ground. What is still solid in it sinks upright and cannot tip. Melts do not mix where they meet, there are no currents by warmth in them, and they shine as the solid does. What has melted, and what holds it, cannot be carried. Thin sheets, wires, and what is heated by a current or held at a temperature keep their shape when they melt. Solids do not grow with heat; all of the growth comes in melting. What boils away is not missing afterwards. Flat undersides are perfectly flat, so things lie closer to the bench than most real ones. Warm air rising from one thing does not reach another. The bench takes up heat as far as 20 mm around the places where things started, not beyond. Only iron oxidises, in air and unless it has a `skin`; its oxide is taken for an even mixture of haematite and magnetite, never flakes off, takes nothing from the metal, and comes off where that melts. Air is a rule from experiments (about 15 %). The optical data of metals were measured at room temperature; only their free electrons are adjusted for heat, which makes the light of hot tungsten 6 to 18 % too bright. Resistances of nickel, titanium, chromium and platinum are derived from their heat conduction and can be off by 40 %. Silica glass uses the heat capacity of quartz. The bench has the heat data of Westerly granite, looks grey and is black to heat.

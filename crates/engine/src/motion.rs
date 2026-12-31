@@ -7,6 +7,7 @@
 //! friction after Coulomb.
 use crate::{
     form::*,
+    magnet::{Field, Mover, Push},
     shape::{Side, Solid},
     vec::*,
     world::World,
@@ -30,6 +31,7 @@ const SOFT: f64 = 0.01;
 /// Longest step in seconds.
 const STEP: f64 = 1e-3;
 const TOUCH: f64 = 1e-6;
+const NONE: Push = ([0.0; 3], [0.0; 3]);
 /// Contacts between two bodies that are kept.
 /// How many steps ahead the search for contacts looks, so that not every step needs one.
 const WIDER: f64 = 3.0;
@@ -61,6 +63,9 @@ struct Thing {
     /// Seconds since it last moved, and whether it is left alone until something touches it.
     quiet: f64,
     asleep: bool,
+    /// What magnets do to it in this step, and what everything it touches did in the last one, in N and Nm.
+    push: Push,
+    leans: Push,
 }
 impl Thing {
     fn pose(&self) -> Pose {
@@ -165,6 +170,8 @@ pub struct Motion {
     level: [V; 3],
     touches: Vec<Touch>,
     old: HashMap<(usize, usize, Kind, usize), Touch>,
+    /// What pressed on which side of what in the last step.
+    held: HashMap<(usize, usize), Vec<usize>>,
     /// Longest step in seconds, and how far ahead of its middle a rolling body presses, as a share of its radius.
     pub step: f64,
     pub roll: f64,
@@ -175,6 +182,8 @@ pub struct Motion {
     /// Steps done so far, for keeping track of the work.
     pub steps: u64,
     pub bumps: Vec<Bump>,
+    /// Magnets, and what feels them.
+    pub field: Option<Field>,
 }
 
 /// Share of its speed with which a body leaves after hitting another one: `v` in m/s, `stiff` that of both together in Pa,
@@ -231,12 +240,14 @@ impl Motion {
                     ghost: known.is_none(),
                     quiet: 0.0,
                     asleep: held,
+                    push: NONE,
+                    leans: NONE,
                 };
                 t.warm(b.kelvin, 0.0);
                 t
             })
             .collect();
-        Self {
+        let mut me = Self {
             things,
             looks: HashMap::new(),
             bench: (!w.bare).then(Form::bench),
@@ -247,13 +258,17 @@ impl Motion {
             level: [[0.0; 3]; 3],
             touches: vec![],
             old: HashMap::new(),
+            held: HashMap::new(),
             step: STEP,
             roll: ROLL,
             last: STEP,
             time: 0.0,
             steps: 0,
             bumps: vec![],
-        }
+            field: Field::new(w),
+        };
+        me.lead();
+        me
     }
     /// Whether anything moves.
     pub fn moving(&self) -> bool {
@@ -283,6 +298,20 @@ impl Motion {
     /// A body has another temperature now, and this share of it has melted.
     pub fn warm(&mut self, body: usize, kelvin: f64, liquid: f64) {
         self.things[body].warm(kelvin, liquid);
+        // A magnet that grows weaker may let go of something at rest.
+        if self.field.as_mut().is_some_and(|f| f.warm(body, kelvin)) {
+            self.stir();
+        }
+    }
+    /// Magnets are not what they were or where they were: whatever feels them may have to move.
+    fn stir(&mut self) {
+        let Some(field) = &self.field else { return };
+        for (i, t) in self.things.iter_mut().enumerate() {
+            if t.light > 0.0 && field.feels(i) {
+                (t.asleep, t.quiet) = (false, 0.0);
+            }
+        }
+        self.lead();
     }
     /// A body has begun to melt and has another form from now on, given in the room's own directions. It stays where it is;
     /// others lie on it, or sink through it if it is a `ghost`.
@@ -293,6 +322,9 @@ impl Motion {
         (t.speed, t.turn, t.light, t.easy) = ([0.0; 3], [0.0; 3], 0.0, [0.0; 3]);
         (t.asleep, t.ghost) = (true, ghost);
         self.looks.retain(|pair, _| pair.0 != body && pair.1 != body);
+        if let Some(f) = &mut self.field {
+            f.melt(body);
+        }
         self.wake();
     }
     /// A body holds a melt, which knows its walls only where they are now: it stays there.
@@ -305,8 +337,13 @@ impl Motion {
         let t = &mut self.things[body];
         (t.at, t.axes, t.speed, t.turn) = (pose.outer(t.middle), pose.axes, [0.0; 3], [0.0; 3]);
         self.wake();
+        self.lead();
     }
     /// Whether a body has come to rest.
+    /// Newtons with which magnets pull a body, or push it.
+    pub fn tugged(&self, body: usize) -> f64 {
+        len(self.things[body].push.0)
+    }
     pub fn rests(&self, body: usize) -> bool {
         self.things[body].asleep
     }
@@ -471,7 +508,8 @@ impl Motion {
                     let (p, q) = (pose(x), pose(y));
                     let (f, o) = (self.form(x), self.form(y));
                     let sides = as_seen(o, &p, &q);
-                    let other = Other { sides: &sides, groups: &o.groups };
+                    let held = self.held.get(&(x, y)).map_or(&[][..], |h| h);
+                    let other = Other { sides: &sides, groups: &o.groups, held };
                     found.clear();
                     if fresh {
                         f.near(&other, (p.inner(q.outer(o.middle)), o.reach), look.margin, &mut found);
@@ -704,6 +742,17 @@ impl Motion {
         for t in self.old.values().filter(|t| t.push > 0.0 && !matches!(t.near.kind, Kind::Along(..))) {
             h = h.min((0.01 / t.bend.abs()).max(1e-4));
         }
+        // What a magnet tugs at must not get far before the tug is worked out again.
+        if self.field.is_some() {
+            for t in self.things.iter().filter(|t| !t.asleep && t.light > 0.0) {
+                let (v, a) = (len(t.speed), len(t.push.0) * t.light);
+                if v > 1e-3 {
+                    h = h
+                        .min((0.03 * t.form.reach / v).max(2e-5))
+                        .min((0.03 * t.form.reach / a.max(1.0)).sqrt().max(2e-5));
+                }
+            }
+        }
         // Who is touched by something that moves wakes up, and then whatever that one touches.
         loop {
             self.feel(h);
@@ -758,7 +807,8 @@ impl Motion {
             if last != Some((t.a, t.b)) {
                 (last, sides) = (Some((t.a, t.b)), as_seen(o, &p, &q));
             }
-            let other = Other { sides: &sides, groups: &o.groups };
+            let held = [t.near.side];
+            let other = Other { sides: &sides, groups: &o.groups, held: &held };
             if let Some(near) = f.again(t.near.kind, pair, t.near.p, &other, 5, 0.0) {
                 t.n = p.outer_way(near.n);
                 t.at = mad(p.outer(near.p), t.n, -0.5 * near.gap);
@@ -779,7 +829,14 @@ impl Motion {
         }
         touches.sort_by_key(|t| t.group);
         let before: Vec<(V, V)> = self.things.iter().map(|t| (t.speed, t.turn)).collect();
+        self.tug(h);
         self.press(&mut touches, h);
+        if self.field.is_some() {
+            for (t, (v, l)) in self.things.iter_mut().zip(&before).filter(|t| t.0.light > 0.0) {
+                let f = mul(sub(sub(t.speed, *v), mul(self.pull, h)), 1.0 / (t.light * h));
+                t.leans = (sub(f, t.push.0), sub(mul(sub(t.turn, *l), 1.0 / h), t.push.1));
+            }
+        }
         // Everybody moves with the mean of the old and the new speed.
         for (i, t) in self.things.iter_mut().enumerate() {
             if t.asleep {
@@ -792,6 +849,14 @@ impl Motion {
         self.last = h;
         self.separate(&touches, h);
         self.old = touches.iter().map(|t| ((t.a, t.b, t.near.kind, t.near.side), *t)).collect();
+        self.held.clear();
+        for t in touches.iter().filter(|t| t.push > 0.0) {
+            self.held.entry((t.a, t.b)).or_default().push(t.near.side);
+            let own = self.form(t.a).against(t.near.kind, t.near.p, t.near.n);
+            if let Some(own) = own.filter(|_| t.b != BENCH) {
+                self.held.entry((t.b, t.a)).or_default().push(own);
+            }
+        }
         self.touches = touches;
         // Rest is when nothing has moved for a while, in everything that hangs together.
         let mut carried = vec![self.pull == [0.0; 3]; group.len()];
@@ -814,6 +879,50 @@ impl Motion {
             }
         }
         h
+    }
+    /// Every body as magnets know it.
+    fn movers(&self) -> Vec<Mover> {
+        let one = |t: &Thing| {
+            let (light, easy) = if t.asleep { (0.0, [0.0; 3]) } else { (t.light, t.easy) };
+            Mover { pose: t.pose(), at: t.at, speed: t.speed, whirl: t.whirl(t.turn), light, easy }
+        };
+        self.things.iter().map(one).collect()
+    }
+    /// Let iron follow the magnets where everything is now, although nothing may move.
+    fn lead(&mut self) {
+        let movers = self.movers();
+        if let Some(field) = &mut self.field {
+            field.pushes(&movers, f64::INFINITY);
+        }
+    }
+    /// What magnets do to everything in the coming step, from where all are in the middle of it.
+    fn tug(&mut self, h: f64) {
+        let movers = self.movers();
+        let Some(field) = &mut self.field else { return };
+        let tugs = field.pushes(&movers, h);
+        let given: Vec<Push> = self
+            .things
+            .iter()
+            .zip(&tugs)
+            .map(|(t, p)| {
+                let weight = if t.light > 0.0 { mul(self.pull, 1.0 / t.light) } else { [0.0; 3] };
+                (add(add(weight, t.leans.0), p.0), add(t.leans.1, p.1))
+            })
+            .collect();
+        let brakes = field.brakes(&movers, &given, h);
+        for ((t, a), b) in self.things.iter_mut().zip(tugs).zip(brakes) {
+            let push = (add(a.0, b.0), add(a.1, b.1));
+            // Something at rest wakes when a magnet comes near or goes away.
+            if t.asleep && t.light > 0.0 {
+                let more = len(sub(push.0, t.push.0)) * t.light;
+                if more > 0.02 * len(self.pull).max(1.0) {
+                    (t.asleep, t.quiet) = (false, 0.0);
+                } else {
+                    continue;
+                }
+            }
+            t.push = push;
+        }
     }
     /// Which bodies touch each other, directly or through others, as one number for each.
     fn groups(&self, touches: &[Touch]) -> Vec<usize> {
@@ -857,7 +966,8 @@ impl Motion {
         let pull = self.pull;
         for t in &mut self.things {
             if !t.asleep {
-                t.speed = mad(t.speed, pull, h);
+                t.speed = mad(mad(t.speed, pull, h), t.push.0, h * t.light);
+                t.turn = mad(t.turn, t.push.1, h);
             }
         }
         if let Some(hand) = self.hand {

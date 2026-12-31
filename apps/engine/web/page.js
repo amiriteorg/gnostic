@@ -56,7 +56,7 @@ function load(i, text) {
   if (!setCut) { early = i; return head(i); }
   scene = i; chosen = -1; const s = SCENES[i]; cutting = 0; setCut(0, true); engine.cut(NaN); head(i);
   $('#acts').replaceChildren(...(s ? s.acts : []).map(([t, f]) => make('button', { className: 'act', type: 'button', textContent: t, onclick: () => f(api) })));
-  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); run(true); return reread(true);
+  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); run(true); const good = reread(true); if (!text) { if (s.cut) setCut(s.cut); if (s.tilt) engine.turn(0, s.tilt); } return good;
 }
 
 // ---- what is on the bench
@@ -79,6 +79,7 @@ function facts() {
   ['by radiation', 'to the air', 'by touch', 'by boiling away'].forEach((how, i) => { const g = b.gives[i]; if (Math.abs(g) > most) rows.push([`${g < 0 ? 'Gains' : 'Loses'} ${how.replace('to the air', g < 0 ? 'from the air' : 'to the air')}`, `${few.format(Math.abs(g))} W`]); });
   if (b.liquid > .0005) rows.push(['Molten', `${whole.format(b.liquid * 100)} %`]);
   rows.push(['Weighs', b.grams < 1000 ? `${few.format(b.grams)} g` : `${few.format(b.grams / 1000)} kg`]);
+  if (b.tug > 1e-5) rows.push(['Magnets pull or push with', b.tug < .01 ? `${few.format(b.tug * 1000)} mN` : `${few.format(b.tug)} N`]);
   rows.push(b.fixed ? ['Moves', 'held in place'] : b.rests ? ['Moves', 'at rest'] : ['Moves', `${b.speed < .001 ? 0 : few.format(b.speed)} m/s, turns ${few.format(Math.round(b.spins * 100) / 100)}× a second`]);
   if (b.blow && b.blow.speed > .05) rows.push([`Hardest blow, on ${b.blow.on ? `the ${b.blow.on.toLowerCase()}` : 'the bench'}`, `${few.format(b.blow.speed)} m/s, ${whole.format(b.blow.back * 100)} % came back`]);
   dl.replaceChildren(...rows.flatMap(([a, c]) => [make('dt', { textContent: a }), make('dd', { textContent: c })]));
@@ -98,8 +99,11 @@ function pin() {
   const p = now.probe, e = $('#pin'); e.hidden = !p || p.x == null; if (e.hidden) return; const w = view.clientWidth, h = view.clientHeight;
   e.style.transform = `translate(${p.x * w}px,${p.y * h}px)`; e.style.opacity = p.free ? 1 : .35; e.className = p.x * w > w - 270 ? 'left' : ''; e.querySelector('b').textContent = degrees(p.kelvin);
   const film = p.oxide > 0 && (p.oxide < 1000 ? `${p.oxide < 10 ? few.format(p.oxide) : whole.format(p.oxide)} nanometres` : `${few.format(p.oxide / 1000)} micrometres`);
-  const bits = [`${p.skin ? `${p.material} under ${p.skin.toLowerCase()}` : film ? `${p.material} under ${film} of oxide` : p.material}${p.phase ? `, ${p.phase}` : ''}.`];
+  const bits = [`${p.skin ? `${p.material} under ${p.skin.toLowerCase()}` : p.flakes ? `${p.material} with flakes of nickel in a film` : film ? `${p.material} under ${film} of oxide` : p.material}${p.phase ? `, ${p.phase}` : ''}.`];
   if (now.band === 'heat') bits.push(Math.abs(p.apparent - p.kelvin) > 3 ? `It sends out only ${whole.format(p.glows * 100)} % of what something black would. A heat camera takes it for ${degrees(p.apparent)}.` : 'The heat camera is nearly right here.');
+  else if (p.magnet) bits.push(p.magnet.tesla > 0 ? `Magnetised to ${few.format(p.magnet.tesla)} tesla.${p.magnet.lost > .004 ? ` Heat has taken ${whole.format(p.magnet.lost * 100)} % of its strength for good.` : ` At ${degrees(p.magnet.ends)} nothing would be left.`}` : 'Too hot: no longer a magnet, and it will not be one again.');
+  else if (p.iron) bits.push(p.kelvin >= p.iron.ends ? `Above ${degrees(p.iron.ends)} it is not magnetic.` : `The magnets have lined up ${p.iron.share < .01 ? 'less than 1' : whole.format(p.iron.share * 100)} % of its atoms' own magnetism.`);
+  else if (p.tesla != null) bits.push(`The magnetic field here is ${p.tesla < 1e-3 ? `${few.format(p.tesla * 1e6)} microtesla` : p.tesla < 1 ? `${few.format(p.tesla * 1e3)} millitesla` : `${few.format(p.tesla)} tesla`}${p.tesla > 5e-5 ? `, ${whole.format(p.tesla / 5e-5)} times that of the Earth` : ''}.`);
   else if (p.conductivity) bits.push(`Conducts ${few.format(p.conductivity)} W/m/K, stores ${whole.format(p.capacity)} J/kg/K.`);
   e.querySelector('span').textContent = bits.join(' ');
 }

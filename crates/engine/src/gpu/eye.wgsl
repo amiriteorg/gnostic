@@ -26,6 +26,8 @@ struct View {
 @group(0) @binding(6) var<storage, read_write> seen: array<vec4f>;
 @group(0) @binding(7) var melts: texture_3d<f32>;
 @group(0) @binding(8) var soft: sampler;
+// Magnetic viewing films: which way the field runs along each, and how much the flakes in it are still in disorder.
+@group(0) @binding(9) var films: texture_3d<f32>;
 
 const WHOLE = false;
 // Tables of the index: visible every 5 nm from 380 nm, heat every 0.1 µm from 7.5 µm, at 12 temperatures.
@@ -188,11 +190,34 @@ fn facet(v: vec3f, a: f32, u: vec2f) -> vec3f {
   let n = x * t1 + y * t2 + sqrt(max(1.0 - x * x - y * y, 0.0)) * h;
   return normalize(vec3f(a * n.x, a * n.y, max(n.z, 0.0)));
 }
-// `grey` is the share that comes back from below the gloss; only the bench has that.
-struct Surface { n: vec3f, back: vec3f, m: Index, a: f32, grey: f32 }
+// `grey` is the share that comes back from below the gloss: only the bench has that, and a viewing film. There flakes of
+// nickel lie along `lie.xyz`, all the better the smaller `lie.w`.
+struct Surface { n: vec3f, back: vec3f, m: Index, a: f32, grey: f32, lie: vec4f }
 const COAT = 0.35;
+// The flakes of a film: thin plates that turn freely around the field, but not across it. How such a cloud throws light:
+// Heitz, Dupuy, Crassin, Dachsbacher (2015), after Jakob and others (2010). Per steradian and unit of light on the film.
+fn flakes(s: Surface, l: vec3f, um: vec4f) -> vec4f {
+  // Inside the clear foil every way is steeper.
+  let u = (l - s.n * dot(l, s.n)) / 1.5;
+  let v = (s.back - s.n * dot(s.back, s.n)) / 1.5;
+  let ci = sqrt(1.0 - dot(u, u));
+  let co = sqrt(1.0 - dot(v, v));
+  let hl = normalize(u + v + s.n * (ci + co));
+  let a2 = s.lie.w;
+  let f = vec3f(dot(hl, s.lie.xyz), dot(u + s.n * ci, s.lie.xyz), dot(v + s.n * co, s.lie.xyz));
+  let wide = sqrt(1.0 - (1.0 - a2) * f.yz * f.yz);
+  let q = 1.0 + (1.0 / a2 - 1.0) * f.x * f.x;
+  // Deep enough that hardly anything gets through where they lie flat.
+  let past = wide.x * co + wide.y * ci;
+  let some = (1.0 - exp(-FLAKES * past / (ci * co))) / past;
+  // The colour of the foil is a chosen one, like that of the films one can buy. Nickel throws six tenths back.
+  let off = (um - 0.545) / 0.05;
+  let green = 0.06 + 0.94 * exp(-off * off);
+  return green * (0.6 * 0.25 / PI / sqrt(a2) / (q * q) * some + 0.02);
+}
+const FLAKES = 2.0;
 // What comes back towards `back` from `d`, with the cosine, and how likely the surface itself sends a way there.
-fn answer(s: Surface, d: vec3f) -> array<vec4f, 2> {
+fn answer(s: Surface, d: vec3f, um: vec4f) -> array<vec4f, 2> {
   let ni = dot(s.n, d);
   let no = dot(s.n, s.back);
   if (ni <= 0.0 || no <= 0.0) { return array(vec4f(0.0), vec4f(0.0)); }
@@ -204,7 +229,9 @@ fn answer(s: Surface, d: vec3f) -> array<vec4f, 2> {
   var light = f * dd / (4.0 * no * (1.0 + lo + lambda(ni, a2)));
   var chance = dd / (4.0 * no * (1.0 + lo));
   if (s.grey > 0.0) {
-    light += (1.0 - conductor(s.m, no)) * (1.0 - conductor(s.m, ni)) * s.grey / PI * ni;
+    var deep = vec4f(s.grey / PI);
+    if (s.lie.w > 0.0) { deep = flakes(s, d, um); }
+    light += (1.0 - conductor(s.m, no)) * (1.0 - conductor(s.m, ni)) * deep * ni;
     chance = COAT * chance + (1.0 - COAT) * ni / PI;
   }
   return array(light, vec4f(chance));
@@ -320,7 +347,7 @@ fn toward(which: u32, s: Surface, p: vec3f, um: vec4f, me: u32) -> Aside {
     d = normalize(outer(b, at - q));
   }
   if (dot(d, s.n) <= 0.0) { return nothing; }
-  let a = answer(s, d);
+  let a = answer(s, d, um);
   if (which == 0u) { bright *= both(chance, a[1].x) / chance; }
   return Aside(d, most, a[0] * bright, a[1].x, i);
 }
@@ -401,12 +428,19 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         let kelvin = stone(p.xy);
         if (V.band == 1u) { return sum + gain * planck(um, kelvin); }
         if (kelvin > 700.0) { sum += gain * (1.0 - V.bench) * planck(um, kelvin); }
-        s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5), vec4f(0.0)), 0.22, V.bench * grain(p.xy));
+        s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5), vec4f(0.0)), 0.22, V.bench * grain(p.xy), vec4f(0.0));
         rough = V.band == 0u;
         continue;
       }
       var n = normal(h);
-      let b = dressed(h, n);
+      var b = dressed(h, n);
+      // A film lies only on the top.
+      var film = vec3f(0.0);
+      if ((b.clear >> 4u) != 0u) {
+        let q = h.p.z - b.lo.z;
+        film = vec3f((h.p.xy - b.lo.xy) / b.box_.xy, (f32(b.clear >> 4u) - 0.5) / f32(textureDimensions(films).z));
+        if (q < 0.997 * b.box_.z) { film.z = 0.0; b.face = b.bare; }
+      }
       if (!aside && inside != NONE) { n = -n; }
       if (dot(n, v) > -1e-3) { n = normalize(n - v * (dot(n, v) + 2e-3)); }
       let warm = warmth(b, h.p);
@@ -466,11 +500,17 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
       sum += gain * to_.gain * (1.0 - g.f) * planck(um, kelvin) * w;
       if (!aside) {
         next = g;
-        s = Surface(n, -d, m, b.rough, 0.0);
+        s = Surface(n, -d, m, b.rough, 0.0, vec4f(0.0));
         rough = V.band == 0u && b.rough >= 0.004;
+        if (film.z > 0.0 && V.band == 0u) {
+          let f = textureSampleLevel(films, soft, film, 0.0);
+          s.grey = 1.0;
+          // Every capsule has its own flakes.
+          s.lie = vec4f(normalize(outer(b, f.xyz) + vec3f(1e-6)), clamp(f.w, 0.03, 1.0) * (0.7 + 0.6 * knot(vec2i(film.xy * b.box_.xy * 80.0), 5u)));
+        }
       }
     }
-    if (me == NONE) {
+    if (s.grey > 0.0) {
       let r = roll();
       if (r.x < COAT) {
         next.d = reflect(-s.back, facet(s.back, s.a, r.yz));
@@ -479,7 +519,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         next.d = vec3f(q * cos(2.0 * PI * r.z), q * sin(2.0 * PI * r.z), sqrt(1.0 - r.y));
       }
       next.d = normalize(next.d);
-      let a = answer(s, next.d);
+      let a = answer(s, next.d, um);
       next.chance = a[1].x;
       next.f = a[0] / max(a[1].x, 1e-20);
     }

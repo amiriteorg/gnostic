@@ -1,0 +1,20 @@
+# Share of its magnetisation at absolute zero that iron and nickel have left. First the temperature as a share of the Curie
+# temperature. Crangle and Goodman (1971), read off by eye from figure 3 of Perevertov, arXiv 2512.24771; about 0.01 uncertain.
+iron 0.40 0.965
+iron 0.50 0.940
+iron 0.60 0.905
+iron 0.70 0.860
+iron 0.80 0.795
+iron 0.90 0.648
+iron 0.92 0.600
+iron 0.94 0.555
+iron 0.96 0.495
+iron 0.98 0.405
+nickel 0.40 0.960
+nickel 0.50 0.930
+nickel 0.60 0.890
+nickel 0.70 0.840
+nickel 0.80 0.745
+nickel 0.90 0.597
+nickel 0.96 0.445
+nickel 0.98 0.330

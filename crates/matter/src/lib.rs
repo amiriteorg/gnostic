@@ -5,11 +5,13 @@
 //! how well it radiates heat, how it looks to a heat camera and how it bounces are computed from those numbers and are never
 //! entered by hand.
 mod light;
+mod magnet;
 mod optics;
 mod oxide;
 mod table;
 
 pub use light::*;
+pub use magnet::*;
 pub use optics::*;
 pub use oxide::*;
 pub use table::*;

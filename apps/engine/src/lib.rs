@@ -37,7 +37,7 @@ pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
                 "least": n.least, "most": n.most, "mean": n.mean, "liquid": n.liquid, "gives": n.gives.map(|w| digits(w, 3)),
                 "at": [b.pose.at[0] * 1e3, b.pose.at[1] * 1e3],
                 "fixed": b.fixed, "rests": m.rests(i), "grams": digits(1e3 * b.part.solid.size()[0] * b.part.material.density, 3),
-                "speed": digits(len(speed), 3), "spins": digits(len(spin) / std::f64::consts::TAU, 3), "blow": blow,
+                "tug": digits(m.tugged(i), 3), "speed": digits(len(speed), 3), "spins": digits(len(spin) / std::f64::consts::TAU, 3), "blow": blow,
             })
         })
         .collect();
@@ -56,10 +56,18 @@ pub fn at(d: &Desk, s: Spot) -> Option<Value> {
     let t = d.kelvin(s);
     let place = d.find(s);
     let cut = |v: Option<f64>| v.map(|v| digits(v, 3));
+    let field = d.motion().field.as_ref();
+    let magnet = field.and_then(|f| f.strength(s.body)).map(|(tesla, left)| {
+        json!({ "tesla": digits(tesla, 3), "lost": digits(1.0 - left, 2), "ends": m.hard().map(|h| h.curie) })
+    });
+    let iron = field
+        .and_then(|f| f.filled(s.body))
+        .map(|share| json!({ "share": digits(share, 2), "ends": m.soft().map(|h| h.curie) }));
     Some(json!({
         "body": b.map(|_| s.body), "line": b.map(|b| b.line), "name": b.map_or("Bench", |b| b.name.as_str()), "material": m.name, "id": m.id, "formula": m.formula, "metal": m.metal,
-        "oxide": digits(d.oxide(s), 2),
-        "skin": b.and_then(|b| b.part.skin).map(|m| m.name.clone()),
+        "oxide": digits(d.oxide(s), 2), "magnet": magnet, "iron": iron, "tesla": cut(d.tesla(s)),
+        "skin": b.filter(|b| !b.part.film).and_then(|b| b.part.skin).map(|m| m.name.clone()),
+        "flakes": b.is_some_and(|b| b.part.film),
         "kelvin": t, "phase": phase(m, t, d.world.air), "apparent": d.apparent(s), "glows": digits(d.glows(s, t), 2),
         "conductivity": cut(m.conductivity(t)), "capacity": cut(m.heat_capacity(t)), "resistivity": cut(m.resistivity(t)),
         "density": m.density, "melts": m.melts(), "boils": m.boils(), "hottest": m.hottest(), "known": m.conducts(),
@@ -75,7 +83,7 @@ pub fn materials() -> Value {
             json!({
                 "id": m.id, "name": m.name, "formula": m.formula, "metal": m.metal, "melts": m.melts(), "known": m.conducts(), "note": m.note,
                 "sources": { "optics": s.optics, "heat": s.heat, "conductivity": s.conductivity, "resistivity": s.resistivity, "xray": s.xray, "stiffness": s.stiffness, "melt": s.melt,
-                    "oxide": m.oxide().map_or(&[][..], |o| &o.sources) },
+                    "oxide": m.oxide().map_or(&[][..], |o| &o.sources), "magnetism": m.magnetism() },
             })
         })
         .collect()

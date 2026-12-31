@@ -1,6 +1,7 @@
 //! The engine on a graphics card.
 mod eye;
 mod fetch;
+mod film;
 mod flow;
 mod glow;
 mod heat;
@@ -8,6 +9,7 @@ mod melt;
 
 pub use eye::*;
 pub use fetch::*;
+pub use film::*;
 pub use flow::*;
 pub use glow::*;
 pub use heat::*;

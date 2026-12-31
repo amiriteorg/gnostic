@@ -4,6 +4,7 @@ pub mod desk;
 pub mod form;
 pub mod gpu;
 pub mod heat;
+pub mod magnet;
 pub mod motion;
 pub mod room;
 pub mod shape;

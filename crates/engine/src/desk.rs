@@ -509,6 +509,15 @@ impl Desk {
         let at = if b.blob.is_some() { self.place(s) } else { s.at };
         self.heater.read(&self.state, s.body, at).map_or(b.part.film(), |r| r[1])
     }
+    /// Flux density at a place in tesla, if there are magnets and the place is on none and not on iron, where it would jump.
+    pub fn tesla(&self, s: Spot) -> Option<f64> {
+        let field = self.motion.field.as_ref()?;
+        if field.strength(s.body).is_some() || field.filled(s.body).is_some() {
+            return None;
+        }
+        let poses: Vec<Pose> = self.world.bodies.iter().map(|b| b.pose).collect();
+        Some(len(field.at(self.place(s), &poses)))
+    }
     /// What a heat camera that takes everything for black would say about a place, seen straight on.
     pub fn apparent(&self, s: Spot) -> f64 {
         let t = self.kelvin(s);
@@ -1107,6 +1116,7 @@ impl Desk {
             }
             self.pace += (gone / real - self.pace) * 0.1;
         }
+        self.moved |= self.eye.films.develop(&self.gpu, &self.world, self.motion.field.as_ref());
         let alive = self.running && !steady && self.warm || self.moved || self.carry.is_some();
         self.choose(worked);
         // Where nothing changes nobody minds a slower picture, but everybody sees a sharper one.
@@ -1185,7 +1195,7 @@ impl Desk {
             }
         });
         self.moved = false;
-        self.done = !alive && self.eye.held() > 1500.0 && self.calm > 1.0;
+        self.done = !alive && self.eye.held() > 1500.0 && self.calm > 1.0 && self.eye.films.sharp();
         true
     }
     /// Whether the card has caught up, so that another picture makes sense.

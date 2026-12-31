@@ -1,6 +1,6 @@
 //! The card's pictures against exact answers, and against a slow tracer that shares nothing with it but the shapes, the
 //! measured indices and the room: double precision, one wavelength at a time, never looking for a lamp on purpose.
-use gnostic_engine::{World, gpu::*, room::*, vec::*};
+use gnostic_engine::{World, gpu::*, magnet::Field, motion::Motion, room::*, vec::*};
 use gnostic_matter::*;
 use std::{
     f64::consts::{PI, TAU},
@@ -77,7 +77,31 @@ fn small_mirrors(n: V, v: V, l: V, a: f64) -> (f64, f64) {
     (d / (4.0 * nv * (1.0 + shade(nv) + shade(nl))), dot(h, v))
 }
 /// Radiance along a way, in W/m²/sr/µm.
-fn trace(w: &World, room: &Room, mut o: V, mut d: V, um: f64, dice: &mut Dice) -> f64 {
+/// A cloud of flakes that lie along `f`, in the general form of Heitz and others (2015), under a foil of index 1.5: what one
+/// flake throws from `l` to `v`, averaged over all depths, per steradian.
+fn flakes(n: V, v: V, l: V, f: V, a2: f64, um: f64) -> f64 {
+    let under = |d: V| {
+        let flat = mul(sub(d, mul(n, dot(d, n))), 1.0 / 1.5);
+        add(flat, mul(n, (1.0 - dot(flat, flat)).sqrt()))
+    };
+    let (v, l) = (under(v), under(l));
+    // S has the values 1, 1 and a² along two ways across `f` and along it.
+    let x = unit(cross(f, if f[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] }));
+    let y = cross(f, x);
+    let form = |d: V, along: f64| dot(d, x).powi(2) + dot(d, y).powi(2) + along * dot(d, f).powi(2);
+    let shade = |d: V| form(d, a2).sqrt();
+    let many = 1.0 / (PI * a2.sqrt() * form(unit(add(v, l)), 1.0 / a2).powi(2));
+    // Depth by depth.
+    let (cv, cl) = (dot(v, n), dot(l, n));
+    let deep: f64 = (0..400)
+        .map(|i| 2.0 * (i as f64 + 0.5) / 400.0)
+        .map(|t| (-t * (shade(v) / cv + shade(l) / cl)).exp() * 2.0 / 400.0)
+        .sum();
+    let green = 0.06 + 0.94 * (-((um - 0.545) / 0.05).powi(2)).exp();
+    green * (0.6 * many / 4.0 * deep / (cv * cl) + 0.02)
+}
+fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: f64, dice: &mut Dice) -> f64 {
+    let poses: Vec<Pose> = w.bodies.iter().map(|b| b.pose).collect();
     let nm = um * 1e3;
     let mut gain = 1.0;
     let mut sum = 0.0;
@@ -136,6 +160,22 @@ fn trace(w: &World, room: &Room, mut o: V, mut d: V, um: f64, dice: &mut Dice) -
             None => mirror(n, k, c),
         };
         o = mad(o, d, t);
+        let top = b.part.film && b.pose.inner(o)[2] > b.part.solid.hi[2] - 1e-7;
+        let (m, x) =
+            if b.part.film && !top { (b.part.material, b.part.material.index(um, b.kelvin)) } else { (m, x) };
+        if top {
+            let l = around(n, dice.roll().sqrt(), TAU * dice.roll());
+            let (s, c) = small_mirrors(n, v, l, b.part.rough);
+            let h = field.map_or([0.0; 3], |f| f.at(mad(o, n, 1e-5), &poses));
+            // Every capsule has flakes of its own.
+            let a2 = (0.05 + 0.95 * (-len(h) / 1e-3).exp()) * (0.7 + 0.6 * dice.roll());
+            let below = (1.0 - mirror(x.n, x.k, dot(n, v)))
+                * (1.0 - mirror(x.n, x.k, dot(n, l)))
+                * flakes(n, v, l, unit(add(h, [1e-12; 3])), a2, um);
+            gain *= PI * (s * mirror(x.n, x.k, c) / dot(n, l) + below);
+            d = l;
+            continue;
+        }
         if m.metal || b.part.skin.is_some() {
             let hot = planck(um * 1e-6, b.kelvin) * 1e-6;
             if b.part.rough < 0.004 {
@@ -194,6 +234,7 @@ fn trace(w: &World, room: &Room, mut o: V, mut d: V, um: f64, dice: &mut Dice) -
 /// Luminance in cd/m² of every pixel, from ways spread evenly over the visible range.
 fn slow(w: &World, c: &Camera, [wide, high]: [usize; 2], samples: usize) -> Vec<f64> {
     let room = Room::of(w);
+    let still = Motion::new(w);
     let into = unit(sub(c.target, c.eye));
     let right = unit(cross(into, [0.0, 0.0, 1.0]));
     let up = cross(right, into);
@@ -218,7 +259,8 @@ fn slow(w: &World, c: &Camera, [wide, high]: [usize; 2], samples: usize) -> Vec<
                                 add(mul(right, p * c.wide), mul(up, q * c.wide * high as f64 / wide as f64)),
                             ));
                             let um = 0.38 + 0.4 * (i as f64 + dice.roll()) / samples as f64;
-                            sum += trace(w, &room, c.eye, d, um, &mut dice) * observer(um * 1e3)[1];
+                            sum += trace(w, &room, still.field.as_ref(), c.eye, d, um, &mut dice)
+                                * observer(um * 1e3)[1];
                         }
                         sum * 0.4 * LUMENS / samples as f64
                     });
@@ -235,6 +277,8 @@ fn quick(gpu: &Gpu, w: &World, c: &Camera, size: [usize; 2], samples: u32, band:
 fn pictures(gpu: &Gpu, w: &World, c: &Camera, size: [usize; 2], samples: u32, band: Band) -> Vec<[f32; 4]> {
     let heater = Heater::new(gpu, w, 4000);
     let mut eye = Eye::new(gpu, w, &heater, wgpu::TextureFormat::Rgba8Unorm);
+    let still = Motion::new(w);
+    while eye.films.develop(gpu, w, still.field.as_ref()) || !eye.films.sharp() {}
     let f = Frame {
         size: size.map(|v| v as u32),
         samples: 16,
@@ -422,6 +466,23 @@ fn tempered_iron_matches_the_slow_tracer() {
         "light 800 lux\nball 20 mm iron oxide 9 nm at -24 0 finish satin\nball 20 mm iron oxide 42 nm at 0 6 finish mirror\nrod 16 x 24 mm iron oxide 156 nm at 28 0 turn 70 finish matte",
         3000,
     );
+}
+/// Dark over a pole, bright where the field runs along it; and by just as much as the flakes in it say.
+#[test]
+fn a_viewing_film_matches_the_slow_tracer() {
+    let Some((_one, gpu)) = card() else { return };
+    let text = "light 700 lux\ndisc 20 x 6 mm neodymium at -12 0\nblock 24 x 10 x 6 mm neodymium at 14 0 north right\n\
+                block 60 x 40 x 1 mm glass film fixed at 0 0 6.5";
+    compare(&gpu, "viewing film", text, 24_000);
+    let w = sharp(text);
+    // From straight above, along a line across the disc.
+    let c = Camera { eye: [-0.012, 0.0, 0.2], target: [-0.012, 0.001, 0.0], wide: 0.08, lens: 0.0 };
+    let all = quick(&gpu, &w, &c, [64, 4], 2048, Band::Light);
+    let row = &all[128..192];
+    let most = |r: std::ops::Range<usize>| row[r].iter().fold(0.0f64, |a, v| a.max(*v));
+    let (left, pole, right) = (most(0..20), most(24..38), most(44..60));
+    println!("over the pole {pole:.1}, over the rim {left:.1} and {right:.1} cd/m²");
+    assert!(left > 2.0 * pole && right > 2.0 * pole, "{row:.1?}");
 }
 #[test]
 fn a_film_of_oxide_has_its_own_colour() {

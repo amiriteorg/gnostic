@@ -72,8 +72,12 @@ pub struct Near {
 const LOOSE: f64 = 0.15;
 /// And by this much more while both may still turn before anybody looks again.
 const WIDE: f64 = 0.15;
+/// How deep something may be in the other body, as a share of its own size, and still be held by the side it came to.
+const DEEP: f64 = 0.03;
 /// Metres within which two sides count as equally close.
 const SAME: f64 = 1e-5;
+/// And metres by which that may change before anybody looks again.
+const SOON: f64 = 5e-4;
 
 /// How far a place is past a side, in metres close to it.
 pub fn past(s: &Side, p: V) -> f64 {
@@ -485,6 +489,17 @@ impl Form {
                     found.extend(t.filter(|t| t.gap < margin));
                 }
             }
+            // And where it is lowest over a side that is already pressed on, though another may be closer by a hair.
+            for j in other.held.iter().copied().filter(|j| !e.straight || sides[*j].curved()) {
+                let low = |k: &usize| sign(groups, j) * past(&sides[j], e.points[*k]);
+                let k = (0..n).min_by(|a, b| low(a).total_cmp(&low(b))).expect("points on an edge");
+                if low(&k) < margin + 0.5 * e.apart
+                    && !found.iter().any(|t| t.kind == Kind::Edge(i) && t.side == j)
+                {
+                    let t = self.again(Kind::Edge(i), [j; 2], e.points[k], other, 12, WIDE);
+                    found.extend(t.filter(|t| t.gap < margin));
+                }
+            }
             for k in 0..last {
                 let j = (k + 1) % n;
                 self.dive(i, [e.points[k], e.points[j]], [far[k], far[j]], margin, other, 9, found);
@@ -517,7 +532,7 @@ impl Form {
     }
     fn corner(&self, i: usize, f: (f64, usize), other: &Other, found: &mut Vec<Near>) {
         let c = &self.corners[i];
-        other.facing(c.at, f, |side, gap, n| {
+        other.facing(self.reach, c.at, f, |side, gap, n| {
             if c.ways.iter().all(|w| dot(*w, n) > -LOOSE) && other.real(c.at, n, gap, 0.0) {
                 found.push(Near { kind: Kind::Corner(i), side, p: c.at, n, gap });
             }
@@ -527,7 +542,7 @@ impl Form {
         let e = &self.edges[i];
         let p = e.points[k];
         let Some([t, a, b]) = self.along(e.sides, p) else { return };
-        other.facing(p, f, |side, gap, n| {
+        other.facing(self.reach, p, f, |side, gap, n| {
             if dot(n, t).abs() < 0.2 && dot(n, a) > -LOOSE && dot(n, b) > -LOOSE && other.real(p, n, gap, 0.0)
             {
                 found.push(Near { kind: Kind::Along(i, k), side, p, n, gap });
@@ -559,6 +574,18 @@ impl Form {
             }
         }
     }
+    /// The side of this body that lies against another one that touches it at `p`, `n` being out of the other one.
+    pub fn against(&self, kind: Kind, p: V, n: V) -> Option<usize> {
+        let of = |i: usize| -dot(out(&self.sides, &self.groups, i, p), n);
+        let sides = match kind {
+            Kind::Face(i) => return Some(self.faces[i].side),
+            Kind::Edge(e) | Kind::Along(e, _) | Kind::Cross(e, _) => self.edges[e].sides.to_vec(),
+            Kind::Corner(_) => (0..self.sides.len())
+                .filter(|i| past(&self.sides[*i], p).abs() < 1e-6 * self.reach + 1e-9)
+                .collect(),
+        };
+        sides.into_iter().filter(|i| of(*i) > 0.95).max_by(|a, b| of(*a).total_cmp(&of(*b)))
+    }
     /// The same kind of contact after both bodies moved a little. `wide` is how much more its directions may be off.
     pub fn again(
         &self,
@@ -571,6 +598,7 @@ impl Form {
     ) -> Option<Near> {
         let s = sign(other.groups, j);
         let step = 0.5 * self.apart;
+        let same = if wide > 0.0 { SAME + SOON } else { SAME };
         let slack = 1e-7 * self.reach + 1e-9;
         let on = |p: V| outside(&self.sides, &self.groups, p).0.abs() < slack;
         let tell = |p: V, n: V, gap: f64| Some(Near { kind, side: j, p, n, gap });
@@ -588,7 +616,7 @@ impl Form {
                 let n = other.out(j, p);
                 let [t, a, b] = self.along(e.sides, p)?;
                 (on(p)
-                    && (f.0 - gap).abs() < SAME
+                    && ((f.0 - gap).abs() < same || other.holds(j, gap, f.0, self.reach))
                     && dot(n, a) > -LOOSE - wide
                     && dot(n, b) > -LOOSE - wide
                     && dot(n, t).abs() < 0.05 + wide
@@ -600,10 +628,10 @@ impl Form {
                 let p = lowest(&other.sides[j], s, &[a], from, step, rounds)?;
                 let p = settle(p, |p| [(a.value(p), a.gradient(p))], self.reach)?;
                 let gap = s * past(&other.sides[j], p);
-                let n = other.out(j, p);
+                let (f, n) = (other.at(p), other.out(j, p));
                 let own = out(&self.sides, &self.groups, self.faces[i].side, p);
                 (on(p)
-                    && (other.at(p).0 - gap).abs() < SAME
+                    && ((f.0 - gap).abs() < same || other.holds(j, gap, f.0, self.reach))
                     && dot(n, own) < -0.99 + wide
                     && other.real(p, n, gap, wide))
                 .then(|| tell(p, n, gap))?
@@ -620,7 +648,7 @@ impl Form {
                 };
                 let p = settle(from, f, self.reach)?;
                 let w = s * past(c, p);
-                if !on(p) || (other.at(p).0 - w).abs() > SAME {
+                if !on(p) || (other.at(p).0 - w).abs() > same {
                     return None;
                 }
                 let [t, a, b] = self.along(sides, p)?;
@@ -721,8 +749,15 @@ fn fan(sides: &[Side], groups: &[usize], [i, j]: [usize; 2], p: V) -> Option<[V;
 pub struct Other<'a> {
     pub sides: &'a [Side],
     pub groups: &'a [usize],
+    /// Which of its sides the first one pressed on a moment ago. Close to a rim it is not clear from the place alone which
+    /// side is touched, and that may not change under load.
+    pub held: &'a [usize],
 }
 impl Other<'_> {
+    /// Whether something that is `gap` past one side and `most` past the whole body still counts as touching that side.
+    fn holds(&self, side: usize, gap: f64, most: f64, size: f64) -> bool {
+        gap < 0.0 && gap > -DEEP * size && most < SAME && self.held.contains(&side)
+    }
     fn at(&self, p: V) -> (f64, usize) {
         outside(self.sides, self.groups, p)
     }
@@ -731,10 +766,13 @@ impl Other<'_> {
     }
     /// Whether the foot of a contact lies on the other body, and not beside it.
     fn real(&self, p: V, n: V, gap: f64, wide: f64) -> bool {
-        gap < SAME || self.at(mad(p, n, -gap)).0 < SAME + (0.02 + wide) * gap
+        let soon = if wide > 0.0 { SOON } else { 0.0 };
+        gap < SAME || self.at(mad(p, n, -gap)).0 < SAME + soon + (0.02 + wide) * gap
     }
-    /// Every side that is as close as the closest one.
-    fn facing(&self, p: V, f: (f64, usize), mut tell: impl FnMut(usize, f64, V)) {
+    /// Every side that is as close as the closest one, or that held it before.
+    fn facing(&self, size: f64, p: V, f: (f64, usize), mut tell: impl FnMut(usize, f64, V)) {
+        let holds = |k: &usize| self.groups[*k] == 0 && self.holds(*k, past(&self.sides[*k], p), f.0, size);
+        let held = self.held.iter().any(holds);
         let mut i = 0;
         while i < self.sides.len() {
             let g = self.groups[i];
@@ -742,7 +780,7 @@ impl Other<'_> {
                 if g == 0 { i + 1 } else { i + self.groups[i..].iter().take_while(|h| **h == g).count() };
             let d = |k: usize| sign(self.groups, k) * past(&self.sides[k], p);
             let least = (i..end).map(d).fold(f64::MAX, f64::min);
-            if least >= f.0 - SAME {
+            if if held && g == 0 { holds(&i) } else { least >= f.0 - SAME } {
                 for k in i..end {
                     if d(k) <= least + SAME {
                         tell(k, d(k), self.out(k, p));
