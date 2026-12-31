@@ -23,7 +23,7 @@ let X; const cutOf = i => [0, 1, 1, 2][i];
 const two = v => String(+v.toPrecision(2)), unit = (v, L) => { const q = L.find(k => v >= k[0]) || L[L.length - 1]; return two(v / q[0]) + ' ' + q[1]; };
 const span = v => v > 1 ? 'over a second' : unit(v, [[1e-3, 'ms'], [1e-6, 'µs'], [1e-9, 'ns'], [1e-12, 'ps'], [1e-15, 'fs']]), amps = v => unit(v, [[1, 'µA'], [1e-3, 'nA'], [1e-6, 'pA']]);
 export default {
-  id: 'transistor', name: 'Transistor', field: 'Electrical engineering', mag: -7.18, unit: 1e-9, title: 'A switch smaller than a virus', loading: 'Stacking atoms', bg: '#14161b', accent: '#56cdf2', min: 9, max: 420,
+  id: 'transistor', name: 'Transistor', field: 'Electrical engineering', mag: -7.18, unit: 1e-9, title: 'A switch smaller than a virus', loading: 'Stacking atoms', min: 9, max: 420,
   p: { vg: 0, vd: .7, tint: 0 }, look: { tone: 0, exposure: 1.08, bloom: .07, spread: .55, vignette: .3, sharp: .35, aperture: .6 },
   plates: [
     { title: 'The parts', cam: { t: [1, 27, 2], yaw: .62, pitch: .30, dist: 172, fov: 30 }, p: { vg: .7, vd: .7, tint: 0 },

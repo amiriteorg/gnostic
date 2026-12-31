@@ -22,12 +22,14 @@ void main(){ vec2 s=gl_FragCoord.xy/uOut*uRes; ivec2 p=ivec2(s); vec3 m1=vec3(0)
 const COC = `uniform float uFocus,uAper,uMaxR; float coc(float d){ return clamp(uAper*(d-uFocus)/d,-1.,1.)*uMaxR; }`; // blur radius in scene pixels, negative in front of the focus
 const DOF0 = HEAD + COC + `
 uniform sampler2D uTex,uDep; uniform vec2 uRes; out vec4 o;
-void main(){ ivec2 p=ivec2(gl_FragCoord.xy)*2,mx=ivec2(uRes)-1; vec3 s=vec3(0); float w=0.,R=0.; for(int i=0;i<4;i++){ ivec2 q=min(p+ivec2(i&1,i>>1),mx); float k=coc(texelFetch(uDep,q,0).r); vec3 c=min(texelFetch(uTex,q,0).rgb,vec3(24.)); float a=.02+abs(k); s+=c*a; w+=a; if(i==0||abs(k)>abs(R)) R=k; } o=vec4(s/w,R*.5); }`;
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy)*2,mx=ivec2(uRes)-1; vec3 s=vec3(0); float w=0.,R=0.; vec4 k; for(int i=0;i<4;i++){ k[i]=coc(texelFetch(uDep,min(p+ivec2(i&1,i>>1),mx),0).r); if(i==0||abs(k[i])>abs(R)) R=k[i]; }
+ // only what is as blurred as the most blurred of the four: light of a sharp edge in here would be spread as widely as what is far behind it
+ for(int i=0;i<4;i++){ vec3 c=min(texelFetch(uTex,min(p+ivec2(i&1,i>>1),mx),0).rgb,vec3(24.)); float a=.02+smoothstep(.5,.8,abs(k[i])/max(abs(R),.01)); s+=c*a; w+=a; } o=vec4(s/w,R*.5); }`;
 const DOF1 = HEAD + `
 uniform sampler2D uTex; uniform float uMaxR,uFrame; out vec4 o;
-void main(){ ivec2 z=textureSize(uTex,0); vec2 px=1./vec2(z); vec4 c=texelFetch(uTex,ivec2(gl_FragCoord.xy),0); float R=c.a; vec3 s=c.rgb; float w=1.,nr=0.;
+void main(){ ivec2 z=textureSize(uTex,0); vec4 c=texelFetch(uTex,ivec2(gl_FragCoord.xy),0); float R=c.a; vec3 s=c.rgb; float w=1.,nr=0.;
  float a0=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(uFrame,64.),vec2(.06711056,.00583715))));
- for(int i=1;i<26;i++){ float r=sqrt(float(i)/26.)*uMaxR,a=a0+2.39996*float(i); vec4 t=textureLod(uTex,(gl_FragCoord.xy+r*vec2(cos(a),sin(a)))*px,0.); float k=t.a;
+ for(int i=1;i<26;i++){ float r=sqrt(float(i)/26.)*uMaxR,a=a0+2.39996*float(i); vec4 t=texelFetch(uTex,clamp(ivec2(gl_FragCoord.xy+r*vec2(cos(a),sin(a))),ivec2(0),z-1),0); float k=t.a;
   if(k>0.&&k>R) k=min(k,max(R,0.)); float on=smoothstep(r-1.,r+1.,abs(k)),ww=on/(1.+.48*k*k)*(1.+.48*R*R); s+=t.rgb*ww; w+=ww; if(k<-1.) nr+=on; }
  o=vec4(s/w,min(nr/9.,1.)); }`;
 const DOF2 = HEAD + COC + `

@@ -81,7 +81,7 @@ void main(){ vec3 rd=viewRay(gl_FragCoord.xy),ro=uEye,c=vec3(0); float T=1.,tf=r
  o=vec4(max(c,0.),1.); od=min(seen>0.?seen:far,1e4); }`;
 let X; const rad = Math.PI / 180, water = p => speed(p.re) * 100;
 export default {
-  id: 'flow', name: 'A stream', field: 'Fluid mechanics', mag: Math.log10(ROD), unit: ROD, title: 'Why a steady stream starts to swing', loading: 'Letting the water settle', bg: '#080c12', accent: '#4fe08a', min: 1.2, max: 60,
+  id: 'flow', name: 'A stream', field: 'Fluid mechanics', mag: Math.log10(ROD), unit: ROD, title: 'Why a steady stream starts to swing', loading: 'Letting the water settle', min: 1.2, max: 60,
   p: { re: 100, spin: 0, sheet: 0, rate: 1, press: 0, arrow: 0, show: 'ink' }, look: { tone: 1, exposure: 1.5, bloom: .09, spread: .7, vignette: .3, sharp: .2, grain: .006, blend: .14 },
   plates: [
     { title: 'A rod in a slow stream', cam: { t: [5.4, .9, 0], yaw: -.36, pitch: .86, dist: 23, fov: 28 }, p: { re: 100, spin: 0, sheet: 0, press: 0, arrow: 0, show: 'ink', rate: 1 }, controls: ['re', 'show', 'rate'],

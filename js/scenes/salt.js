@@ -6,7 +6,7 @@ const N = 216, R_NA = .102, R_CL = .181, R_O = .14, R_H = .085, PS = .5, FAST = 
 let X;
 const mean = (a, b, u) => a + (b - a) * u;
 export default {
-  id: 'salt', name: 'Salt in water', field: 'Chemistry', mag: -8.77, unit: 1e-9, title: 'How salt disappears', loading: 'Loading 4,272 atoms and their motion', bg: '#dde6ea', pale: true, accent: '#d8541c', min: 1.2, max: 40,
+  id: 'salt', name: 'Salt in water', field: 'Chemistry', mag: -8.77, unit: 1e-9, title: 'How salt disappears', loading: 'Loading 4,272 atoms and their motion', min: 1.2, max: 40,
   p: { speed: 1, slice: 0 }, look: { tone: 0, exposure: 1.04, bloom: .03, vignette: .25, aperture: .8, sharp: .35 },
   plates: [
     { title: 'Water takes a crystal apart', cam: { t: [0, 0, 0], yaw: .42, pitch: .26, dist: 9.2, fov: 28 }, p: {},
@@ -59,7 +59,7 @@ export default {
         const s = cl.show[j] += (on - cl.show[j]) * k, S = s < .3 ? 0 : (s - .3) / .7; for (let h = 0; h < 3; h++) { const q = o + h; buf[q * 4] = c[q * 3]; buf[q * 4 + 1] = c[q * 3 + 1]; buf[q * 4 + 2] = c[q * 3 + 2]; buf[q * 4 + 3] = (h ? R_H : R_O) * S; } }
       if (plate === 1) { X.wet = wet; X.salt = near(I, .37); } }
     const ball = cl.ball; ball.n = X.mode === 1 ? N : A; api.g.write(ball.vao, 0, buf); api.g.write(ball.vao, 2, cl.old); ball.u = { uMark: plate === 1 ? .85 : 0 }; X.dimE = smooth(X.dim);
-    const bg0 = [.80, .865, .89], bg1 = [.50, .585, .63], q = X.dimE;
+    const bg0 = [.018, .022, .026], bg1 = [0, 0, 0], q = X.dimE;
     api.bodies.draw(f, q > .02 ? [ball] : [], api.post.hdr, { key: [-.5, .8, .6], shadowRes: 1024, center: [0, 0, 0], radius: 3.6, r1: .09, r2: .55, soft: .07, ao: 1, blur: .035, rough: .38, spec: 1, keyK: 2.5 * q, skyK: 1.0 * q, keyC: [1, .96, .90], sky: [.82, .91, 1], ground: [.46, .47, .48], bg0, bg1, bgR: .95, fog0: mean(-2, f.dist + .4, q), fog1: mean(-1, f.dist + 9, q), edge: .25, wrap: .3 });
   },
 };

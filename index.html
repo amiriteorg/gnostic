@@ -11,9 +11,11 @@
 <meta property="og:url" content="https://gnostic.sh/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="assets/icon.svg">
-<link rel="preload" href="css/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="css/fonts/stix-two-text.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="preload" href="css/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="css/fonts/cormorant-garamond.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 <link rel="modulepreload" href="js/bodies.js">
 <link rel="modulepreload" href="js/cable.js">
@@ -47,10 +49,10 @@
 <link rel="modulepreload" href="js/unpack.js">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lockup" viewBox="18 18 401 88"><g transform="translate(12 12) scale(1.0000000)" fill-rule="evenodd"><path fill="#FFFFFF" d="M6 6H94V94H6Z M50 15 15 50 50 85 85 50Z"/><path fill="#FFFFFF" d="M39 39H61V61H39Z"/></g><g fill="#FFFFFF" fill-rule="evenodd" transform="translate(136 42) scale(0.4000000)"><path transform="translate(0 0)" d="M94 14 81 28C74 21 65 17 54 17C35 17 21 32 21 50C21 69 35 84 54 84C64 84 72 81 78 76V61H50V44H98V85C86 96 71 102 53 102C23 102 0 80 0 50C0 21 24 -2 54 -2C72 -2 85 5 94 14Z"/><path transform="translate(120 0)" d="M0 100V0H5L74 60V0H94V100H89L20 40V100Z"/><path transform="translate(233 0)" d="M53 -2A53 52 0 1 1 53 102A53 52 0 1 1 53 -2ZM53 17A32 33 0 1 1 53 83A32 33 0 1 1 53 17Z"/><path transform="translate(357 0)" d="M77 12C66 3 55 -2 39 -2C17 -2 4 11 4 28C4 48 19 54 38 59C53 63 60 65 60 74C60 81 53 84 44 84C33 84 21 79 11 70L0 85C12 97 28 102 44 102C66 102 81 91 81 72C81 52 66 46 46 40C30 36 24 34 24 27C24 20 30 16 39 16C49 16 59 20 67 26Z"/><path transform="translate(460 0)" d="M0 0H88V18H54V100H34V18H0Z"/><path transform="translate(567 0)" d="M0 0H20V100H0Z"/><path transform="translate(607 0)" d="M98 16 84 30C75 21 66 17 54 17A33 33 0 1 0 54 83C66 83 75 78 84 69L98 82C86 96 71 102 53 102C22 102 0 79 0 50C0 20 23 -2 54 -2C72 -2 87 5 98 16Z"/></g></symbol></svg>
 <main id="stage">
   <canvas id="view" tabindex="0" aria-label="Interactive 3D view. Drag to turn, scroll or pinch to zoom."></canvas>
   <div id="labels" aria-hidden="true"></div>
-  <div id="load" role="status"><p id="loadtext">Starting</p><div id="bar"><i></i></div></div>
   <p id="leap" aria-hidden="true"></p>
   <p id="hint"></p>
   <div id="meter">
@@ -61,7 +63,7 @@
 </main>
 <section id="panel">
  <div id="scroll">
-  <p id="top"><button id="brand" type="button">Gnostic</button><span id="field"></span></p>
+  <p id="top"><button id="brand" type="button" aria-label="Gnostic, to the front page"><svg aria-hidden="true"><use href="#lockup"/></svg></button><span id="field"></span></p>
   <h1 id="title">Ten things, at their real size</h1>
   <nav id="steps" aria-label="Parts of this scene"></nav>
   <div id="text"><p>Each scene is computed from the equations or the measurements of the thing itself.</p></div>
@@ -76,6 +78,12 @@
 <p id="word" role="status" hidden></p>
 <p id="said" role="status"></p>
 <nav id="ruler" aria-label="Scenes by size"></nav>
+<div id="cover">
+  <svg class="lockup" role="img" aria-label="Gnostic"><use href="#lockup"/></svg>
+  <img id="eye" src="assets/eye-1240.webp" srcset="assets/eye-1240.webp 1240w, assets/eye-2172.webp 2172w" sizes="(max-width: 1000px) 186vw, min(88vw, 150vh)" width="2172" height="724" alt="An engraving of an eye between two wings, with rays behind it" fetchpriority="high">
+  <p id="motto">The eye behind the veil.</p>
+  <div id="load" role="status"><div id="bar"><i></i></div><p id="loadtext">Starting</p></div>
+</div>
 <script>
 // If a script is lost on the way, load the page again, three times at most, then say so. main.js clears the count.
 const say = m => { document.getElementById('loadtext').textContent = m; };

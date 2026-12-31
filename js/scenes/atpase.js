@@ -36,8 +36,7 @@ const phase = p => { // ring angle steps by 36 degrees per proton
 };
 export default {
   id: 'atp-synthase', name: 'ATP synthase', field: 'Biochemistry', mag: -7.7, unit: 1e-9, home: true,
-  title: 'A motor made of protein', loading: 'Placing 112,000 atoms',
-  bg: '#e4e0d8', pale: true, accent: '#d9431e', min: 3, max: 120,
+  title: 'A motor made of protein', loading: 'Placing 112,000 atoms', min: 3, max: 120,
   p: { speed: 1, cut: 0, open: 0, hideA: 0, key: 0, slice: 0 },
   look: { tone: 0, exposure: 1.02, bloom: .025, vignette: .28, aperture: .9, sharp: .35 },
   lookAt: p => ({ aperture: 1.1 }),
@@ -99,6 +98,6 @@ export default {
     const hide = [0, 0, 0, 0, 0, 0]; const H = api.S.plate === 3 ? [] : X.front; H.forEach(i => hide[i] = p.open);
     const u = { uW: q.w, uG: q.G, uR: q.R, uW0: was.w, uG0: was.G, uR0: was.R, uHide: hide, uHideA: p.hideA, uKeyRes: p.key, uDim: p.slice, uCut: p.cut, uT: f.time, uEyeP: f.eye, uFwd: f.z.map(x => -x), uClip: p.slice > .01 ? f.dist - 6 * (1 - p.slice) - .3 : -1 };
     X.prot.u = X.lipid.u = X.ligand.u = u; X.dot.u = {};
-    api.bodies.draw(f, [X.prot, X.lipid, X.ligand, X.dot], api.post.hdr, { key: [-.55, .75, .65], shadowRes: 1024, center: [0, 6.5, 0], radius: 15.5, r1: .55, r2: 3.2, soft: .55, ao: 1, blur: .25, rough: .5, spec: .8, keyK: 2.5, skyK: .95, keyC: [1, .955, .89], sky: [.80, .87, 1], ground: [.50, .44, .38], bg0: [.80, .765, .70], bg1: [.50, .47, .42], bgR: .95, fog0: f.dist + 6, fog1: f.dist + 45, edge: .35, wrap: .3 });
+    api.bodies.draw(f, [X.prot, X.lipid, X.ligand, X.dot], api.post.hdr, { key: [-.55, .75, .65], shadowRes: 1024, center: [0, 6.5, 0], radius: 15.5, r1: .55, r2: 3.2, soft: .55, ao: 1, blur: .25, rough: .5, spec: .8, keyK: 2.5, skyK: .95, keyC: [1, .955, .89], sky: [.80, .87, 1], ground: [.50, .44, .38], bg0: [.022, .021, .020], bg1: [0, 0, 0], bgR: .95, fog0: f.dist + 6, fog1: f.dist + 45, edge: .35, wrap: .3 });
   },
 };

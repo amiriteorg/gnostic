@@ -27,8 +27,8 @@ function ruler() {
   }
   let h = `<path d="M${pad} ${y}H${w - pad}" stroke="currentColor" opacity=".5"/>`;
   for (let l = L0; l <= L1; l++) h += `<path d="M${X(l)} ${y}v${l % 3 ? 5 : 9}" stroke="currentColor" opacity=".5"/>` + (l % 3 ? '' : `<text x="${X(l) + (l === L1 ? 14 : 0)}" y="${y + 23}" text-anchor="${l === L1 ? 'end' : 'middle'}" fill="currentColor" opacity=".72">${{ '-9': '1 nm', '-6': '1 µm', '-3': '1 mm', 0: '1 m', 3: '1 km', 6: '1,000 km', 9: '1 million km', 12: '1 billion km' }[l]}</text>`);
-  SCENES.forEach((s, i) => { if (s.mag == null) return; const x0 = pad + cw * (i + .5), x1 = X(s.mag), on = s === S.scene; h += `<path d="M${x0} 42C${x0} ${y - 8} ${x1} 46 ${x1} ${y}" fill="none" stroke="currentColor" stroke-width="${on ? 1.6 : 1}" opacity="${on ? .95 : .32}"/><circle cx="${x1}" cy="${y}" r="2.6" fill="currentColor"/>`; });
-  h += `<path id="needle" d="M0 ${y - 11}V${y + 8}" stroke="var(--acc)" stroke-width="3"/>`;
+  SCENES.forEach((s, i) => { if (s.mag == null) return; const x0 = pad + cw * (i + .5), x1 = X(s.mag), on = s === S.scene; h += `<path d="M${x0} 42C${x0} ${y - 8} ${x1} 46 ${x1} ${y}" fill="none" stroke="currentColor" stroke-width="${on ? 1.6 : 1}" opacity="${on ? .95 : .32}"/><path d="M${x1} ${y - 4}l4 4l-4 4l-4 -4z" fill="${on ? 'var(--amber)' : 'currentColor'}"/>`; });
+  h += `<path id="needle" d="M0 ${y - 11}V${y + 8}" stroke="var(--amber)" stroke-width="3"/>`;
   nav.firstChild.innerHTML = h; nav.X = X;
 }
 function panel() {
@@ -53,7 +53,6 @@ function panel() {
   document.querySelectorAll('#ruler .names button').forEach(b => { const on = b.id === 'go-' + s.id; b.setAttribute('aria-current', on); if (on && innerWidth <= 1000) b.parentNode.scrollTo({ left: b.offsetLeft - innerWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' }); });
 }
 const sync = () => [...$('controls').children].forEach(c => c.sync());
-function paint(s) { const st = root.style; st.setProperty('--bg', s.bg); st.setProperty('--acc', s.accent); root.classList.toggle('pale', !!s.pale); }
 
 // ---- moving between scenes and parts -----------------------------------------------------------------------
 const base = (s, plate) => Object.assign({}, s.p, ...s.plates.slice(0, plate + 1).map(x => x.p)); // where every control stands when a part opens
@@ -61,15 +60,21 @@ export async function go(id, plate = 0, jump = false, front = false) {
   const s = SCENES.find(x => x.id === id) || SCENES[S.home]; plate = clamp(plate, 0, s.plates.length - 1); const pl = s.plates[plate], fresh = s !== S.scene, q = base(s, plate); S.front = front; S.held = null;
   const h = front ? '' : '#' + s.id + (plate ? '-' + (plate + 1) : ''); if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
   S.plate = plate;
-  if (fresh) { S.trip = depart(s); S.scene?.leave?.(); S.scene = s; S.fade = 0; S.t = 0; S.p = { ...q }; S.tween = null; paint(s); post && (post.reset = true); bodies && (bodies.haveShadow = false); $('load').classList.remove('done'); }
+  if (fresh) { S.trip = depart(s); S.scene?.leave?.(); S.scene = s; S.fade = 0; S.t = 0; S.p = { ...q }; S.tween = null; post && (post.reset = true); bodies && (bodies.haveShadow = false); $('load').classList.remove('done'); }
   else { S.tween = jump ? null : { a: { ...S.p }, b: q, s: 0 }; if (jump) S.p = { ...q }; for (const k in q) if (typeof q[k] !== 'number') S.p[k] = q[k]; }
   cam.min = s.min ?? .01; cam.max = s.max ?? 1e5; panel(); s.change?.('*', { ...q }, api); (s.camera || cam).set(pl.cam || {}, fresh || jump); $('scroll').scrollTop = $('panel').scrollTop = 0; hint(front ? null : s);
   if (!S.ready.has(s)) {
     const bar = $('bar').firstChild; bar.style.width = '2%'; $('loadtext').textContent = s.loading || 'Preparing';
     try { await prepare(s, f => { bar.style.width = clamp(f) * 100 + '%'; }); S.ready.add(s); if (S.scene === s) { (s.camera || cam).set(s.plates[S.plate].cam || {}, true); sync(); } }
-    catch (e) { console.error(e); if (S.scene === s) $('loadtext').textContent = 'This scene could not start: ' + e.message.slice(0, 200); return; }
+    catch (e) { console.error(e); if (S.scene === s) { $('loadtext').textContent = 'This scene could not start: ' + e.message.slice(0, 200); uncover(true); } return; }
   }
-  if (S.scene === s) $('load').classList.add('done');
+  if (S.scene === s) { $('load').classList.add('done'); uncover(); }
+}
+// The engraving stands before everything until the first scene is there. Then what says how far loading is moves on to the scenes.
+function uncover(now) {
+  const c = $('cover'); if (!c || c.classList.contains('gone')) return; const off = () => { $('stage').append($('load')); c.remove(); };
+  if (now) return off(); const e = $('eye'), wait = S.front && e.complete && e.naturalWidth ? Math.max(0, 1900 - performance.now()) : 0; // long enough to be seen
+  setTimeout(() => { c.classList.add('gone'); setTimeout(off, 1100); }, wait);
 }
 // Everything a scene needs before its first picture, a little at a time: larger slices for the scene being waited for than for one that comes later
 const starting = new Map();
@@ -189,6 +194,6 @@ canvas.addEventListener('webglcontextlost', () => { $('load').classList.remove('
 
 S.home = Math.max(0, SCENES.findIndex(s => s.home));
 try { g = new GPU(canvas); post = new Post(g); bodies = new Bodies(g); playing(!S.paused); route(); requestAnimationFrame(tick); }
-catch (e) { $('loadtext').textContent = e.message; $('bar').hidden = true; console.error(e); }
+catch (e) { $('loadtext').textContent = e.message; $('bar').hidden = true; uncover(true); console.error(e); }
 globalThis.gnostic = { S, go, cam, api, SCENES };
 try { sessionStorage.removeItem('tries'); } catch { }

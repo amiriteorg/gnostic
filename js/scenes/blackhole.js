@@ -54,8 +54,7 @@ let X;
 const M = 4.297e6 * 1476.625, TM = 4.297e6 * 4.925491e-6, RATE = 9; // metres and seconds per GM; GM of time per screen second
 const v2 = (r, a) => { const O = 1 / (r ** 1.5 + a), D = r * r - 2 * r + a * a, A = (r * r + a * a) ** 2 - a * a * D, w = 2 * a * r / A; return A * (O - w) / (r * r * Math.sqrt(D)); };
 export default {
-  id: 'black-hole', name: 'Black hole', field: 'Astrophysics', mag: 11.05, unit: M, title: 'Light that goes round the back', loading: 'Loading the real night sky',
-  bg: '#0b0a0a', accent: '#ff7a3c', min: 7, max: 220,
+  id: 'black-hole', name: 'Black hole', field: 'Astrophysics', mag: 11.05, unit: M, title: 'Light that goes round the back', loading: 'Loading the real night sky', min: 7, max: 220,
   p: { spin: .9, disk: 1, doppler: 1, bend: 1, temp: 8000, sky: 1 }, look: { tone: 1, exposure: 1.25, bloom: .09, spread: .68, vignette: .2, sharp: .15, blend: .1, grain: .008 },
   plates: [
     { title: 'What you would see', cam: { t: [0, 0, 0], yaw: .6, pitch: .13, dist: 52, fov: 36 }, p: { disk: 1, doppler: 1, bend: 1, spin: .9 },

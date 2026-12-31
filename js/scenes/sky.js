@@ -81,7 +81,7 @@ class SkyCam {
 let X; const mat = a => new Float32Array(a), rad = Math.PI / 180;
 const geo = (lat, lon, head) => { const [a, b, h] = [lat, lon, head].map(v => v * rad), up = [Math.cos(a) * Math.sin(b), Math.sin(a), Math.cos(a) * Math.cos(b)], e = [Math.cos(b), 0, -Math.sin(b)], n = V.cross(up, e), f = V.add(V.mul(n, Math.cos(h)), V.mul(e, Math.sin(h))), r = V.cross(f, up); return new Float32Array([...r, ...up, ...V.mul(f, -1)]); };
 export default {
-  id: 'sky', name: 'The sky', field: 'Earth science', mag: 4.3, unit: 1, title: 'Where the blue comes from', loading: 'Solving the atmosphere', bg: '#11151a', accent: '#ff8a4c', camera: new SkyCam(),
+  id: 'sky', name: 'The sky', field: 'Earth science', mag: 4.3, unit: 1, title: 'Where the blue comes from', loading: 'Solving the atmosphere', camera: new SkyCam(),
   p: { sun: 1.1, ozone: 1, dust: 1, air: 1, cloud: .55, lat: 35.5, lon: 18, head: 285 }, look: { tone: 1, exposure: 1, bloom: .07, spread: .7, vignette: .15, sharp: .15, blend: .09, grain: .005 },
   plates: [
     { title: 'Sunset', cam: { yaw: -.16, pitch: .035, h: 4, fov: 44 }, p: { sun: 1.1, ozone: 1, dust: 1.6, air: 1, cloud: .55 }, controls: ['sun', 'dust', 'cloud', 'air'] },

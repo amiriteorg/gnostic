@@ -64,7 +64,7 @@ const setup = (g, p, plate) => {
 const SHOW = 2.6; // seconds of screen time for one beat
 const period = () => X && X.line ? X.line.nm * 1e-9 / 299792458 : 1e-15;
 export default {
-  id: 'hydrogen', name: 'Hydrogen', field: 'Quantum physics', mag: -9.7, unit: A0, title: 'An atom making light', loading: 'Solving the hydrogen atom', bg: '#0c0c0e', accent: '#ff5a36', min: 2, max: 9e4,
+  id: 'hydrogen', name: 'Hydrogen', field: 'Quantum physics', mag: -9.7, unit: A0, title: 'An atom making light', loading: 'Solving the hydrogen atom', min: 2, max: 9e4,
   p: { line: 'ha', state: '4f', field: 0, dots: 1, mist: .8, cut: 0, finds: Math.log10(NP) }, look: { tone: 1, exposure: 1.5, bloom: .07, vignette: .2, sharp: .1, blend: .07, grain: .006 },
   plates: [
     { title: 'An atom at rest', cam: { t: [0, 0, 0], yaw: .5, pitch: .25, dist: 14, fov: 32 }, p: { field: 0, mist: .8 }, controls: ['dots', 'mist'],

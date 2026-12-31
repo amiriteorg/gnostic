@@ -107,7 +107,7 @@ let X; const SPACES = { h: [5, 3, 4], e: [4, 3, 4], s: [5, 3, 3] };
 const reach = (K, R) => (K < 0 ? Math.PI * (Math.sinh(2 * R) - 2 * R) : K > 0 ? Math.PI * (2 * Math.min(R, Math.PI) - Math.sin(2 * Math.min(R, Math.PI))) : 4 / 3 * Math.PI * R ** 3) / VOL[K];
 const big = n => n < 1e4 ? Math.round(n).toLocaleString('en-US') : n < 1e6 ? Math.round(n / 1e3) + ' thousand' : n < 1e9 ? (n / 1e6).toPrecision(3) + ' million' : n < 1e12 ? (n / 1e9).toPrecision(3) + ' billion' : (n / 1e12).toPrecision(3) + ' trillion';
 export default {
-  id: 'curved-space', name: 'Curved space', field: 'Mathematics', mag: null, unit: 1, title: 'A room where the corners are square', loading: 'Building the mirrors', bg: '#0c0a08', accent: '#f0a14e', camera: new Traveller(),
+  id: 'curved-space', name: 'Curved space', field: 'Mathematics', mag: null, unit: 1, title: 'A room where the corners are square', loading: 'Building the mirrors', camera: new Traveller(),
   p: { space: 'h', speed: .22, haze: .16, reach: 4 }, look: { tone: 1, exposure: 1.05, bloom: .11, spread: .68, vignette: .25, sharp: .2, blend: .1, grain: .006 },
   plates: [
     { title: 'Space with too much room', cam: { yaw: -.42, pitch: .2, fov: 74 }, p: { space: 'h', speed: .22, haze: .16 }, controls: ['space', 'speed', 'reach'] },

@@ -41,7 +41,7 @@ vec3 fill(vec3 n){ return uKeyK*(vec3(.62,.46,.27)*.17*(.5+.5*uKey.z)*uPatch.w*m
 let X; const deg = Math.PI / 180, far = p => p.a * 1e6, hours = s => (s / 3600).toFixed(1);
 const heading = t => [-Math.sin(t) * Math.cos(UP), Math.sin(UP), Math.cos(t) * Math.cos(UP)]; // toward the sun, seen from the patch, when it has gone that far round Saturn since noon
 export default {
-  id: 'ring', name: 'Saturn’s ring', field: 'Planetary science', mag: .3, unit: 1, title: 'Why the ring never became a moon', loading: 'Loading 8,085 blocks of ice', bg: '#08080a', accent: '#f0b45c', min: 12, max: 700,
+  id: 'ring', name: 'Saturn’s ring', field: 'Planetary science', mag: .3, unit: 1, title: 'Why the ring never became a moon', loading: 'Loading 8,085 blocks of ice', min: 12, max: 700,
   p: { a: 130, rate: 600, pull: 'on', loss: 'ice', day: 1, sun: 62, paint: 0, cut: 0, follow: 0 }, look: { tone: 1, exposure: .8, bloom: .05, spread: .7, vignette: .22, sharp: .25, blend: .1 },
   plates: [
     { title: 'Inside the ring', cam: { t: [0, 7, 0], yaw: .2, pitch: .1, dist: 74, fov: 50 }, p: { a: 130, rate: 600, day: 1, pull: 'on', loss: 'ice', paint: 0, cut: 0, follow: 0 }, controls: ['rate'],

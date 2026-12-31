@@ -20,7 +20,7 @@ const calm = (p, api, ...steps) => { const c = X.c; if (!X.todo.length) X.was = 
 const again = (p, api) => [70, () => { if (p.drive < .02) { p.drive = X.was; api.sync(); } }];
 const volley = (n, near) => (p, api) => calm(p, api, [3, () => { const c = X.c, R = rng(3), w = X.sp.who, all = Array.from({ length: X.sp.n }, (_, i) => i).filter(i => { const k = w[i * 4]; return near ? X.twig.has(k) : c.path[k] > 30 && c.path[k] < 300; }); for (let k = 0; k < n; k++) { const s = all.splice(Math.floor(R() * all.length), 1)[0]; c.hit(w[s * 4], s); } }], again(p, api));
 export default {
-  id: 'neuron', name: 'Neuron', field: 'Neuroscience', mag: -2.68, unit: 1e-6, title: 'A thought is a wave of charge', loading: 'Loading a traced human neuron', bg: '#090b10', accent: '#ff7b45', min: 8, max: 6000,
+  id: 'neuron', name: 'Neuron', field: 'Neuroscience', mag: -2.68, unit: 1e-6, title: 'A thought is a wave of charge', loading: 'Loading a traced human neuron', min: 8, max: 6000,
   p: { drive: 1, calm: 1, rate: 1, others: 1 }, look: { tone: 1, exposure: 1.15, bloom: .12, spread: .66, vignette: .25, sharp: .2, blend: .12 },
   plates: [
     { title: 'One cell, two millimetres tall', cam: { t: [30, 560, 40], yaw: .25, pitch: .02, dist: 4450, fov: 30, spin: .03 }, p: { drive: 1 },

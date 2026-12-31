@@ -3,7 +3,7 @@ import { SCENES, THINGS } from './scenes.js';
 
 const $ = s => document.querySelector(s), view = $('#view'), box = $('#world');
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const say = x => $('#load').replaceChildren(...[].concat(x).map(t => make('p', { textContent: t })));
+const say = x => $('#load').replaceChildren(...$('#load').querySelectorAll('img'), ...[].concat(x).map(t => make('p', { textContent: t })));
 const C = k => k - 273.15, whole = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }), few = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
 const degrees = k => `${whole.format(C(k)).replace('-', '−')} °C`;
 let engine, known, now, scene = 0, chosen = -1, tool = 'look', watts = 400, kev = 80, speed = 1, cutting = 0;

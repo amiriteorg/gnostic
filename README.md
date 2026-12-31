@@ -1,4 +1,4 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/lockup-reverse.svg"><img src="assets/lockup-accent.svg" width="345" alt="Gnostic"></picture>
 
 # Gnostic
 
@@ -57,7 +57,8 @@ Normalisation and dipole moments of the hydrogen states; cell sizes and angles o
 - Sea: wave heights from [Pierson and Moskowitz, 1964](https://doi.org/10.1029/JZ069i024p05181), steepness from [Cox and Munk, 1954](https://doi.org/10.1364/JOSA.44.000838).
 - Salt: simulated for this project with [OpenMM](https://openmm.org), SPC/E water and Joung–Cheatham ions.
 - Saturn's ring: how ice bounces, from Bridges, Hatzes and Lin, 1984. The motion follows the local patch method of Wisdom and Tremaine, 1988. Everything in `data/ring.bin` was computed for this project.
-- Type: STIX Two Text and Instrument Sans, both under the SIL Open Font License. The files and licenses are in `css/fonts/`.
+- Type: Cormorant Garamond for titles, Inter for text and DM Mono for figures, all under the SIL Open Font License. The files and licenses are in `css/fonts/`.
+- Look: black, white and amber (`#FFAC00`), from the Gnostic brand kit. The mark, the lockups and the engraving are in `assets/`.
 
 ## License
 
@@ -69,6 +70,7 @@ The code, text and salt simulation are under the [MIT License](LICENSE), copyrig
 | `data/atpase.*` | Protein structures from the Protein Data Bank, [CC0](https://www.rcsb.org/pages/policies). Membrane from [OpenMM](https://github.com/openmm/openmm). |
 | `data/earth.jpg`, `night.jpg`, `clouds.jpg`, `sky.jpg` | NASA imagery, free to use under its [media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). NASA does not endorse this project. |
 | `css/fonts/` | SIL Open Font License, included beside the fonts. |
+| `assets/` | The name, the mark and the engraving of Gnostic stand for this project and are not covered by the MIT License. |
 
 To host your own copy, change the name and route in `wrangler.jsonc` and set `CLOUDFLARE_ACCOUNT_ID` in a `.env` file, then run `npm run deploy`. It publishes the new files first, waits until they answer everywhere, and only then switches the front page, so nobody gets half of two versions. Any static file host works too: serve what `npm run site` puts in `dist/`.
 
