@@ -2,8 +2,9 @@
 use crate::{
     World,
     gpu::*,
-    heat::{FLAME, Torch},
+    heat::{FLAME, Grid, Torch, simple_step},
     motion::{BENCH, Bump, Motion, Pull},
+    share::{Piece, Shared, Watch, conductance},
     vec::*,
     world::ZERO,
 };
@@ -22,14 +23,16 @@ pub struct Now {
     pub mean: f64,
     /// Share that has melted.
     pub liquid: f64,
-    /// Watts that leave through its bare surface, less what comes back from the room.
-    pub lost: f64,
+    /// Watts that leave it as radiation, with the air, and to what it touches or lies close to, each less what comes back
+    /// the same way. The fourth is what evaporates.
+    pub gives: [f64; 4],
     /// How much light it sends out, in no unit.
     pub glow: f64,
 }
 /// A place on a body that somebody pointed at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
+    /// The bench has the number after the last body.
     pub body: usize,
     /// In the body's own directions.
     pub at: V,
@@ -49,6 +52,8 @@ struct Carry {
 }
 /// Milliseconds of each picture in which the processor may work out motion.
 const NIMBLE: f64 = 7.0;
+/// Milliseconds of each picture in which it may look for things that lie close together.
+const CLOSE: f64 = 2.5;
 /// Widths and heights that a picture may have, as a share of the window's.
 const SHARES: [f64; 7] = [1.0, 0.85, 0.7, 0.58, 0.48, 0.4, 0.33];
 /// More pixels than this are not worth their work.
@@ -86,6 +91,19 @@ pub struct Desk {
     eye: Eye,
     fetch: Fetch,
     state: Vec<[f32; 2]>,
+    /// What bodies radiate at each other, and what they share where they lie close together.
+    glows: GlowPrograms,
+    glow: Glow,
+    watch: Watch,
+    shared: Shared,
+    /// What every box gets from other bodies, now and then.
+    heard: Fetch,
+    listened: Instant,
+    taken: Vec<f64>,
+    /// Whether any temperature may change.
+    warm: bool,
+    /// Kelvin of the warmest place of the bench.
+    pub bench: f64,
     /// When `state` was true, and how fast the hottest places change, in kelvin per second at the screen.
     sent: f64,
     seen: f64,
@@ -124,9 +142,12 @@ impl Desk {
     pub fn new(gpu: Gpu, format: wgpu::TextureFormat, text: &str) -> Result<Self, String> {
         let world = World::read(text)?;
         let heat = HeatPrograms::new(&gpu);
-        let heater = Heater::with(&gpu, &heat, &world, boxes(&world));
+        let heater = Heater::with(&gpu, &heat, &world, &boxes(&world));
         let eye = Eye::new(&gpu, &world, &heater, format);
         let fetch = Fetch::new(&gpu, heater.state.size());
+        let heard = Fetch::new(&gpu, heater.extra.size());
+        let glows = GlowPrograms::new(&gpu);
+        let glow = Glow::new(&gpu, &glows, &world, &heater, &eye);
         let mut me = Self {
             now: vec![],
             time: 0.0,
@@ -142,6 +163,15 @@ impl Desk {
             stops: 0.0,
             patience: 12.0,
             state: vec![],
+            glows,
+            glow,
+            watch: Watch::default(),
+            shared: Shared::default(),
+            heard,
+            listened: Instant::now(),
+            taken: vec![],
+            warm: false,
+            bench: world.room,
             sent: 0.0,
             seen: 0.0,
             drift: vec![],
@@ -188,7 +218,13 @@ impl Desk {
             .iter()
             .map(|b| Now { least: b.kelvin, most: b.kelvin, mean: b.kelvin, ..Default::default() })
             .collect();
-        self.drift = vec![0.0; self.now.len()];
+        // The last one is the bench.
+        self.drift = vec![0.0; self.now.len() + 1];
+        self.watch = Watch::default();
+        self.shared = Shared::default();
+        self.taken = vec![0.0; self.now.len()];
+        self.bench = self.world.room;
+        self.warm = self.heats();
         self.time = 0.0;
         self.state.clear();
         self.torch = None;
@@ -198,14 +234,25 @@ impl Desk {
         let hot = self.now.iter().map(|n| n.most).fold(self.world.room + 40.0, f64::max);
         self.scale = [self.world.room - 5.0, hot];
     }
+    /// Whether something is warmer or colder than the room, or becomes it.
+    fn heats(&self) -> bool {
+        let far = |k: f64| (k - self.world.room).abs() > 0.3;
+        self.heater.boxes() > 0
+            && (self.torch.is_some()
+                || far(self.bench)
+                || self.now.iter().any(|n| far(n.least) || far(n.most))
+                || self.world.bodies.iter().any(|b| b.current != 0.0 || !b.drives.is_empty()))
+    }
     /// Another world, or this one from its start.
     pub fn read(&mut self, text: &str) -> Result<(), String> {
         self.world = World::read(text)?;
         self.motion = Motion::new(&self.world);
         self.size = self.world.extent().1;
-        self.heater = Heater::with(&self.gpu, &self.heat, &self.world, boxes(&self.world));
+        self.heater = Heater::with(&self.gpu, &self.heat, &self.world, &boxes(&self.world));
         self.fetch = Fetch::new(&self.gpu, self.heater.state.size());
+        self.heard = Fetch::new(&self.gpu, self.heater.extra.size());
         self.eye.turn_to(&self.gpu, &self.world, &self.heater);
+        self.glow = Glow::new(&self.gpu, &self.glows, &self.world, &self.heater, &self.eye);
         self.forget();
         self.arrange();
         Ok(())
@@ -347,11 +394,17 @@ impl Desk {
     }
     pub fn pick(&self, x: f64, y: f64) -> Option<Spot> {
         let (o, d) = self.ray(x, y);
-        point_at(&self.world, o, d, self.section).map(|(body, at, _)| Spot { body, at })
+        if let Some((body, at, _)) = point_at(&self.world, o, d, self.section) {
+            return Some(Spot { body, at });
+        }
+        // Or the bench, as far as its heat is worked out.
+        let at = mad(o, d, -o[2] / d[2]);
+        (!self.world.bare && d[2] < 0.0 && self.heater.stone(&self.state, at).is_some())
+            .then_some(Spot { body: self.world.bodies.len(), at: [at[0], at[1], 0.0] })
     }
     /// Where a place on a body is in the picture now, and whether nothing stands before it.
     pub fn find(&self, s: Spot) -> Option<(f64, f64, bool)> {
-        let p = self.world.bodies.get(s.body)?.pose.outer(s.at);
+        let p = self.world.bodies.get(s.body).map_or(s.at, |b| b.pose.outer(s.at));
         let c = self.camera();
         let into = unit(sub(c.target, c.eye));
         let right = unit(cross(into, [0.0, 0.0, 1.0]));
@@ -365,12 +418,16 @@ impl Desk {
         })
     }
     pub fn kelvin(&self, s: Spot) -> f64 {
+        if s.body == self.world.bodies.len() {
+            return self.heater.stone(&self.state, s.at).unwrap_or(self.world.room);
+        }
         self.heater.kelvin(&self.state, s.body, s.at).unwrap_or(self.world.bodies[s.body].kelvin)
     }
     /// What a heat camera that takes everything for black would say about a place, seen straight on.
     pub fn apparent(&self, s: Spot) -> f64 {
-        let b = &self.world.bodies[s.body];
         let t = self.kelvin(s);
+        // The bench is black to it.
+        let Some(b) = self.world.bodies.get(s.body) else { return t };
         let e = b.part.face().emittance(10.0, t, if b.part.skin.is_some() { 1.0 } else { thick(b) });
         let got = e * heat_radiance(t) + (1.0 - e) * heat_radiance(self.world.room);
         let (mut lo, mut hi) = (100.0, 5000.0);
@@ -382,22 +439,18 @@ impl Desk {
     }
     /// Share of a black body's heat that it sends out at this temperature.
     pub fn glows(&self, body: usize, kelvin: f64) -> f64 {
-        let b = &self.world.bodies[body];
+        let Some(b) = self.world.bodies.get(body) else { return 1.0 };
         b.part.face().total_emittance(kelvin, kelvin, if b.part.skin.is_some() { 1.0 } else { thick(b) })
     }
     /// Heat on one spot from now on, or no more.
     pub fn heat(&mut self, spot: Option<Spot>, watts: f64) {
         self.torch = spot.map(|s| {
-            let b = &self.world.bodies[s.body].part.solid;
-            Torch {
-                body: s.body,
-                at: s.at,
-                wide: (0.12 * len(sub(b.hi, b.lo))).clamp(0.0004, 0.008),
-                watts,
-                flame: FLAME,
-            }
+            let wide =
+                self.world.bodies.get(s.body).map_or(0.05, |b| len(sub(b.part.solid.hi, b.part.solid.lo)));
+            Torch { body: s.body, at: s.at, wide: (0.12 * wide).clamp(0.0004, 0.008), watts, flame: FLAME }
         });
         self.heater.point(self.torch);
+        self.warm |= self.heats();
         self.done = false;
     }
     /// Take hold of what is there. `false` if there is nothing. While time runs a hand carries it, just above whatever is
@@ -530,7 +583,16 @@ impl Desk {
         self.looked = Instant::now();
         self.seen = self.sent;
         let (mut light, mut turned) = (0.0, 0.0);
-        for (i, f) in self.heater.fields.iter().enumerate() {
+        let touch = self.passed();
+        if let Some(f) = self.heater.fields.last().filter(|_| self.heater.bench).and_then(Option::as_ref) {
+            // Its upper layer comes first.
+            let top = &self.state[f.first as usize..][..f.grid.n[0] * f.grid.n[1]];
+            let was = self.bench;
+            self.bench = top.iter().map(|s| s[0] as f64).fold(0.0, f64::max);
+            let fast = (self.bench - was).abs() / passed;
+            *self.drift.last_mut().expect("one for the bench") = if world > 0.0 { fast } else { 0.0 };
+        }
+        for (i, f) in self.heater.fields.iter().enumerate().take(self.world.bodies.len()) {
             let Some(f) = f else { continue };
             let b = &self.world.bodies[i];
             let melt = b.part.material.melts().unwrap_or(f64::MAX);
@@ -544,12 +606,18 @@ impl Desk {
                 n.least = n.least.min(t);
                 n.most = n.most.max(t);
                 n.mean += c.fill * t;
-                n.lost += c.bare * f.law.loss(t);
+                let [glow, air] = [f.law.glow(t), f.law.air(t)];
+                n.gives[0] += c.bare * glow;
+                n.gives[1] += c.bare * air;
+                n.gives[3] += c.bare * (f.law.loss(t) - glow - air);
                 n.glow += c.bare * (-14_388.0 / 0.6 / t).exp();
                 // Within a melting box the thermometer stands still; count those above.
                 n.liquid += c.fill * f64::from(t > melt + 0.5);
                 all += c.fill;
             }
+            n.gives[0] -= self.taken[i];
+            n.gives[1] -= touch[i][0];
+            n.gives[2] = touch[i][1];
             n.mean /= all;
             n.liquid /= all;
             let was = self.now[i];
@@ -563,12 +631,86 @@ impl Desk {
         }
         let glows = self.now.iter().any(|n| n.most > 750.0);
         self.flicker = if glows && light > 0.0 { turned / light / passed } else { 0.0 };
-        let hot = self.now.iter().map(|n| n.most).fold(self.world.room + 40.0, f64::max);
+        let hot = self.now.iter().map(|n| n.most).fold(self.world.room + 40.0, f64::max).max(self.bench);
         // The scale follows slowly, so that colours keep their meaning.
         let k = 1.0 - (-1.5 * passed).exp();
         self.scale[1] += (hot - self.scale[1]) * k;
         if (hot - self.scale[1]).abs() > 0.5 {
             self.done = false;
+        }
+    }
+    /// For every body the watts that the air would take from where something covers it, and those that pass over to what
+    /// lies close by.
+    fn passed(&self) -> Vec<[f64; 2]> {
+        let firsts: Vec<(usize, u32)> = self
+            .heater
+            .fields
+            .iter()
+            .enumerate()
+            .filter_map(|(i, f)| f.as_ref().map(|f| (i, f.first)))
+            .collect();
+        let find = |c: u32| firsts[firsts.partition_point(|f| f.1 <= c) - 1].0;
+        let law = |i: usize| &self.heater.fields[i].as_ref().expect("a body with boxes").law;
+        let mut out = vec![[0.0; 2]; self.heater.fields.len()];
+        for t in &self.shared.ties {
+            let at = t.boxes.map(find);
+            let k = t.boxes.map(|c| self.state[c as usize][0] as f64);
+            let q = conductance(t, k, [law(at[0]).conducts(k[0]), law(at[1]).conducts(k[1])]) * (k[0] - k[1]);
+            out[at[0]][1] += q;
+            out[at[1]][1] -= q;
+        }
+        for c in &self.shared.covers {
+            let i = find(c.cell);
+            out[i][0] += (c.air + c.all) * law(i).air(self.state[c.cell as usize][0] as f64);
+        }
+        out
+    }
+    /// What every body gets from others by radiation, when the card has said so.
+    fn hear(&mut self) {
+        let Some(extra) = self.heard.take::<[f32; 4]>() else { return };
+        for (sum, f) in self.taken.iter_mut().zip(&self.heater.fields) {
+            let Some(f) = f else { continue };
+            let kg = f.law.density * f.grid.volume();
+            *sum = kg
+                * f.grid
+                    .boxes
+                    .iter()
+                    .zip(&extra[f.first as usize..])
+                    .map(|(b, e)| b.fill * e[1] as f64)
+                    .sum::<f64>();
+        }
+    }
+    /// Find out where bodies lie close together now, within a few milliseconds.
+    fn share(&mut self) {
+        let n = self.world.bodies.len();
+        let pieces: Vec<Option<Piece>> = self
+            .heater
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let f = f.as_ref()?;
+                Some(match self.world.bodies.get(i) {
+                    Some(b) => Piece::of(b, &f.grid, f.first, self.now[i].mean, &self.world),
+                    None => Piece::bench(&f.grid, f.first, self.bench, &self.world),
+                })
+            })
+            .collect();
+        // Without heat of its own a body takes no part.
+        let known: Vec<usize> = (0..pieces.len()).filter(|i| pieces[*i].is_some()).collect();
+        let all: Vec<Piece> = pieces.into_iter().flatten().collect();
+        let number = |i: usize| known.iter().position(|k| *k == if i == BENCH { n } else { i });
+        let rests: Vec<bool> = known.iter().map(|i| *i >= n || self.motion.rests(*i)).collect();
+        let pushes: Vec<_> = self
+            .motion
+            .contacts()
+            .into_iter()
+            .filter_map(|(pair, at, _, newton)| Some(([number(pair[0])?, number(pair[1])?], at, newton)))
+            .collect();
+        let began = Instant::now();
+        if self.watch.update(&all, &rests, &pushes, || began.elapsed().as_secs_f64() < 1e-3 * CLOSE) {
+            self.shared = self.watch.all();
+            self.heater.tie(&self.gpu, &self.shared, self.world.room);
         }
     }
     /// How fast the picture changes by itself, as a share of its brightness per second.
@@ -586,6 +728,7 @@ impl Desk {
         let real = self.last.map_or(0.0, |t| t.elapsed().as_secs_f64()).min(0.1);
         self.last = Some(Instant::now());
         self.listen();
+        self.hear();
         self.window = window;
         if self.fitted.is_some_and(|w| w != window) {
             self.fit();
@@ -605,10 +748,11 @@ impl Desk {
         let steady = self.torch.is_none()
             && self.time > 1.0
             && self.seen > 0.0
-            && self.drift.iter().zip(&self.now).all(|(d, _)| *d < 1e-3 * self.speed.min(1.0));
+            && self.drift.iter().all(|d| *d < 1e-3 * self.speed.min(1.0));
         self.follow();
         let moves = self.running && self.motion.moving();
-        if self.running && real > 0.0 && (self.heater.boxes() > 0 || moves) {
+        self.warm = self.heats();
+        if self.running && real > 0.0 && (self.warm || moves) {
             let mut want = real * self.speed;
             if moves {
                 want = want.min(1e-3 * NIMBLE / self.toil);
@@ -616,7 +760,9 @@ impl Desk {
             let room = 0.4 * self.patience / self.cost[1] * 1e6;
             let one = self.heater.reach(121).min(want).min(2.0);
             let mut gone = 0.0;
-            if self.heater.boxes() == 0 {
+            if self.warm {
+                self.share();
+            } else {
                 gone = want;
             }
             while gone < want * 0.999 {
@@ -630,6 +776,11 @@ impl Desk {
                 self.gpu.queue.submit([e.finish()]);
                 worked += work;
                 gone += dt;
+            }
+            if self.warm {
+                let mut e = self.gpu.device.create_command_encoder(&Default::default());
+                self.glow.run(&self.gpu, &mut e, 4, 16);
+                self.gpu.queue.submit([e.finish()]);
             }
             self.time += gone;
             if moves {
@@ -654,7 +805,7 @@ impl Desk {
             }
             self.pace += (gone / real - self.pace) * 0.1;
         }
-        let alive = self.running && !steady && self.heater.boxes() > 0 || self.moved || self.carry.is_some();
+        let alive = self.running && !steady && self.warm || self.moved || self.carry.is_some();
         self.choose(worked);
         // Where nothing changes nobody minds a slower picture, but everybody sees a sharper one.
         let view = (self.yaw, self.pitch, self.far, self.target);
@@ -699,9 +850,16 @@ impl Desk {
         if self.looked.elapsed().as_secs_f64() > 0.1 && self.fetch.send(&mut e, &self.heater.state) {
             self.sent = self.time;
         }
+        if self.warm
+            && self.listened.elapsed().as_secs_f64() > 0.4
+            && self.heard.send(&mut e, &self.heater.extra)
+        {
+            self.listened = Instant::now();
+        }
         self.gpu.queue.submit([e.finish()]);
         self.eye.meter(real);
         self.fetch.ask();
+        self.heard.ask();
         self.asked = [size[0] as f64 * size[1] as f64 * (self.samples as f64 + 0.7) * 1e-6, worked * 1e-6];
         self.busy.fetch_add(1, Relaxed);
         let (busy, took, began) = (self.busy.clone(), self.took.clone(), Instant::now());
@@ -748,8 +906,19 @@ fn thick(b: &crate::world::Body) -> f64 {
     4.0 * v / a
 }
 /// Heat needs few boxes to be right and many to look smooth; together they fit into any card.
-fn boxes(w: &World) -> usize {
-    (110_000 / w.bodies.len().max(1)).clamp(5_000, 36_000)
+fn boxes(w: &World) -> Vec<usize> {
+    const FEW: usize = 3000;
+    let most = (110_000 / w.bodies.len().max(1)).clamp(5_000, 36_000);
+    w.bodies
+        .iter()
+        .map(|b| {
+            // Small boxes also need short steps. A body as thin as a wire gets fewer, so that it does not hold up all others.
+            let g = Grid::new(b, FEW);
+            let toil = g.boxes.len() as f64 / simple_step(&g, b.part.material).sqrt();
+            let fair = FEW as f64 * (2e6 / toil).powf(0.75);
+            if fair.is_finite() { (fair as usize).clamp(5_000, most) } else { most }
+        })
+        .collect()
 }
 /// Whether two bodies share any space, by looking at points just under the surface of each.
 pub fn touching(w: &World, i: usize, j: usize) -> bool {

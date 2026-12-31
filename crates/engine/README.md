@@ -23,7 +23,9 @@ Places are in millimetres; a third number is a height to fall from. `fixed` hold
 ## Three layers, one state
 
 1. **Matter** (`crates/matter`). Nineteen materials, each a set of measurements with sources: refractive index from ultraviolet to far infrared, heat content through every phase, heat conduction, electrical resistance, density, X-ray attenuation, stiffness and hardness. Colour, gloss, glow, emissivity, boiling points and how high things bounce are never entered; they follow. `tools/make-matter.py` builds the tables from the published files.
-2. **Laws** (`heat.rs`, `gpu/heat.wgsl`). Every body carries a grid of boxes cut by its true surface. Heat content is stored rather than temperature, so melting takes its latent heat. Heat leaves by radiation, warm air and evaporation; it comes in through held ends, a torch or a current. The card does this in single precision, `heat.rs` does the same in double precision to check it.
+2. **Laws** (`heat.rs`, `gpu/heat.wgsl`). Every body carries a grid of boxes cut by its true surface. Heat content is stored rather than temperature, so melting takes its latent heat. Heat leaves by radiation, warm air and evaporation; it comes in through held ends, a torch or a current.
+   Between bodies, and into the granite of the bench, it takes two ways. `share.rs` finds the surfaces that lie close together and lets heat cross the peaks of their roughness and the air between them ([Song and Yovanovich 1988](https://doi.org/10.2514/3.60)); what is tied together is stepped together, so nothing gets lost on the way. `gpu/glow.wgsl` sends rays from every patch of surface and counts what it receives from others, over up to eight reflections.
+   The card does this in single precision, `heat.rs` does the same in double precision to check it.
    Bodies move by `motion.rs`, on the processor. `form.rs` takes corners, edges and round faces from the exact surfaces and finds where two bodies touch by Newton's method. Flight and spin are followed with the full equations of a rigid body, in steps of a millisecond or shorter up to the next impact. How much speed an impact gives back follows from stiffness, hardness, radius and mass ([Thornton 1997](https://doi.org/10.1115/1.2787319)). Contacts and friction are solved together for everything that hangs together, with a correction for how surfaces bend away from each other, so that rolling loses nothing by itself.
 3. **Instruments** (`gpu/eye.wgsl`). A spectral path tracer for visible light, the same tracer from 7.5 to 13.5 µm as a heat camera, and X-rays along straight lines. All of them look at the same temperatures and the same surfaces.
 
@@ -33,12 +35,19 @@ Places are in millimetres; a third number is a height to fall from. `fixed` hold
 
 | Check | Result |
 |---|---|
-| Cooling ball, series solution | worst place 0.50 % of the drop |
-| Melting front, Neumann's solution | 10.068 mm for 10.055 mm |
+| Cooling ball, series solution | worst place 0.46 % of the drop |
+| Melting front, Neumann's solution | 10.056 mm for 10.055 mm |
 | Rod with one hot end | within 0.4 % |
-| Glowing wire: electric power against radiation | within 0.01 % |
+| Glowing wire: electric power against radiation | within 0.2 % |
 | Heat lost against heat missing | 5 parts in 10¹⁴ |
-| Card against double precision | mean 0.001 K, single boxes 0.01 K, 3.7 K where a front is melting |
+| Card against double precision | mean 0.001 K, single boxes 0.01 K, 3.8 K where a front is melting |
+| Two blocks that become one piece | within 1.2 K of the paper solution on the way, 0.02 K at the end |
+| Heat handed from body to body, and into the bench | arrives to ten digits in double precision; the card differs by 0.003 K in the worst box |
+| Air under a ball on the bench, against its integral | within 0.3 % |
+| Granite warmed from above | 44.2 K for 43.7 K |
+| Radiation between two squares, and between two balls | 4.253 W for 4.255 W, 0.4727 W for 0.4733 W |
+| A closed hollow of any metal fills with black light | within 3 % |
+| A hot ball in a tray on the whole bench: heat missing against heat reported | 2 % |
 | Boiling points of eight elements | within 2.5 % of the CRC Handbook, which played no part in them |
 | Light against an independent tracer in double precision | whole pictures 0.2 %, patches of 8 × 8 points 1 % rms, worst 2.9 % |
 | Bodies in a furnace as hot as they are | vanish from the heat camera, 0.17 % at worst over 4 × 4 pixels |
@@ -66,8 +75,10 @@ Places are in millimetres; a third number is a height to fall from. `fixed` hold
 | Silver and gold films made in ultrahigh vacuum, mostly infrared | 1.7 and 1.5 (about 1 % where they gave off about 0.5 %) |
 | Polished plating of silver, gold, copper, room temperature | 0.60, 0.54, 0.35 |
 
+Joints: `crates/engine/tests/joints.txt` holds 86 values that [Hegazy](https://uwspace.uwaterloo.ca/handle/10012/10844) (1985) measured between blocks of rough stainless steel. Here, in vacuum, 0 and 1 % less heat gets through on average in two sets (single values up to 19 % off). In nitrogen it is 7, 10 and 13 % less in three sets. His blocks were pressed together a hundred times harder, or more, than things lie on this bench.
+
 Bounces: copper balls of 9.4 mm dropped on steel by [King, White, Maxwell and Menon](https://doi.org/10.1209/0295-5075/93/14002) (2011) kept 0.79, 0.74 and 0.67 of their speed at 0.13, 0.26 and 0.64 m/s, as read from their figure. Here they keep 0.82, 0.71 and 0.57.
 
 ## What is missing
 
-Bodies are rigid: they keep no dents, do not ring and do not break. Air does not slow them down. Friction (0.35) and rolling resistance (0.001) are the same for all materials and were chosen. The hardness of the stone bench is an estimate. Molten metal keeps its shape. What boils away is not missing afterwards. Bodies do not heat each other or the bench. Nothing oxidises. Air is a rule from experiments (about 15 %). The optical data of metals were measured at room temperature; only their free electrons are adjusted for heat, which makes the light of hot tungsten 6 to 18 % too bright. Resistances of nickel, titanium, chromium and platinum are derived from their heat conduction and can be off by 40 %. Silica glass uses the heat capacity of quartz. The bench is black to the heat camera.
+Bodies are rigid: they keep no dents, do not ring and do not break. Air does not slow them down. Friction (0.35) and rolling resistance (0.001) are the same for all materials and were chosen. The hardness of the stone bench is an estimate. Molten metal keeps its shape. What boils away is not missing afterwards. Flat undersides are perfectly flat, so things lie closer to the bench than most real ones. Warm air rising from one thing does not reach another. The bench takes up heat as far as 20 mm around the places where things started, not beyond. Nothing oxidises. Air is a rule from experiments (about 15 %). The optical data of metals were measured at room temperature; only their free electrons are adjusted for heat, which makes the light of hot tungsten 6 to 18 % too bright. Resistances of nickel, titanium, chromium and platinum are derived from their heat conduction and can be off by 40 %. Silica glass uses the heat capacity of quartz. The bench has the heat data of Westerly granite, looks grey and is black to heat.

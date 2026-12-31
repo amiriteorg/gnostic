@@ -7,11 +7,13 @@
 //! grows with the square of their number. The same scheme runs on the graphics card; this one, in double precision, is
 //! what that is checked against.
 use crate::{
+    shape::Solid,
+    share::{Shared, conductance},
     vec::*,
     world::{Body, Drive, World},
 };
-use gnostic_matter::{ATMOSPHERE, Material, STEFAN};
-use std::f64::consts::PI;
+use gnostic_matter::{ATMOSPHERE, Material, STEFAN, planck};
+use std::{collections::HashMap, f64::consts::PI};
 
 /// Grid of one body, in the body's own directions.
 #[derive(Clone, Debug)]
@@ -20,6 +22,19 @@ pub struct Grid {
     pub step: V,
     pub n: [usize; 3],
     pub boxes: Vec<Cell>,
+    /// The bare surface, piece by piece, in the order of the boxes.
+    pub skin: Vec<Patch>,
+}
+/// What one side of a body shows inside one box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Patch {
+    pub cell: usize,
+    /// Number of the side as [`Solid::side`] counts.
+    pub side: usize,
+    /// Middle, and the direction out of the body.
+    pub at: V,
+    pub out: V,
+    pub area: f64,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Cell {
@@ -90,7 +105,8 @@ impl Grid {
             .min([0, 1, 2].map(|k| size[k] / LEAST).into_iter().fold(f64::MAX, f64::min));
         let n = [0, 1, 2].map(|k| n[k].min((size[k] / least).max(LEAST)).round().max(2.0) as usize);
         let step = [0, 1, 2].map(|k| size[k] / n[k] as f64);
-        let mut g = Self { lo: s.lo, step, n, boxes: vec![Cell::default(); n[0] * n[1] * n[2]] };
+        let mut g =
+            Self { lo: s.lo, step, n, boxes: vec![Cell::default(); n[0] * n[1] * n[2]], skin: vec![] };
         g.cut(b);
         g
     }
@@ -181,18 +197,7 @@ impl Grid {
                 }
             }
         }
-        // The bare surface closes what the openings leave open: over a closed box all faces cancel as arrows.
-        let face = self.faces();
-        let mut arrow = vec![[0.0; 3]; self.boxes.len()];
-        for c in 0..self.boxes.len() {
-            for k in 0..3 {
-                let a = self.boxes[c].open[k] * face[k];
-                if a > 0.0 {
-                    arrow[c][k] -= a;
-                    arrow[c + self.stride()[k]][k] += a;
-                }
-            }
-        }
+        let to = self.join();
         let ends: Vec<_> = b
             .drives
             .iter()
@@ -200,22 +205,25 @@ impl Grid {
                 Drive::Hold { end, .. } | Drive::Feed { end, .. } => *end,
             })
             .collect();
-        for c in 0..self.boxes.len() {
-            if self.boxes[c].fill == 0.0 {
+        for mut p in self.surface(s) {
+            let Some(c) = Some(to[p.cell]).filter(|c| self.boxes[*c].fill > 0.0).or(self.near(p.at)) else {
                 continue;
+            };
+            p.cell = c;
+            let at = self.place(c);
+            let held = ends.iter().position(|e| {
+                at[e.axis] == if e.far { self.n[e.axis] - 1 } else { 0 }
+                    && p.out[e.axis] * if e.far { 1.0 } else { -1.0 } > 0.7
+            });
+            if let Some(i) = held {
+                self.boxes[c].driven += p.area;
+                self.boxes[c].drive = i as u8 + 1;
+            } else {
+                self.boxes[c].bare += p.area;
+                self.skin.push(p);
             }
-            let p = self.place(c);
-            let mut a = arrow[c];
-            for (i, e) in ends.iter().enumerate() {
-                if p[e.axis] == if e.far { self.n[e.axis] - 1 } else { 0 } {
-                    self.boxes[c].driven = a[e.axis].abs();
-                    self.boxes[c].drive = i as u8 + 1;
-                    a[e.axis] = 0.0;
-                }
-            }
-            self.boxes[c].bare = len(a);
         }
-        self.join();
+        self.skin.sort_by_key(|p| p.cell);
         // Volume and surface as the formula has them, not as the raster counted.
         let [volume, area] = s.size();
         let whole = self.volume();
@@ -226,10 +234,137 @@ impl Grid {
             c.bare *= area / a;
             c.driven *= area / a;
         }
+        self.skin.iter_mut().for_each(|p| p.area *= area / a);
     }
-    /// A sliver would force tiny steps on everything. It becomes part of the neighbour it is most open to.
+    /// All pieces of the surface. Sticks along the three directions pierce it; a crossing counts by how squarely it meets
+    /// the surface, and over all three directions every piece then counts by its area.
+    fn surface(&self, s: &Solid) -> Vec<Patch> {
+        const FINE: usize = 4;
+        let mut all: Vec<Patch> = vec![];
+        for k in 0..3 {
+            let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+            let fine = [i, j].map(|a| self.step[a] / FINE as f64);
+            let mut d = [0.0; 3];
+            d[k] = 1.0;
+            for q in 0..self.n[i] * self.n[j] * FINE * FINE {
+                let (a, b) = (q % (self.n[i] * FINE), q / (self.n[i] * FINE));
+                let mut o = self.lo;
+                o[i] += (a as f64 + 0.5) * fine[0];
+                o[j] += (b as f64 + 0.5) * fine[1];
+                o[k] -= self.step[k];
+                let (mut from, mut inside) = (0.0, false);
+                while let Some(m) = s.meet(o, d, from, inside) {
+                    let at = mad(o, d, m.t);
+                    // A side that runs along between two boxes belongs to the one that it closes.
+                    let within = mad(at, d, 1e-6 * self.step[k] * if inside { -1.0 } else { 1.0 });
+                    let p = [0, 1, 2].map(|a| {
+                        (((within[a] - self.lo[a]) / self.step[a]).max(0.0) as usize).min(self.n[a] - 1)
+                    });
+                    let area = m.normal[k].abs() * fine[0] * fine[1];
+                    all.push(Patch { cell: self.at(p), side: m.side, at, out: m.normal, area });
+                    (from, inside) = (m.t, !inside);
+                }
+            }
+        }
+        all.sort_unstable_by_key(|p| (p.cell, p.side));
+        let mut out: Vec<Patch> = vec![];
+        for p in all {
+            match out.last_mut().filter(|o| (o.cell, o.side) == (p.cell, p.side)) {
+                Some(o) => {
+                    let w = o.area + p.area;
+                    if w > 0.0 {
+                        o.at = add(mul(o.at, o.area / w), mul(p.at, p.area / w));
+                        o.out = add(mul(o.out, o.area / w), mul(p.out, p.area / w));
+                        o.area = w;
+                    }
+                }
+                None => out.push(p),
+            }
+        }
+        out.retain(|p| p.area > 0.0 && len(p.out) > 0.1);
+        for p in &mut out {
+            p.out = unit(p.out);
+            // Back onto the side, from the middle of its bend.
+            let q = s.side(p.side);
+            for _ in 0..3 {
+                let g = q.gradient(p.at);
+                p.at = mad(p.at, g, -q.value(p.at) / dot(g, g).max(1e-30));
+            }
+        }
+        out
+    }
+    /// The filled box at a place, or else the closest one around it.
+    pub fn near(&self, at: V) -> Option<usize> {
+        let x = [0, 1, 2].map(|k| (at[k] - self.lo[k]) / self.step[k]);
+        let p = [0, 1, 2].map(|k| (x[k].max(0.0) as usize).min(self.n[k] - 1));
+        let c = self.at(p);
+        if self.boxes[c].fill > 0.0 {
+            return Some(c);
+        }
+        let range = |k: usize| p[k].saturating_sub(1)..(p[k] + 2).min(self.n[k]);
+        let mut best = (f64::MAX, None);
+        for k in range(2) {
+            for j in range(1) {
+                for i in range(0) {
+                    let c = self.at([i, j, k]);
+                    let far: f64 = [i, j, k]
+                        .iter()
+                        .zip(x)
+                        .zip(self.step)
+                        .map(|((p, x), h)| ((*p as f64 + 0.5 - x) * h).powi(2))
+                        .sum();
+                    if self.boxes[c].fill > 0.0 && far < best.0 {
+                        best = (far, Some(c));
+                    }
+                }
+            }
+        }
+        best.1
+    }
+    /// The stone of the bench under a level rectangle: thin layers above and thicker ones below. Its boxes count from the
+    /// top down, and those below hold more than one of [`Self::volume`].
+    pub fn stone(lo: [f64; 2], hi: [f64; 2], most: usize) -> Self {
+        const THIN: f64 = 0.3e-3;
+        const MORE: f64 = 1.36;
+        const LAYERS: usize = 12;
+        let size = [hi[0] - lo[0], hi[1] - lo[1]];
+        let wide = (size[0] * size[1] * LAYERS as f64 / most as f64).sqrt().max(0.8e-3);
+        let n =
+            [(size[0] / wide).ceil().max(4.0) as usize, (size[1] / wide).ceil().max(4.0) as usize, LAYERS];
+        let step = [size[0] / n[0] as f64, size[1] / n[1] as f64, THIN];
+        let thick = |k: usize| MORE.powi(k as i32);
+        let mut g = Self {
+            lo: [lo[0], lo[1], 0.0],
+            step,
+            n,
+            boxes: vec![Cell::default(); n[0] * n[1] * n[2]],
+            skin: vec![],
+        };
+        for c in 0..g.boxes.len() {
+            let p = g.place(c);
+            let side = |k: usize| if p[k] + 1 < n[k] { thick(p[2]) } else { 0.0 };
+            let down = if p[2] + 1 < LAYERS { 2.0 / (thick(p[2]) + thick(p[2] + 1)) } else { 0.0 };
+            let bare = if p[2] == 0 { step[0] * step[1] } else { 0.0 };
+            g.boxes[c] =
+                Cell { open: [side(0), side(1), down], fill: thick(p[2]), bare, driven: 0.0, drive: 0 };
+            if p[2] == 0 {
+                let m = g.middle(c);
+                g.skin.push(Patch {
+                    cell: c,
+                    side: 0,
+                    at: [m[0], m[1], 0.0],
+                    out: [0.0, 0.0, 1.0],
+                    area: bare,
+                });
+            }
+        }
+        g
+    }
+    /// A sliver would force tiny steps on everything. It becomes part of the neighbour it is most open to. Says where every
+    /// box went.
     #[allow(clippy::needless_range_loop)]
-    fn join(&mut self) {
+    fn join(&mut self) -> Vec<usize> {
+        let mut to: Vec<usize> = (0..self.boxes.len()).collect();
         let face = self.faces();
         for c in 0..self.boxes.len() {
             if self.boxes[c].fill == 0.0 || self.boxes[c].fill >= 0.3 {
@@ -246,13 +381,9 @@ impl Grid {
                     best = (self.boxes[c - s].open[k] * face[k], c - s);
                 }
             }
-            let gone = self.boxes[c];
-            let to = &mut self.boxes[best.1];
             if best.1 != c {
-                to.fill += gone.fill;
-                to.bare += gone.bare;
-                to.driven += gone.driven;
-                to.drive = to.drive.max(gone.drive);
+                self.boxes[best.1].fill += self.boxes[c].fill;
+                to[c] = best.1;
             }
             self.boxes[c] = Cell::default();
             for k in 0..3 {
@@ -262,6 +393,13 @@ impl Grid {
                 }
             }
         }
+        // What it became part of may have gone on itself.
+        for c in 0..to.len() {
+            while to[to[c]] != to[c] {
+                to[c] = to[to[c]];
+            }
+        }
+        to
     }
 }
 
@@ -284,6 +422,16 @@ pub fn still_air(b: &Body, kelvin: f64, room: f64) -> f64 {
     let l = area.sqrt();
     let f = 0.670 / (1.0 + (0.5f64 / PR).powf(9.0 / 16.0)).powf(4.0 / 9.0);
     (3.5 + f * ra(l).powf(0.25)) * k / l
+}
+/// The same for a level plate that is this wide and warmer than the air above it: Lloyd and Moran,
+/// J. Heat Transfer 96, 443 (1974).
+pub fn over_plate(wide: f64, kelvin: f64, room: f64) -> f64 {
+    let film = 0.5 * (kelvin + room);
+    let (k, nu) = air(film);
+    // Its area over its edge.
+    let l = 0.25 * wide;
+    let ra = 9.80665 / film * (kelvin - room).abs() * l.powi(3) * 0.71 / (nu * nu);
+    (0.54 * ra.powf(0.25)).max(1.0) * k / l
 }
 /// W/m² that leave with what evaporates. A vacuum takes everything that comes off. In air the vapour has to find its way
 /// through the same thin layer as the heat, until it is strong enough to push the air away: then it boils.
@@ -323,8 +471,16 @@ pub struct Law {
     pub flow: Vec<f64>,
     pub loss: Vec<f64>,
     pub gain: Vec<f64>,
+    /// The parts of the loss that still air carries away, and that is radiation, both less what the room gives back.
+    pub air: Vec<f64>,
+    pub glow: Vec<f64>,
+    /// Share of a black body's heat that the surface takes, for [`SURFACES`] temperatures of its own times [`SOURCES`] of the
+    /// body that sends it, both in even steps of their logarithm from [`COLD`] to [`HOT`].
+    pub take: Vec<f64>,
     pub density: f64,
 }
+pub const SURFACES: usize = 12;
+pub const SOURCES: usize = 24;
 pub const COLD: f64 = 200.0;
 pub const HOT: f64 = 4248.0;
 /// Two kelvin each.
@@ -338,47 +494,135 @@ fn even(t: &[f64], x: f64) -> f64 {
 fn by_kelvin(t: &[f64], k: f64) -> f64 {
     even(t, (k - COLD) * (STEPS - 1) as f64 / (HOT - COLD))
 }
+/// How much of a black body's heat a surface takes and sends out.
+struct Black {
+    /// By wavelength for every temperature of the surface, and the weight of the wavelengths for every one of the source.
+    part: Vec<Vec<f64>>,
+    um: Vec<f64>,
+}
+impl Black {
+    const COARSE: usize = 60;
+    fn new(face: &Material, chord: f64) -> Self {
+        // Even steps of the logarithm, from where the hottest has hardly begun to shine to where the coldest has ended.
+        let (lo, hi) = (300.0 / HOT, 60_000.0 / COLD);
+        const N: usize = 256;
+        let um: Vec<f64> = (0..N).map(|i| lo * (hi / lo).powf((i as f64 + 0.5) / N as f64)).collect();
+        let spot = |i: usize| COLD * (HOT / COLD).powf(i as f64 / (Self::COARSE - 1) as f64);
+        let part = (0..Self::COARSE)
+            .map(|i| um.iter().map(|um| face.emittance(*um, spot(i), chord)).collect())
+            .collect();
+        Self { part, um }
+    }
+    fn weights(&self, source: f64) -> Vec<f64> {
+        let w: Vec<f64> = self.um.iter().map(|um| planck(um * 1e-6, source) * um).collect();
+        let all: f64 = w.iter().sum();
+        w.iter().map(|w| w / all).collect()
+    }
+    fn take(&self, kelvin: f64, weights: &[f64]) -> f64 {
+        let x = ((kelvin / COLD).ln() / (HOT / COLD).ln() * (Self::COARSE - 1) as f64)
+            .clamp(0.0, Self::COARSE as f64 - 1.001);
+        let (i, f) = (x as usize, x.fract());
+        let (a, b) = (&self.part[i], &self.part[i + 1]);
+        a.iter().zip(b).zip(weights).map(|((a, b), w)| w * (a + (b - a) * f)).sum()
+    }
+}
 impl Law {
     pub fn new(b: &Body, w: &World) -> Self {
         let m = b.part.material;
-        let at = |i: usize| COLD + (HOT - COLD) * i as f64 / (STEPS - 1) as f64;
-        // The share of a black body's heat that it sends out changes slowly: a few points are enough.
         let [volume, area] = b.part.solid.size();
         let chord = if b.part.skin.is_some() { 1.0 } else { 4.0 * volume / area };
-        let face = b.part.face();
-        const COARSE: usize = 60;
-        let spot = |i: usize| COLD * (HOT / COLD).powf(i as f64 / (COARSE - 1) as f64);
-        let out: Vec<f64> = (0..COARSE).map(|i| face.total_emittance(spot(i), spot(i), chord)).collect();
-        let into: Vec<f64> = (0..COARSE).map(|i| face.total_emittance(spot(i), w.room, chord)).collect();
-        let read = |t: &[f64], k: f64| even(t, (k / COLD).ln() / (HOT / COLD).ln() * (COARSE - 1) as f64);
+        let black = Black::new(b.part.face(), chord);
         let cross = b.part.solid.wire.map_or(1.0, |w| w[1]);
+        Self::of(
+            m,
+            w,
+            |own, source| black.take(own, source),
+            |t| black.weights(t),
+            |k| if w.air { still_air(b, k, w.room) } else { 0.0 },
+            |k| {
+                // Where measurements end, so does warming.
+                steam(b, k, w) + 1e7 * (k - m.hottest().unwrap_or(HOT)).max(0.0)
+            },
+            |k| m.resistivity(k).unwrap_or(0.0) * (b.current / cross).powi(2),
+        )
+    }
+    /// The bench: black to heat, and warm spots on it stir the air as warm plates of 50 mm do.
+    pub fn stone(w: &World) -> Self {
+        let m = Material::stone();
+        let end = m.hottest().unwrap_or(HOT);
+        Self::of(
+            m,
+            w,
+            |_, _| 1.0,
+            |_| vec![],
+            |k| if w.air { over_plate(0.05, k, w.room) } else { 0.0 },
+            |k| 1e7 * (k - end).max(0.0),
+            |_| 0.0,
+        )
+    }
+    fn of(
+        m: &'static Material,
+        w: &World,
+        take: impl Fn(f64, &[f64]) -> f64,
+        source: impl Fn(f64) -> Vec<f64>,
+        air: impl Fn(f64) -> f64,
+        more: impl Fn(f64) -> f64,
+        gain: impl Fn(f64) -> f64,
+    ) -> Self {
+        let at = |i: usize| COLD + (HOT - COLD) * i as f64 / (STEPS - 1) as f64;
+        let table = |f: &dyn Fn(f64) -> f64| (0..STEPS).map(|i| f(at(i))).collect::<Vec<f64>>();
+        // The share of a black body's heat that it sends out changes slowly: a few points are enough.
+        let spot = |i: usize, n: usize| COLD * (HOT / COLD).powf(i as f64 / (n - 1) as f64);
+        let read = |t: &[f64], k: f64| even(t, (k / COLD).ln() / (HOT / COLD).ln() * (t.len() - 1) as f64);
+        const COARSE: usize = Black::COARSE;
+        let room = source(w.room);
+        let out: Vec<f64> = (0..COARSE).map(|i| spot(i, COARSE)).map(|t| take(t, &source(t))).collect();
+        let into: Vec<f64> = (0..COARSE).map(|i| take(spot(i, COARSE), &room)).collect();
+        let from: Vec<Vec<f64>> = (0..SOURCES).map(|i| source(spot(i, SOURCES))).collect();
         let mut law = Self {
             kelvin: vec![],
             least: m.enthalpy(COLD).unwrap_or(0.0),
             most: m.enthalpy(HOT).unwrap_or(1.0),
-            flow: (0..STEPS).map(|i| m.conduction(at(i)).unwrap_or(0.0)).collect(),
-            loss: (0..STEPS)
-                .map(|i| {
-                    let k = at(i);
-                    let glow = STEFAN * (read(&out, k) * k.powi(4) - read(&into, k) * w.room.powi(4));
-                    let air = if w.air { still_air(b, k, w.room) * (k - w.room) } else { 0.0 };
-                    // Where measurements end, so does warming.
-                    let beyond = 1e7 * (k - m.hottest().unwrap_or(HOT)).max(0.0);
-                    glow + air + steam(b, k, w) + beyond
-                })
-                .collect(),
-            gain: (0..STEPS)
-                .map(|i| m.resistivity(at(i)).unwrap_or(0.0) * (b.current / cross).powi(2))
+            flow: table(&|k| m.conduction(k).unwrap_or(0.0)),
+            loss: vec![],
+            gain: table(&gain),
+            air: table(&|k| air(k) * (k - w.room)),
+            glow: table(&|k| STEFAN * (read(&out, k) * k.powi(4) - read(&into, k) * w.room.powi(4))),
+            take: (0..SURFACES)
+                .flat_map(|i| from.iter().map(|f| take(spot(i, SURFACES), f)).collect::<Vec<_>>())
                 .collect(),
             density: m.density,
         };
+        law.loss = (0..STEPS).map(|i| law.air[i] + law.glow[i] + more(at(i))).collect();
         law.kelvin = (0..CONTENTS)
             .map(|i| {
                 let j = law.least + (law.most - law.least) * i as f64 / (CONTENTS - 1) as f64;
-                m.temperature(j).map_or(b.kelvin, |t| t.0)
+                m.temperature(j).map_or(w.room, |t| t.0)
             })
             .collect();
         law
+    }
+    pub fn air(&self, kelvin: f64) -> f64 {
+        by_kelvin(&self.air, kelvin)
+    }
+    pub fn glow(&self, kelvin: f64) -> f64 {
+        by_kelvin(&self.glow, kelvin)
+    }
+    /// Heat conduction at a temperature, as the slope of its sum.
+    pub fn conducts(&self, kelvin: f64) -> f64 {
+        0.25 * (self.flow(kelvin + 2.0) - self.flow(kelvin - 2.0))
+    }
+    /// Share of the heat from a black body at `source` that a surface takes.
+    pub fn takes(&self, kelvin: f64, source: f64) -> f64 {
+        let x = |k: f64, n: usize| {
+            ((k / COLD).ln() / (HOT / COLD).ln() * (n - 1) as f64).clamp(0.0, n as f64 - 1.001)
+        };
+        let (a, b) = (x(kelvin, SURFACES), x(source, SOURCES));
+        let at = |i: usize| {
+            let r = &self.take[i * SOURCES + b as usize..];
+            r[0] + (r[1] - r[0]) * b.fract()
+        };
+        at(a as usize) + (at(a as usize + 1) - at(a as usize)) * a.fract()
     }
     pub fn loss(&self, kelvin: f64) -> f64 {
         by_kelvin(&self.loss, kelvin)
@@ -439,6 +683,22 @@ pub struct Heat {
     torch: Option<(Vec<f64>, f64)>,
 }
 impl Heat {
+    /// The bench under a rectangle, at the temperature of the room.
+    pub fn stone(grid: Grid, w: &World) -> Self {
+        let m = Material::stone();
+        Self {
+            content: vec![m.enthalpy(w.room).unwrap_or(0.0); grid.boxes.len()],
+            law: Law::stone(w),
+            material: m,
+            sums: sums(m),
+            drives: vec![],
+            grid,
+            taken: 0.0,
+            lost: 0.0,
+            instead: None,
+            torch: None,
+        }
+    }
     pub fn new(b: &Body, w: &World, boxes: usize) -> Self {
         let grid = Grid::new(b, boxes);
         let start = b.part.material.enthalpy(b.kelvin).expect("a material with a known heat content");
@@ -473,8 +733,8 @@ impl Heat {
         let m = self.law.density * self.grid.volume();
         self.grid.boxes.iter().zip(&self.content).map(|(c, j)| c.fill * j).sum::<f64>() * m
     }
-    /// J/kg/s in every box, watts taken in and watts lost.
-    fn change(&self, content: &[f64]) -> (Vec<f64>, f64, f64) {
+    /// Watts that every box gains, watts taken in and watts lost, and all temperatures.
+    fn change(&self, content: &[f64]) -> (Vec<f64>, [f64; 2], Vec<f64>) {
         let g = &self.grid;
         let k: Vec<f64> =
             content.iter().map(|j| self.material.temperature(*j).expect("known heat").0).collect();
@@ -497,7 +757,7 @@ impl Heat {
             let mut out = 0.0;
             if b.bare > 0.0 {
                 // The surface is a little cooler than the middle of its box, by what heat needs to get there.
-                let loss = |t: f64| self.instead.map_or_else(|| self.law.loss(t), |f| f(t));
+                let loss = |t: f64| self.loss_at(t);
                 let way = 0.5 * b.fill * g.volume() / b.bare;
                 let slope = (loss(k[c] + 1.0) - loss(k[c] - 1.0))
                     / (self.law.flow(k[c] + 1.0) - self.law.flow(k[c] - 1.0));
@@ -522,44 +782,98 @@ impl Heat {
             taken += into;
             lost += out;
         }
-        let m = self.law.density * g.volume();
-        for (w, b) in watts.iter_mut().zip(&g.boxes) {
-            *w = if b.fill > 0.0 { *w / (m * b.fill) } else { 0.0 };
-        }
-        (watts, taken, lost)
+        (watts, [taken, lost], k)
+    }
+    fn loss_at(&self, kelvin: f64) -> f64 {
+        self.instead.map_or_else(|| self.law.loss(kelvin), |f| f(kelvin))
     }
     fn driven(&self, drive: u8) -> f64 {
         self.grid.boxes.iter().filter(|b| b.drive == drive).map(|b| b.driven).sum()
     }
     pub fn step(&mut self, seconds: f64) {
-        let list = stages(parts(seconds / self.simple_step()));
-        let first = self.change(&self.content);
-        let n = self.content.len();
-        let (mut last, mut before) = (vec![0.0; n], vec![0.0; n]);
-        let (mut taken, mut lost) = ([0.0; 2], [0.0; 2]);
-        for (i, [mu, nu, f, f0]) in list.iter().enumerate() {
-            let now = if i == 0 {
-                None
-            } else {
-                Some(self.change(&self.content.iter().zip(&last).map(|(a, b)| a + b).collect::<Vec<_>>()))
-            };
-            let (rate, t, l) = now.as_ref().unwrap_or(&first);
-            for c in 0..n {
-                let next = mu * last[c] + nu * before[c] + seconds * (f * rate[c] + f0 * first.0[c]);
-                before[c] = last[c];
-                last[c] = next;
+        together(std::slice::from_mut(self), &Shared::default(), seconds);
+    }
+}
+/// One step of several bodies that share heat. Boxes count through all of them in this order.
+pub fn together(all: &mut [Heat], shared: &Shared, seconds: f64) {
+    let firsts: Vec<usize> = all
+        .iter()
+        .scan(0, |n, h| {
+            *n += h.grid.boxes.len();
+            Some(*n - h.grid.boxes.len())
+        })
+        .collect();
+    let find = |c: u32| {
+        let i = firsts.partition_point(|f| *f <= c as usize) - 1;
+        (i, c as usize - firsts[i])
+    };
+    let kg = |h: &Heat, c: usize| h.law.density * h.grid.volume() * h.grid.boxes[c].fill;
+    // How fast the most closely tied box follows the other bodies.
+    let mut quick: HashMap<u32, f64> = HashMap::new();
+    for t in &shared.ties {
+        let at = t.boxes.map(find);
+        let k = at.map(|(i, c)| (all[i].kelvin(c), all[i].law.conducts(all[i].kelvin(c))));
+        let g = conductance(t, k.map(|k| k.0), k.map(|k| k.1));
+        for (b, (i, c)) in t.boxes.iter().zip(at) {
+            *quick.entry(*b).or_default() +=
+                g / (kg(&all[i], c) * all[i].material.heat_capacity(300.0).unwrap_or(1e3));
+        }
+    }
+    let simple = all.iter().map(Heat::simple_step).fold(f64::MAX, f64::min);
+    let simple = 1.0 / (1.0 / simple + quick.values().copied().fold(0.0, f64::max));
+    let list = stages(parts(seconds / simple));
+    let change = |contents: &[Vec<f64>]| {
+        let mut out: Vec<_> = all.iter().zip(contents).map(|(h, c)| h.change(c)).collect();
+        for t in &shared.ties {
+            let [(i, a), (j, b)] = t.boxes.map(find);
+            let [u, v] = [out[i].2[a], out[j].2[b]];
+            let q = (u - v) * conductance(t, [u, v], [all[i].law.conducts(u), all[j].law.conducts(v)]);
+            out[i].0[a] -= q;
+            out[j].0[b] += q;
+        }
+        for c in &shared.covers {
+            let (i, b) = find(c.cell);
+            let (h, t) = (&all[i], out[i].2[b]);
+            let bare = h.grid.boxes[b].bare;
+            let sealed = c.all.min(bare);
+            // What was counted as lost there is not.
+            let back = c.air.min(bare - sealed) * if h.instead.is_some() { 0.0 } else { h.law.air(t) }
+                + sealed * h.loss_at(t);
+            out[i].0[b] += back;
+            out[i].1[1] -= back;
+        }
+        for (h, o) in all.iter().zip(&mut out) {
+            for (c, w) in o.0.iter_mut().enumerate() {
+                *w = if h.grid.boxes[c].fill > 0.0 { *w / kg(h, c) } else { 0.0 };
             }
-            let sum = |old: &mut [f64; 2], a: f64, a0: f64| {
-                *old = [mu * old[0] + nu * old[1] + seconds * (f * a + f0 * a0), old[0]];
-            };
-            sum(&mut taken, *t, first.1);
-            sum(&mut lost, *l, first.2);
         }
-        for (a, b) in self.content.iter_mut().zip(&last) {
-            *a += b;
+        out
+    };
+    let start: Vec<Vec<f64>> = all.iter().map(|h| h.content.clone()).collect();
+    let first = change(&start);
+    let mut last: Vec<Vec<f64>> = start.iter().map(|c| vec![0.0; c.len()]).collect();
+    let mut before = last.clone();
+    let mut sums = vec![[[0.0; 2]; 2]; all.len()];
+    for (i, [mu, nu, f, f0]) in list.iter().enumerate() {
+        let now = (i > 0).then(|| {
+            let at: Vec<Vec<f64>> =
+                start.iter().zip(&last).map(|(a, b)| a.iter().zip(b).map(|(a, b)| a + b).collect()).collect();
+            change(&at)
+        });
+        for (k, (now, first)) in now.as_ref().unwrap_or(&first).iter().zip(&first).enumerate() {
+            for c in 0..last[k].len() {
+                let next = mu * last[k][c] + nu * before[k][c] + seconds * (f * now.0[c] + f0 * first.0[c]);
+                (before[k][c], last[k][c]) = (last[k][c], next);
+            }
+            for (sum, (a, a0)) in sums[k].iter_mut().zip(now.1.iter().zip(first.1)) {
+                *sum = [mu * sum[0] + nu * sum[1] + seconds * (f * a + f0 * a0), sum[0]];
+            }
         }
-        self.taken += taken[0];
-        self.lost += lost[0];
+    }
+    for ((h, d), s) in all.iter_mut().zip(&last).zip(&sums) {
+        h.content.iter_mut().zip(d).for_each(|(a, b)| *a += b);
+        h.taken += s[0][0];
+        h.lost += s[1][0];
     }
 }
 fn sums(m: &Material) -> Vec<[f64; 3]> {

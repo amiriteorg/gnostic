@@ -1,5 +1,5 @@
 //! Instruments on the card: an eye behind a lens, a heat camera and X-rays, all looking at the same bodies.
-use super::{Fetch, Gpu, Heater};
+use super::{Fetch, Gpu, Heater, Slab};
 use crate::{MOST, World, room::Room, shape::Side, vec::*, world::Body};
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::{Material, daylight, observer, planck};
@@ -74,6 +74,7 @@ struct ViewData {
     hot: u32,
     hots: u32,
     p: [u32; 2],
+    slab: Slab,
 }
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
@@ -401,6 +402,10 @@ impl Eye {
         gpu.queue.write_buffer(&self.sides, 0, bytemuck::cast_slice(&sides));
         gpu.queue.write_buffer(&self.bodies, 0, bytemuck::cast_slice(&bodies));
     }
+    /// Where the card keeps the sides of all bodies, and the bodies.
+    pub(super) fn solids(&self) -> [&wgpu::Buffer; 2] {
+        [&self.sides, &self.bodies]
+    }
     /// Something in the scene changed for good: forget all samples.
     pub fn forget(&mut self) {
         self.stale = true;
@@ -465,13 +470,14 @@ impl Eye {
             size: f.size,
             frame: self.count,
             samples: f.samples,
-            bodies: heater.fields.len() as u32,
+            bodies: self.poses.len() as u32,
             band,
             bounces: f.bounces,
             low: low as f32,
             high: high as f32,
             hot,
             hots: hot.count_ones(),
+            slab: Slab::of(heater),
             ..self.base
         };
         gpu.queue.write_buffer(&self.view, 0, bytemuck::bytes_of(&view));
@@ -766,7 +772,7 @@ impl Canvas {
 impl Programs {
     fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
         use wgpu::ShaderStages as At;
-        let eye = gpu.shader("eye", include_str!("eye.wgsl"));
+        let eye = gpu.shader("eye", concat!(include_str!("solid.wgsl"), include_str!("eye.wgsl")));
         let develop = gpu.shader("develop", include_str!("develop.wgsl"));
         let halo = gpu.shader("halo", include_str!("halo.wgsl"));
         let paint = gpu.shader("paint", include_str!("paint.wgsl"));

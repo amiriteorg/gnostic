@@ -2,11 +2,14 @@
 use super::Gpu;
 use crate::{
     World,
-    heat::{CONTENTS, Grid, Law, STEPS, Torch, parts, simple_step, stages},
+    heat::{CONTENTS, Grid, Law, SOURCES, STEPS, SURFACES, Torch, parts, simple_step, stages},
+    share::{Shared, conductance},
     vec::*,
-    world::Drive,
+    world::{Body, Drive},
 };
 use bytemuck::{Pod, Zeroable};
+use gnostic_matter::Material;
+use std::collections::BTreeMap;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -30,7 +33,9 @@ struct Stage {
     step: [f32; 3],
     shine: f32,
     fades: f32,
-    p: [f32; 3],
+    heads: u32,
+    shares: u32,
+    p: f32,
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -48,14 +53,33 @@ pub struct Field {
     pub simple: f64,
     /// What it loses and gains at every temperature.
     pub law: Law,
+    pub material: &'static Material,
+    /// Where the card keeps the law.
+    pub(super) tables: u32,
     base: Stage,
 }
+/// Bodies that share heat have to go through every part of a step together.
+struct Group {
+    members: Vec<usize>,
+    /// Longest step of a simple scheme for all of them.
+    simple: f64,
+}
 pub struct Heater {
-    /// In the order of the bodies; none for those whose heat was never measured.
+    /// In the order of the bodies; none for those whose heat was never measured. Last the bench, unless there is none.
     pub fields: Vec<Option<Field>>,
+    pub bench: bool,
+    groups: Vec<Group>,
+    /// Boxes that shared heat until now.
+    shares: Vec<u32>,
     content: wgpu::Buffer,
     /// Kelvin and conduction of every box; zero where there is nothing.
     pub state: wgpu::Buffer,
+    /// What each box gets from other bodies: J/kg/s by touch and by radiation, then W/m² that arrive and that stay.
+    pub extra: wgpu::Buffer,
+    ties: wgpu::Buffer,
+    pub(super) laws: wgpu::Buffer,
+    /// Everything that the programs need besides the ties.
+    rest: [wgpu::Buffer; 5],
     stages: wgpu::Buffer,
     bound: wgpu::BindGroup,
     programs: HeatPrograms,
@@ -65,15 +89,17 @@ pub struct Heater {
 pub struct HeatPrograms {
     layout: wgpu::BindGroupLayout,
     tell: wgpu::ComputePipeline,
+    share: wgpu::ComputePipeline,
     flow: wgpu::ComputePipeline,
     settle: wgpu::ComputePipeline,
 }
 impl HeatPrograms {
     pub fn new(gpu: &Gpu) -> Self {
-        let layout = gpu.group("dwwwwrr", wgpu::ShaderStages::COMPUTE);
-        let shader = gpu.shader("heat", include_str!("heat.wgsl"));
-        let [tell, flow, settle] = ["tell", "flow", "settle"].map(|n| gpu.program(&layout, &shader, n));
-        Self { layout, tell, flow, settle }
+        let layout = gpu.group("dwwwwrrwr", wgpu::ShaderStages::COMPUTE);
+        let shader = gpu.shader("heat", concat!(include_str!("law.wgsl"), include_str!("heat.wgsl")));
+        let [tell, share, flow, settle] =
+            ["tell", "share", "flow", "settle"].map(|n| gpu.program(&layout, &shader, n));
+        Self { layout, tell, share, flow, settle }
     }
 }
 /// Bytes between two uniforms.
@@ -84,24 +110,31 @@ const NOTHING: f32 = -1e20;
 
 impl Heater {
     pub fn new(gpu: &Gpu, w: &World, boxes: usize) -> Self {
-        Self::with(gpu, &HeatPrograms::new(gpu), w, boxes)
+        Self::with(gpu, &HeatPrograms::new(gpu), w, &vec![boxes; w.bodies.len()])
     }
-    pub fn with(gpu: &Gpu, programs: &HeatPrograms, w: &World, boxes: usize) -> Self {
+    /// With about this many boxes for each body.
+    pub fn with(gpu: &Gpu, programs: &HeatPrograms, w: &World, boxes: &[usize]) -> Self {
         let (mut cells, mut content, mut laws) = (vec![], vec![], vec![]);
-        let fields = w
-            .bodies
-            .iter()
-            .map(|b| {
-                let m = b.part.material;
+        let bench = !w.bare;
+        let list = w.bodies.iter().map(Some).chain(bench.then_some(None));
+        let fields: Vec<Option<Field>> = list
+            .enumerate()
+            .map(|(i, b)| {
+                let m = b.map_or(Material::stone(), |b| b.part.material);
                 if !m.conducts() {
                     return None;
                 }
-                let (grid, law) = (Grid::new(b, boxes), Law::new(b, w));
+                let (grid, law) = match b {
+                    Some(b) => (Grid::new(b, boxes[i]), Law::new(b, w)),
+                    None => (slab(w), Law::stone(w)),
+                };
+                let kelvin = b.map_or(w.room, |b| b.kelvin);
+                let drives: &[Drive] = b.map_or(&[], |b| &b.drives);
                 let first = cells.len() as u32;
                 let stride = [1, grid.n[0], grid.n[0] * grid.n[1]];
                 let face =
                     [grid.step[1] * grid.step[2], grid.step[2] * grid.step[0], grid.step[0] * grid.step[1]];
-                let start = m.enthalpy(b.kelvin).unwrap_or(0.0) as f32;
+                let start = m.enthalpy(kelvin).unwrap_or(0.0) as f32;
                 let mut total = [0.0; 2];
                 for (c, x) in grid.boxes.iter().enumerate() {
                     if x.fill == 0.0 {
@@ -125,7 +158,7 @@ impl Heater {
                     content.push(start);
                 }
                 let mut drive = [0.0f32; 4];
-                for (i, d) in b.drives.iter().take(2).enumerate() {
+                for (i, d) in drives.iter().take(2).enumerate() {
                     let (a, c) = match *d {
                         Drive::Hold { end, kelvin } => {
                             let k = 2.0 / grid.step[end.axis];
@@ -148,10 +181,12 @@ impl Heater {
                     ..Zeroable::zeroed()
                 };
                 debug_assert!(law.kelvin.len() == CONTENTS && law.flow.len() == STEPS);
-                for t in [&law.kelvin, &law.flow, &law.loss, &law.gain] {
+                debug_assert!(law.take.len() == SURFACES * SOURCES);
+                let tables = laws.len() as u32;
+                for t in [&law.kelvin, &law.flow, &law.loss, &law.gain, &law.air, &law.glow, &law.take] {
                     laws.extend(t.iter().map(|v| *v as f32));
                 }
-                Some(Field { simple: simple_step(&grid, m), grid, first, law, base })
+                Some(Field { simple: simple_step(&grid, m), grid, first, law, material: m, tables, base })
             })
             .collect();
         use wgpu::BufferUsages as U;
@@ -163,19 +198,147 @@ impl Heater {
         let cells = gpu.filled("cells", &cells, U::STORAGE);
         let laws = gpu.filled("laws", &laws, U::STORAGE);
         let stages = gpu.room("stages", APART * ROOM, U::UNIFORM);
-        let one = wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-            buffer: &stages,
-            offset: 0,
-            size: wgpu::BufferSize::new(size_of::<Stage>() as u64),
-        });
-        let all = [&content, &change, &began, &state, &cells, &laws].map(|b| b.as_entire_binding());
-        let bound = gpu.bind(&programs.layout, &[&[one][..], &all[..]].concat());
-        let me = Self { fields, content, state, stages, bound, programs: programs.clone() };
+        let extra = gpu.room("extra", 16 * n, U::STORAGE | U::COPY_SRC);
+        let ties = gpu.room("ties", 64, U::STORAGE);
+        let rest = [change, began, cells, stages.clone(), content.clone()];
+        let bound = bind(gpu, programs, &rest, &state, &laws, &extra, &ties);
+        let groups = (0..fields.len())
+            .filter_map(|i| fields[i].as_ref().map(|f| Group { members: vec![i], simple: f.simple }))
+            .collect();
+        let me = Self {
+            fields,
+            bench,
+            groups,
+            shares: vec![],
+            content,
+            state,
+            extra,
+            ties,
+            laws,
+            rest,
+            stages,
+            bound,
+            programs: programs.clone(),
+        };
         // Temperatures before the first step.
         let mut e = gpu.device.create_command_encoder(&Default::default());
         me.run(gpu, &mut e, 0.0);
         gpu.queue.submit([e.finish()]);
         me
+    }
+    /// Which boxes share heat from now on, and how well.
+    pub fn tie(&mut self, gpu: &Gpu, shared: &Shared, room: f64) {
+        #[derive(Default)]
+        struct Head {
+            air: f64,
+            all: f64,
+            ties: Vec<[[u32; 4]; 2]>,
+            quick: f64,
+        }
+        let find = |c: u32| {
+            let i = self
+                .fields
+                .iter()
+                .enumerate()
+                .filter_map(|(i, f)| f.as_ref().filter(|f| f.first <= c).map(|_| i))
+                .next_back()
+                .expect("a box of some body");
+            (i, self.fields[i].as_ref().expect("a body with boxes"))
+        };
+        let kg =
+            |f: &Field, c: u32| f.law.density * f.grid.volume() * f.grid.boxes[(c - f.first) as usize].fill;
+        // Boxes that no longer share anything have to be told so once.
+        let mut heads: BTreeMap<u32, Head> = self.shares.iter().map(|c| (*c, Head::default())).collect();
+        let mut links: Vec<[usize; 2]> = vec![];
+        let bits = |v: f64| (v as f32).to_bits();
+        for t in &shared.ties {
+            let at = t.boxes.map(find);
+            // As warm air and most metals conduct; only the length of a safe step depends on this.
+            let warm = room.max(900.0);
+            let g =
+                conductance(t, [warm; 2], at.map(|(_, f)| f.law.conducts(room).max(f.law.conducts(warm))));
+            if !links.contains(&[at[0].0, at[1].0]) {
+                links.push([at[0].0, at[1].0]);
+            }
+            for (i, j) in [(0, 1), (1, 0)] {
+                let (f, c) = (at[i].1, t.boxes[i]);
+                let head = heads.entry(c).or_default();
+                head.quick += g / (kg(f, c) * f.material.heat_capacity(room).unwrap_or(1e3));
+                head.ties.push([
+                    [t.boxes[j], at[j].1.tables, bits(t.area), bits(t.thin)],
+                    [bits(t.pressed), bits(t.way[i]), bits(t.way[j]), 0],
+                ]);
+            }
+        }
+        for c in &shared.covers {
+            let bare = {
+                let f = find(c.cell).1;
+                f.grid.boxes[(c.cell - f.first) as usize].bare
+            };
+            let head = heads.entry(c.cell).or_default();
+            // Several bodies may cover the same box, but no more than all of it.
+            head.all = (head.all + c.all).min(bare);
+            head.air = (head.air + c.air).min(bare - head.all);
+        }
+        let mut rows: Vec<[u32; 4]> = vec![[0; 4]; 2 * heads.len()];
+        let mut quick = vec![0.0f64; self.fields.len()];
+        let mut spans = vec![[0u32; 2]; self.fields.len()];
+        for (n, (c, h)) in heads.iter().enumerate() {
+            let (i, f) = find(*c);
+            if spans[i][1] == 0 {
+                spans[i][0] = 2 * n as u32;
+            }
+            spans[i][1] += 1;
+            quick[i] = quick[i].max(h.quick);
+            rows[2 * n] = [*c, rows.len() as u32, h.ties.len() as u32, 0];
+            rows[2 * n + 1] = [bits(kg(f, *c)), bits(h.air), bits(h.all), 0];
+            rows.extend(h.ties.iter().flatten());
+        }
+        self.shares =
+            shared.ties.iter().flat_map(|t| t.boxes).chain(shared.covers.iter().map(|c| c.cell)).collect();
+        self.shares.sort_unstable();
+        self.shares.dedup();
+        for (f, s) in self.fields.iter_mut().zip(&spans) {
+            if let Some(f) = f {
+                [f.base.heads, f.base.shares] = *s;
+            }
+        }
+        // Who hangs together, directly or through others.
+        let mut group: Vec<usize> = (0..self.fields.len()).collect();
+        for [a, b] in links {
+            let (a, b) = (group[a], group[b]);
+            group.iter_mut().filter(|g| **g == b).for_each(|g| *g = a);
+        }
+        self.groups.clear();
+        for g in 0..self.fields.len() {
+            let members: Vec<usize> =
+                (0..self.fields.len()).filter(|i| group[*i] == g && self.fields[*i].is_some()).collect();
+            if members.is_empty() {
+                continue;
+            }
+            let rate = |i: &usize| 1.0 / self.fields[*i].as_ref().expect("checked above").simple + quick[*i];
+            let simple = 1.0 / members.iter().map(rate).fold(0.0, f64::max);
+            self.groups.push(Group { members, simple });
+        }
+        let bytes = size_of_val(&rows[..]) as u64;
+        if bytes > self.ties.size() {
+            self.ties = gpu.room("ties", bytes * 3 / 2, wgpu::BufferUsages::STORAGE);
+            self.bound =
+                bind(gpu, &self.programs, &self.rest, &self.state, &self.laws, &self.extra, &self.ties);
+        }
+        if bytes > 0 {
+            gpu.queue.write_buffer(&self.ties, 0, bytemuck::cast_slice(&rows));
+        }
+    }
+    /// Kelvin of the bench at a place in the room.
+    pub fn stone(&self, state: &[[f32; 2]], p: V) -> Option<f64> {
+        let f = self.fields.last().filter(|_| self.bench)?.as_ref()?;
+        let g = &f.grid;
+        let x = [0, 1].map(|k| (p[k] - g.lo[k]) / g.step[k]);
+        if (0..2).any(|k| x[k] < 0.0 || x[k] >= g.n[k] as f64) {
+            return None;
+        }
+        state.get(f.first as usize + g.at([x[0] as usize, x[1] as usize, 0])).map(|t| t[0] as f64)
     }
     /// Heat on one spot from now on, or no more.
     pub fn point(&mut self, t: Option<Torch>) {
@@ -215,67 +378,121 @@ impl Heater {
     /// Seconds that fit into one step with this many stages for the most demanding body.
     pub fn reach(&self, stages: usize) -> f64 {
         let s = stages as f64;
-        let simple = self.fields.iter().flatten().map(|f| f.simple).fold(f64::MAX, f64::min);
+        let simple = self.groups.iter().map(|g| g.simple).fold(f64::MAX, f64::min);
         simple * 0.95 * (s * s + s - 2.0) / 4.0
+    }
+    fn members<'a>(&'a self, g: &'a Group) -> impl Iterator<Item = &'a Field> {
+        g.members.iter().filter_map(|i| self.fields[*i].as_ref())
     }
     /// Boxes worked on per second of simulated time, for a step of this length: what the card has to do.
     pub fn work(&self, seconds: f64) -> f64 {
-        self.fields
+        self.groups
             .iter()
-            .flatten()
-            .map(|f| parts(seconds / (0.95 * f.simple)) as f64 * f.base.count as f64)
+            .map(|g| {
+                let boxes: u32 = self.members(g).map(|f| f.base.count).sum();
+                parts(seconds / (0.95 * g.simple)) as f64 * boxes as f64
+            })
             .sum()
     }
     /// One step of this many seconds. Hand over the commands before the next one.
     pub fn run(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, seconds: f64) {
-        let mut list: Vec<(Stage, u32)> = vec![];
-        for f in self.fields.iter().flatten() {
-            let f_ = &f.base;
+        // Which numbers and which program, in this order. The numbers of one part of a step serve several programs.
+        let mut list: Vec<Stage> = vec![];
+        let mut work: Vec<(usize, &wgpu::ComputePipeline, u32)> = vec![];
+        for g in &self.groups {
+            let all: Vec<&Stage> = self.members(g).map(|f| &f.base).collect();
+            let mut add = |s: &dyn Fn(&Stage) -> Stage| {
+                list.extend(all.iter().map(|f| s(f)));
+                list.len() - all.len()
+            };
+            let mut go = |at: usize, p: &'static str| {
+                for (k, f) in all.iter().enumerate() {
+                    let (program, n) = match p {
+                        "tell" => (&self.programs.tell, f.count),
+                        "share" => (&self.programs.share, f.shares),
+                        "flow" => (&self.programs.flow, f.count),
+                        _ => (&self.programs.settle, f.count),
+                    };
+                    if n > 0 {
+                        work.push((at + k, program, n));
+                    }
+                }
+            };
             if seconds > 0.0 {
-                let table = stages(parts(seconds / (0.95 * f.simple)));
+                let table = stages(parts(seconds / (0.95 * g.simple)));
                 for (i, [mu, nu, a, a0]) in table.iter().enumerate() {
-                    let s = Stage {
+                    let at = add(&|f| Stage {
                         mu: *mu as f32,
                         nu: *nu as f32,
                         f: (a * seconds) as f32,
                         f0: (a0 * seconds) as f32,
                         turn: (i as u32 + 1) % 2,
                         start: u32::from(i == 0),
-                        ..*f_
-                    };
-                    list.push((s, 0));
+                        ..*f
+                    });
+                    go(at, "tell");
+                    go(at, "share");
+                    go(at, "flow");
                 }
-                list.push((Stage { turn: (table.len() as u32 + 1) % 2, ..*f_ }, 1));
+                let at = add(&|f| Stage { turn: (table.len() as u32 + 1) % 2, ..*f });
+                go(at, "settle");
             }
-            list.push((Stage { start: 1, ..*f_ }, 2));
+            let at = add(&|f| Stage { start: 1, ..*f });
+            go(at, "tell");
         }
         let mut bytes = vec![0u8; list.len() * APART as usize];
-        for (i, (s, _)) in list.iter().enumerate() {
+        for (i, s) in list.iter().enumerate() {
             let at = i * APART as usize;
             bytes[at..at + size_of::<Stage>()].copy_from_slice(bytemuck::bytes_of(s));
         }
         assert!(list.len() as u64 <= ROOM, "a step of {} stages is too long", list.len());
         gpu.queue.write_buffer(&self.stages, 0, &bytes);
         let mut pass = encoder.begin_compute_pass(&Default::default());
-        for (i, (s, kind)) in list.iter().enumerate() {
+        for (i, program, n) in work {
+            pass.set_pipeline(program);
             pass.set_bind_group(0, &self.bound, &[(i as u64 * APART) as u32]);
-            let groups = s.count.div_ceil(64);
-            let mut go = |p: &wgpu::ComputePipeline| {
-                pass.set_pipeline(p);
-                pass.dispatch_workgroups(groups, 1, 1);
-            };
-            match kind {
-                0 => {
-                    go(&self.programs.tell);
-                    go(&self.programs.flow);
-                }
-                1 => go(&self.programs.settle),
-                _ => go(&self.programs.tell),
-            }
+            pass.dispatch_workgroups(n.div_ceil(64), 1, 1);
         }
     }
     /// J/kg in every box, for tests.
     pub fn content(&self) -> &wgpu::Buffer {
         &self.content
     }
+}
+fn bind(
+    gpu: &Gpu,
+    programs: &HeatPrograms,
+    [change, began, cells, stages, content]: &[wgpu::Buffer; 5],
+    state: &wgpu::Buffer,
+    laws: &wgpu::Buffer,
+    extra: &wgpu::Buffer,
+    ties: &wgpu::Buffer,
+) -> wgpu::BindGroup {
+    let one = wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+        buffer: stages,
+        offset: 0,
+        size: wgpu::BufferSize::new(size_of::<Stage>() as u64),
+    });
+    let all = [content, change, began, state, cells, laws, extra, ties].map(|b| b.as_entire_binding());
+    gpu.bind(&programs.layout, &[&[one][..], &all[..]].concat())
+}
+/// The piece of the bench that can become warm: below everything and some way around it.
+fn slab(w: &World) -> Grid {
+    let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+    let corners = |b: &Body| {
+        let s = &b.part.solid;
+        let pose = b.pose;
+        let (a, b) = (s.lo, s.hi);
+        (0..8).map(move |i| pose.outer([0, 1, 2].map(|k| if i >> k & 1 == 1 { b[k] } else { a[k] })))
+    };
+    for p in w.bodies.iter().flat_map(corners) {
+        for k in 0..2 {
+            (lo[k], hi[k]) = (lo[k].min(p[k]), hi[k].max(p[k]));
+        }
+    }
+    if w.bodies.is_empty() {
+        (lo, hi) = ([-0.02; 2], [0.02; 2]);
+    }
+    const MORE: f64 = 0.02;
+    Grid::stone(lo.map(|v| v - MORE), hi.map(|v| v + MORE), 60_000)
 }

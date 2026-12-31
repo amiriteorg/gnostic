@@ -120,7 +120,7 @@ impl Engine {
         n > 1 && (0..n - 1).any(|i| touching(&self.desk.world, i, n - 1))
     }
     pub fn over(&self, x: f64, y: f64) -> i32 {
-        self.desk.pick(x, y).map_or(-1, |s| s.body as i32)
+        self.desk.pick(x, y).filter(|s| s.body < self.desk.world.bodies.len()).map_or(-1, |s| s.body as i32)
     }
     /// Heat what is there with this many watts; 0 ends it.
     pub fn torch(&mut self, x: f64, y: f64, watts: f64) -> bool {

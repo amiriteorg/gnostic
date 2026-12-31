@@ -2,7 +2,10 @@
 //! measured indices and the room: double precision, one wavelength at a time, never looking for a lamp on purpose.
 use gnostic_engine::{World, gpu::*, room::*, vec::*};
 use gnostic_matter::*;
-use std::f64::consts::{PI, TAU};
+use std::{
+    f64::consts::{PI, TAU},
+    sync::{Mutex, MutexGuard},
+};
 
 struct Dice(u64);
 impl Dice {
@@ -207,12 +210,15 @@ fn quick(gpu: &Gpu, w: &World, c: &Camera, size: [usize; 2], samples: u32, band:
     }
     eye.light(gpu).unwrap().iter().map(|l| l[1] as f64).collect()
 }
-fn card() -> Option<Gpu> {
+/// The card, for one test at a time: Windows' own software card breaks when several programs open it at once.
+fn card() -> Option<(MutexGuard<'static, ()>, Gpu)> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let g = pollster::block_on(Gpu::alone()).ok();
     if g.is_none() {
         eprintln!("no card here: nothing was checked");
     }
-    g
+    g.map(|g| (one, g))
 }
 fn sharp(text: &str) -> World {
     let mut w = World::read(text).unwrap();
@@ -226,7 +232,7 @@ const SIZE: [usize; 2] = [64, 40];
 #[test]
 fn everything_vanishes_in_a_furnace() {
     // Bodies as warm as the room send out and throw back just what the room does: nobody could see them.
-    let Some(gpu) = card() else { return };
+    let Some((_one, gpu)) = card() else { return };
     let w = sharp(
         "room 700 K\nball 20 mm iron 700 K at -30 0\nball 20 mm gold 700 K finish mirror\ncube 16 mm silica glass 700 K at 28 0 turn 20\n\
          tube 16 x 12 x 30 mm copper 700 K at 0 30\ndisc 20 x 3 mm diamond 700 K at 0 -30\ncup 20 x 20 x 2 mm graphite 700 K at 30 30 finish rough",
@@ -246,7 +252,7 @@ fn everything_vanishes_in_a_furnace() {
 }
 #[test]
 fn a_black_ball_is_as_bright_as_planck_says() {
-    let Some(gpu) = card() else { return };
+    let Some((_one, gpu)) = card() else { return };
     for t in [900.0, 1500.0, 2500.0] {
         let w = sharp(&format!("light off\nfloating\nball 20 mm tungsten {t} K finish mirror"));
         // Straight at it, where the reflectance is that of a perpendicular look.
@@ -272,7 +278,7 @@ fn a_black_ball_is_as_bright_as_planck_says() {
 }
 #[test]
 fn x_rays_fade_by_the_measured_law() {
-    let Some(gpu) = card() else { return };
+    let Some((_one, gpu)) = card() else { return };
     let w = sharp("floating\nblock 40 x 6 x 40 mm aluminium");
     let c = Camera { eye: [0.0, -1.0, w.extent().0[2]], target: w.extent().0, wide: 1e-3, lens: 0.0 };
     for kev in [30.0, 80.0, 200.0] {
@@ -340,7 +346,7 @@ fn compare(gpu: &Gpu, name: &str, text: &str, samples: usize) {
 }
 #[test]
 fn metals_match_the_slow_tracer() {
-    let Some(gpu) = card() else { return };
+    let Some((_one, gpu)) = card() else { return };
     compare(
         &gpu,
         "metals",
@@ -350,7 +356,7 @@ fn metals_match_the_slow_tracer() {
 }
 #[test]
 fn glowing_bodies_match_the_slow_tracer() {
-    let Some(gpu) = card() else { return };
+    let Some((_one, gpu)) = card() else { return };
     compare(
         &gpu,
         "glowing",
@@ -360,7 +366,7 @@ fn glowing_bodies_match_the_slow_tracer() {
 }
 #[test]
 fn glass_matches_the_slow_tracer() {
-    let Some(gpu) = card() else { return };
+    let Some((_one, gpu)) = card() else { return };
     compare(
         &gpu,
         "glass",

@@ -68,7 +68,10 @@ function editor() {
 function facts() {
   const b = now.bodies[chosen], dl = $('#edit dl'); if (!b || !dl) return;
   const rows = [['Coldest place', degrees(b.least)], ['Hottest place', degrees(b.most)]];
-  if (Math.abs(b.lost) > .005) rows.push(['Gives to the room', `${few.format(b.lost).replace('-', '−')} W`]); if (b.liquid > .0005) rows.push(['Molten', `${whole.format(b.liquid * 100)} %`]);
+  // Only what counts: at least a hundredth of the largest.
+  const most = Math.max(.005, ...b.gives.map(g => Math.abs(g) / 100));
+  ['by radiation', 'to the air', 'by touch', 'by boiling away'].forEach((how, i) => { const g = b.gives[i]; if (Math.abs(g) > most) rows.push([`${g < 0 ? 'Gains' : 'Loses'} ${how.replace('to the air', g < 0 ? 'from the air' : 'to the air')}`, `${few.format(Math.abs(g))} W`]); });
+  if (b.liquid > .0005) rows.push(['Molten', `${whole.format(b.liquid * 100)} %`]);
   rows.push(['Weighs', b.grams < 1000 ? `${few.format(b.grams)} g` : `${few.format(b.grams / 1000)} kg`]);
   rows.push(b.fixed ? ['Moves', 'held in place'] : b.rests ? ['Moves', 'at rest'] : ['Moves', `${b.speed < .001 ? 0 : few.format(b.speed)} m/s, turns ${few.format(Math.round(b.spins * 100) / 100)}× a second`]);
   if (b.blow && b.blow.speed > .05) rows.push([`Hardest blow, on ${b.blow.on ? `the ${b.blow.on.toLowerCase()}` : 'the bench'}`, `${few.format(b.blow.speed)} m/s, ${whole.format(b.blow.back * 100)} % came back`]);

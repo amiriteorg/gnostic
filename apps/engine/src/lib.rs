@@ -34,7 +34,7 @@ pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
             });
             json!({
                 "name": b.name, "line": b.line, "material": b.part.material.id,
-                "least": n.least, "most": n.most, "mean": n.mean, "liquid": n.liquid, "lost": n.lost,
+                "least": n.least, "most": n.most, "mean": n.mean, "liquid": n.liquid, "gives": n.gives.map(|w| digits(w, 3)),
                 "at": [b.pose.at[0] * 1e3, b.pose.at[1] * 1e3],
                 "fixed": b.fixed, "rests": m.rests(i), "grams": digits(1e3 * b.part.solid.size()[0] * b.part.material.density, 3),
                 "speed": digits(len(speed), 3), "spins": digits(len(spin) / std::f64::consts::TAU, 3), "blow": blow,
@@ -44,21 +44,21 @@ pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
     json!({
         "time": d.time, "running": d.running, "speed": d.speed, "pace": d.pace, "done": d.done, "toil": digits(d.toil, 2),
         "share": share, "samples": samples, "held": held, "exposure": exposure, "boxes": d.boxes(),
-        "scale": d.scale, "room": d.world.room, "bodies": bodies,
+        "scale": d.scale, "room": d.world.room, "bench": digits(d.bench, 5), "bodies": bodies,
         "band": match d.band { Band::Light => "light", Band::Heat => "heat", Band::Xray(_) => "xray" },
         "probe": probe.and_then(|p| at(d, p)),
     })
 }
-/// What is known about one place on one body.
+/// What is known about one place on one body or on the bench.
 pub fn at(d: &Desk, s: Spot) -> Option<Value> {
-    let b = d.world.bodies.get(s.body)?;
-    let m = b.part.material;
+    let b = d.world.bodies.get(s.body);
+    let m = b.map_or(Material::stone(), |b| b.part.material);
     let t = d.kelvin(s);
     let place = d.find(s);
     let cut = |v: Option<f64>| v.map(|v| digits(v, 3));
     Some(json!({
-        "body": s.body, "line": b.line, "name": b.name, "material": m.name, "id": m.id, "formula": m.formula, "metal": m.metal,
-        "skin": b.part.skin.map(|m| m.name.clone()),
+        "body": b.map(|_| s.body), "line": b.map(|b| b.line), "name": b.map_or("Bench", |b| b.name.as_str()), "material": m.name, "id": m.id, "formula": m.formula, "metal": m.metal,
+        "skin": b.and_then(|b| b.part.skin).map(|m| m.name.clone()),
         "kelvin": t, "phase": phase(m, t, d.world.air), "apparent": d.apparent(s), "glows": digits(d.glows(s.body, t), 2),
         "conductivity": cut(m.conductivity(t)), "capacity": cut(m.heat_capacity(t)), "resistivity": cut(m.resistivity(t)),
         "density": m.density, "melts": m.melts(), "boils": m.boils(), "hottest": m.hottest(), "known": m.conducts(),

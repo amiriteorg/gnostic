@@ -10,7 +10,9 @@ struct Stage {
   spot: vec4f,
   step: vec3f, shine: f32,
   // One over how much hotter than the room the flame is.
-  fades: f32, p0: f32, p1: f32, p2: f32,
+  fades: f32,
+  // Boxes that share heat with other bodies: where their list begins, and how many there are.
+  heads: u32, shares: u32, p2: f32,
 }
 struct Cell {
   // Conduction to the neighbours: -x, +x, -y, +y, then -z, +z; per kg.
@@ -28,20 +30,17 @@ struct Cell {
 @group(0) @binding(5) var<storage, read> cells: array<Cell>;
 @group(0) @binding(6) var<storage, read> law: array<f32>;
 
-const CONTENTS = 16384u;
-const STEPS = 2025u;
-const COLD = 200.0;
-const HOT = 4248.0;
+// What other bodies bring, J/kg/s: by touch and through thin air, worked out at every stage; and by radiation, from
+// glow.wgsl. Then what arrives on the surface and what of it stays, W/m².
+@group(0) @binding(7) var<storage, read_write> extra: array<vec4f>;
+// Two rows for each box that shares heat: its number, its first tie and how many; its kilograms, m² under cover from the
+// air, and m² under cover from everything. Then two rows for each tie: the other box and its law, m², one over the
+// metres of air; metres of solid contact, and metres from the middle of both boxes to the surface.
+@group(0) @binding(8) var<storage, read> ties: array<vec4u>;
 
-fn even(at: u32, n: u32, x_: f32) -> f32 {
-  let x = min(x_, f32(n - 1u));
-  let i = min(u32(max(x, 0.0)), n - 2u);
-  let a = law[at + i];
-  return a + (law[at + i + 1u] - a) * (x - f32(i));
-}
-fn table(which: u32, kelvin: f32) -> f32 {
-  return even(S.law + CONTENTS + which * STEPS, STEPS, (kelvin - COLD) * f32(STEPS - 1u) / (HOT - COLD));
-}
+fn table(which: u32, kelvin: f32) -> f32 { return table_of(S.law, which, kelvin); }
+// Heat conduction of air after Sutherland, W/m/K.
+fn air(kelvin: f32) -> f32 { return 0.02414 * pow(kelvin / 273.15, 1.5) * (273.15 + 194.0) / (kelvin + 194.0); }
 fn last(c: u32) -> f32 { return select(change[c].y, change[c].x, S.turn == 0u); }
 
 @compute @workgroup_size(64)
@@ -52,7 +51,27 @@ fn tell(@builtin(global_invocation_id) id: vec3u) {
   var j = content[c];
   if (S.start == 0u) { j += last(c); }
   let t = even(S.law, CONTENTS, (j - S.least) * f32(CONTENTS - 1u) / (S.most - S.least));
-  state[c] = vec2f(t, table(0u, t));
+  state[c] = vec2f(t, table(FLOW, t));
+}
+
+@compute @workgroup_size(64)
+fn share(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= S.shares) { return; }
+  let head = ties[S.heads + 2u * id.x];
+  let size = bitcast<vec4f>(ties[S.heads + 2u * id.x + 1u]);
+  let t = state[head.x].x;
+  let k = conducts(S.law, t);
+  var watts = size.y * table(AIR, t) + size.z * table(LOSS, t);
+  for (var i = 0u; i < head.z; i++) {
+    let a = ties[head.y + 2u * i];
+    let b = bitcast<vec4f>(ties[head.y + 2u * i + 1u]);
+    let area = bitcast<f32>(a.z);
+    let u = state[a.x].x;
+    let q = conducts(a.y, u);
+    let gap = air(0.5 * (t + u)) * bitcast<f32>(a.w) * area + 2.0 * k * q / (k + q) * b.x;
+    watts += (u - t) * gap / (1.0 + gap * (b.y / k + b.z / q) / area);
+  }
+  extra[head.x].x = watts / size.x;
 }
 
 @compute @workgroup_size(64)
@@ -71,10 +90,10 @@ fn flow(@builtin(global_invocation_id) id: vec3u) {
   if (b.up.y > 0.0) { rate += b.up.y * (state[c + S.stride.z].y - here.y); }
   if (b.bare > 0.0) {
     let way = 0.5 / (b.bare * S.density);
-    let slope = (table(1u, here.x + 2.0) - table(1u, here.x - 2.0)) / (table(0u, here.x + 2.0) - table(0u, here.x - 2.0));
-    rate -= b.bare * table(1u, here.x) / (1.0 + max(slope * way, 0.0));
+    let slope = (table(LOSS, here.x + 2.0) - table(LOSS, here.x - 2.0)) / (table(FLOW, here.x + 2.0) - table(FLOW, here.x - 2.0));
+    rate -= b.bare * table(LOSS, here.x) / (1.0 + max(slope * way, 0.0));
   }
-  rate += table(2u, here.x) / S.density;
+  rate += table(GAIN, here.x) / S.density + extra[c].x + extra[c].y;
   if (S.shine > 0.0 && b.bare > 0.0) {
     let p = vec3f(vec3u(id.x % S.stride.y, (id.x % S.stride.z) / S.stride.y, id.x / S.stride.z)) + 0.5;
     let d = p * S.step - S.spot.xyz;

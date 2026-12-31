@@ -6,6 +6,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod window {
     use gnostic_engine::{desk::*, gpu::*};
+    use gnostic_matter::Material;
     use std::sync::Arc;
     use winit::{
         application::ApplicationHandler,
@@ -77,13 +78,13 @@ mod window {
             if self.told.elapsed().as_secs_f64() > 0.25 {
                 self.told = std::time::Instant::now();
                 let what = o.desk.pick(self.at[0], self.at[1]).map(|s| {
-                    let b = &o.desk.world.bodies[s.body];
+                    let b = o.desk.world.bodies.get(s.body);
                     let t = o.desk.kelvin(s);
                     format!(
                         ": {} {:.0} °C, {}",
-                        b.name,
+                        b.map_or("Bench", |b| b.name.as_str()),
                         celsius(t),
-                        phase(b.part.material, t, o.desk.world.air)
+                        phase(b.map_or(Material::stone(), |b| b.part.material), t, o.desk.world.air)
                     )
                 });
                 let title = format!(

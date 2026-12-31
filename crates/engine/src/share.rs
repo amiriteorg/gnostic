@@ -1,0 +1,405 @@
+//! Heat that things hand to each other where they lie close together.
+//!
+//! Two surfaces that touch do so only at the tips of their roughness. Between them lies air, a few thousandths of a
+//! millimetre of it, and in a room nearly all heat takes that way. How thick it is follows from how rough both surfaces are
+//! and, where they bend away from each other, from their shapes. Farther out the same air belongs to nobody, and what a
+//! surface loses to it is already part of [`crate::heat::still_air`]; in between, one passes into the other.
+//!
+//! What bodies radiate at each other is worked out on the card, in `gpu/glow.wgsl`.
+use crate::{
+    heat::{Grid, air, over_plate, still_air},
+    shape::Solid,
+    vec::*,
+    world::{Body, World},
+};
+use gnostic_matter::Material;
+use std::collections::HashMap;
+
+/// How closely two boxes of different bodies hang together.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tie {
+    /// Numbers of both boxes, counted through all bodies.
+    pub boxes: [u32; 2],
+    /// m² that face each other.
+    pub area: f64,
+    /// One over the thickness of the air between them, on average, in 1/m.
+    pub thin: f64,
+    /// Metres that, times how well both solids conduct, make up what goes through the places where they really touch.
+    pub pressed: f64,
+    /// Metres from the middle of each box to its surface.
+    pub way: [f64; 2],
+}
+/// Surface that lies under something else.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Cover {
+    pub cell: u32,
+    /// m² that lose nothing to the open air, and m² that lose nothing at all.
+    pub air: f64,
+    pub all: f64,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shared {
+    pub ties: Vec<Tie>,
+    pub covers: Vec<Cover>,
+}
+/// W/K between two boxes at these temperatures, whose materials conduct this well.
+pub fn conductance(t: &Tie, kelvin: [f64; 2], k: [f64; 2]) -> f64 {
+    let both = 2.0 * k[0] * k[1] / (k[0] + k[1]);
+    let gap = air(0.5 * (kelvin[0] + kelvin[1])).0 * t.thin * t.area + both * t.pressed;
+    let way = (t.way[0] / k[0] + t.way[1] / k[1]) / t.area;
+    gap / (1.0 + way * gap)
+}
+
+/// Farther than this no air is counted as lying between two things.
+const FAR: f64 = 8e-3;
+/// Deeper than this inside each other, two things are one piece.
+const ONE: f64 = 2e-5;
+/// Pressure over hardness where something light rests on something else; what follows from it depends on it very little.
+const LIGHT: f64 = 1e-6;
+/// Roughness of the bench, as the instruments see it.
+pub const HONED: f64 = 0.22;
+
+/// Slope and height in metres of a surface's unevenness, from how it spreads light. The two belong together as Antonetti,
+/// White and Simons found (1993): slope = 0.124 (height in µm)^0.743.
+pub fn uneven(rough: f64) -> [f64; 2] {
+    // From the width of the spread to the mean slope of a random surface.
+    let slope = 0.564 * rough;
+    [slope.max(0.007), 1e-6 * (slope / 0.124).powf(1.0 / 0.743).clamp(0.02, 10.0)]
+}
+/// How thick a layer of air between two flat surfaces would let as much heat through as the one between two rough ones that
+/// touch, in metres. `height` is that of both together, `share` the pressure over the hardness, `bar` the pressure of the
+/// air. After Song and Yovanovich, J. Thermophysics 2, 43 (1988).
+pub fn apart(height: f64, share: f64, kelvin: f64, bar: f64) -> f64 {
+    // 0.8 to 0.85 was measured for nitrogen on steel and other metals as they come.
+    const TAKES: f64 = 0.85;
+    // 0.067 µm between two hits at 20 °C, and farther the thinner and hotter the air.
+    let free = 0.067e-6 / bar * (kelvin / 293.15) * (1.0 + 110.4 / 293.15) / (1.0 + 110.4 / kelvin);
+    let jump = 2.0 * (2.0 - TAKES) / TAKES * (2.0 * 1.4 / 2.4) / 0.71 * free;
+    // So far from each other that only this share of the peaks reaches across.
+    let middle = height * 2f64.sqrt() * 0.9638 * (-(5.589 * share).ln()).sqrt() + jump;
+    // Where they come closer the air lets through more than it lets through less elsewhere.
+    let s = (height / middle).powi(2);
+    middle / (1.0 + s + 3.0 * s * s)
+}
+/// One over the thickness of a solid layer that would let as much heat through as the peaks that touch: 1.25 slope / height
+/// × share^0.95 (Yovanovich).
+pub fn peaks(slope: f64, height: f64, share: f64) -> f64 {
+    1.25 * slope / height * share.powf(0.95)
+}
+
+/// One of the things on the bench, or the bench, as this module needs it.
+#[derive(Clone, Copy)]
+pub struct Piece<'a> {
+    /// None for the bench.
+    pub solid: Option<&'a Solid>,
+    pub grid: &'a Grid,
+    /// Number of its first box among those of all bodies.
+    pub first: u32,
+    pub pose: Pose,
+    pub material: &'static Material,
+    pub kelvin: f64,
+    pub rough: f64,
+    /// Metres of still air around it that its warmth has to cross.
+    pub film: f64,
+}
+impl<'a> Piece<'a> {
+    pub fn of(b: &'a Body, grid: &'a Grid, first: u32, kelvin: f64, w: &World) -> Self {
+        let film = if w.air { air(0.5 * (kelvin + w.room)).0 / still_air(b, kelvin, w.room) } else { 0.0 };
+        Self {
+            solid: Some(&b.part.solid),
+            grid,
+            first,
+            pose: b.pose,
+            material: b.part.material,
+            kelvin,
+            rough: b.part.rough,
+            film,
+        }
+    }
+    pub fn bench(grid: &'a Grid, first: u32, kelvin: f64, w: &World) -> Self {
+        let film =
+            if w.air { air(0.5 * (kelvin + w.room)).0 / over_plate(0.05, kelvin, w.room) } else { 0.0 };
+        Self {
+            solid: None,
+            grid,
+            first,
+            pose: Pose::default(),
+            material: Material::stone(),
+            kelvin,
+            rough: HONED,
+            film,
+        }
+    }
+    /// Middle and reach in the room.
+    fn ball(&self) -> (V, f64) {
+        self.solid.map_or(([0.0; 3], f64::INFINITY), |s| {
+            (self.pose.outer(mul(add(s.lo, s.hi), 0.5)), 0.5 * len(sub(s.hi, s.lo)))
+        })
+    }
+    fn way(&self, cell: usize) -> f64 {
+        let b = &self.grid.boxes[cell];
+        0.5 * b.fill * self.grid.volume() / (b.bare + b.driven).max(1e-30)
+    }
+    /// The box of the bench or a body at a place in the room.
+    fn at(&self, p: V) -> Option<usize> {
+        if self.solid.is_none() {
+            let g = self.grid;
+            if (0..2).any(|k| p[k] < g.lo[k] || p[k] > g.lo[k] + g.step[k] * g.n[k] as f64) {
+                return None;
+            }
+            return g.near([p[0], p[1], 0.0]);
+        }
+        self.grid.near(self.pose.inner(p))
+    }
+}
+/// Of two things, the one with the finer boxes looks for the other.
+fn looks(all: &[Piece], i: usize, j: usize) -> bool {
+    if all[i].solid.is_none() || all[j].solid.is_none() {
+        return all[j].solid.is_none();
+    }
+    let (a, b) = (all[i].grid.volume(), all[j].grid.volume());
+    a < b || a == b && i < j
+}
+/// How far heat finds its way through the air from one to the other.
+pub fn reach(a: &Piece, b: &Piece) -> f64 {
+    (2.0 * a.film.min(b.film)).clamp(ONE, FAR)
+}
+/// Whose surfaces may be close enough to `i` to matter: what `i` has to look at.
+pub fn around(all: &[Piece], i: usize) -> Vec<usize> {
+    let (at, r) = all[i].ball();
+    if all[i].solid.is_none() {
+        return vec![];
+    }
+    (0..all.len())
+        .filter(|j| *j != i)
+        .filter(|j| {
+            let far = reach(&all[i], &all[*j]);
+            match all[*j].solid {
+                None => at[2] - r < far,
+                Some(_) => {
+                    let (b, s) = all[*j].ball();
+                    len(sub(at, b)) < r + s + far
+                }
+            }
+        })
+        .collect()
+}
+
+/// Everything that body `i` shares with those that it has to look for. `near` comes from [`around`].
+pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
+    let me = &all[i];
+    let Some(own) = me.solid else { return Shared::default() };
+    if !near.iter().any(|j| looks(all, i, *j)) {
+        return Shared::default();
+    }
+    struct Other {
+        j: usize,
+        reach: f64,
+        rest: f64,
+        mine: bool,
+    }
+    let others: Vec<Other> = near
+        .iter()
+        .map(|j| {
+            let o = &all[*j];
+            Other {
+                j: *j,
+                reach: reach(me, o),
+                rest: apart(
+                    uneven(me.rough)[1].hypot(uneven(o.rough)[1]),
+                    LIGHT,
+                    0.5 * (me.kelvin + o.kelvin),
+                    1.0,
+                ),
+                mine: looks(all, i, *j),
+            }
+        })
+        .collect();
+    // The closest thing before a place of this body's surface: which, how far, and where. Places are the body's own.
+    let before = |p: V, n: V| -> Option<(usize, f64, V)> {
+        let (at, out) = (me.pose.outer(p), me.pose.outer_way(n));
+        let mut best: Option<(usize, f64, V)> = None;
+        for (k, o) in others.iter().enumerate() {
+            let most = best.map_or(o.reach, |b| b.1.min(o.reach));
+            let other = &all[o.j];
+            let gap = match other.solid {
+                None => (out[2] < -0.2).then(|| (at[2] / -out[2]).max(0.0)),
+                Some(s) => {
+                    let (q, d) = (other.pose.inner(at), other.pose.inner_way(out));
+                    if (0..3).any(|a| q[a] < s.lo[a] - most || q[a] > s.hi[a] + most) {
+                        continue;
+                    }
+                    let start = mad(q, d, -ONE);
+                    if s.holds(start) && s.holds(q) {
+                        Some(-1.0)
+                    } else {
+                        s.meet(start, d, 0.0, false)
+                            .filter(|m| dot(m.normal, d) < -0.2)
+                            .map(|m| (m.t - ONE).max(0.0))
+                    }
+                }
+            };
+            if let Some(g) = gap.filter(|g| *g < most) {
+                best = Some((k, g, mad(at, out, g.max(0.0))));
+            }
+        }
+        best
+    };
+    let mut ties: HashMap<(u32, u32), Tie> = HashMap::new();
+    let mut covers: HashMap<u32, Cover> = HashMap::new();
+    for p in &me.grid.skin {
+        let Some((_, first, _)) = before(p.at, p.out) else { continue };
+        let wide = p.area.sqrt();
+        // Close to a touch the air gets thinner so fast that one look is not enough.
+        const N: usize = 4;
+        let spots: Vec<V> = if first >= 0.0 && first < wide {
+            let (u, v) = frame(p.out);
+            let side = own.side(p.side);
+            (0..N * N)
+                .map(|s| [(s % N) as f64, (s / N) as f64].map(|x| ((x + 0.5) / N as f64 - 0.5) * wide))
+                .filter_map(|[a, b]| {
+                    let mut q = mad(mad(p.at, u, a), v, b);
+                    for _ in 0..3 {
+                        let g = side.gradient(q);
+                        q = mad(q, p.out, -side.value(q) / dot(g, p.out));
+                    }
+                    own.holds(mad(q, p.out, -1e-6)).then_some(q)
+                })
+                .collect()
+        } else {
+            vec![]
+        };
+        let spots = if spots.is_empty() { vec![p.at] } else { spots };
+        let w = p.area / spots.len() as f64;
+        for q in spots {
+            let Some((k, gap, there)) = before(q, p.out) else { continue };
+            let o = &others[k];
+            let other = &all[o.j];
+            if !o.mine {
+                continue;
+            }
+            let Some(cell) = other.at(there) else { continue };
+            let boxes = [me.first + p.cell as u32, other.first + cell as u32];
+            let share = (1.0 - gap.max(0.0) / o.reach).clamp(0.0, 1.0);
+            let t = ties.entry((boxes[0], boxes[1])).or_insert(Tie {
+                boxes,
+                way: [me.way(p.cell), other.way(cell)],
+                ..Default::default()
+            });
+            t.area += w;
+            if gap < 0.0 {
+                // One piece: as if a thousandth of a millimetre of solid lay between them.
+                t.pressed += w * 1e6;
+            } else if other.film > 0.0 {
+                t.thin += w * share / (gap + o.rest);
+            }
+            for b in boxes {
+                let c = covers.entry(b).or_insert(Cover { cell: b, ..Default::default() });
+                if gap < 0.0 { c.all += w } else { c.air += w * share }
+            }
+        }
+    }
+    for t in ties.values_mut() {
+        t.thin /= t.area;
+    }
+    let mut out = Shared { ties: ties.into_values().collect(), covers: covers.into_values().collect() };
+    out.ties.sort_unstable_by_key(|t| t.boxes);
+    out.covers.sort_unstable_by_key(|c| c.cell);
+    out
+}
+/// What goes through the spots where the tips of two rough surfaces are pressed into each other with this many newtons,
+/// nearly the same however large the surfaces are.
+pub fn press(all: &[Piece], i: usize, j: usize, at: V, newton: f64) -> Option<Tie> {
+    let (a, b) = (&all[i], &all[j]);
+    let hard = |p: &Piece| if p.solid.is_none() { Some(8e9) } else { p.material.hardness(p.kelvin, false) };
+    let soft = hard(a)?.min(hard(b)?).max(1e6);
+    let [u, v] = [a, b].map(|p| uneven(p.rough));
+    let cells = [a.at(at)?, b.at(at)?];
+    let face = |p: &Piece| p.grid.volume().powf(2.0 / 3.0);
+    Some(Tie {
+        boxes: [a.first + cells[0] as u32, b.first + cells[1] as u32],
+        area: face(a).min(face(b)),
+        thin: 0.0,
+        pressed: peaks(u[0].hypot(v[0]), u[1].hypot(v[1]), LIGHT) / LIGHT * newton / soft,
+        way: [a.way(cells[0]), b.way(cells[1])],
+    })
+}
+
+/// What all bodies share, kept up to date while they move about.
+#[derive(Default)]
+pub struct Watch {
+    seen: Vec<Option<Seen>>,
+    turn: usize,
+}
+struct Seen {
+    near: Vec<usize>,
+    poses: Vec<Pose>,
+    kelvin: Vec<f64>,
+    rests: bool,
+    shared: Shared,
+}
+impl Watch {
+    /// Look again wherever something moved or became much warmer, one body after another for as long as `more` says.
+    /// `pushes` are the places where bodies press on each other, with the force in N; the bench has the last number.
+    /// `true` if anything is different now.
+    pub fn update(
+        &mut self,
+        all: &[Piece],
+        rests: &[bool],
+        pushes: &[([usize; 2], V, f64)],
+        mut more: impl FnMut() -> bool,
+    ) -> bool {
+        self.seen.resize_with(all.len(), || None);
+        let mut changed = false;
+        for _ in 0..all.len() {
+            let i = self.turn % all.len();
+            let near: Vec<usize> = around(all, i).into_iter().filter(|j| looks(all, i, *j)).collect();
+            let still = near.is_empty() || rests.get(i).copied().unwrap_or(true);
+            let group = || std::iter::once(i).chain(near.iter().copied()).map(|j| &all[j]);
+            let same = self.seen[i].as_ref().is_some_and(|s| {
+                s.near == near
+                    && s.rests == still
+                    && group().zip(&s.poses).all(|(p, q)| {
+                        // Seen again only if some place of it moved by more than a thousandth of a millimetre.
+                        let turned = (0..3).map(|k| len(sub(p.pose.axes[k], q.axes[k]))).fold(0.0, f64::max);
+                        let r = p.solid.map_or(0.0, |_| p.ball().1);
+                        len(sub(p.pose.at, q.at)) + r * turned < 1e-6
+                    })
+                    && group().zip(&s.kelvin).all(|(p, k)| (p.kelvin / k - 1.0).abs() < 0.12)
+            });
+            if !same {
+                // Everything around it may stand in the way, also what it does not look for itself.
+                let mut shared = find(all, i, &around(all, i));
+                if still {
+                    for (pair, at, newton) in pushes.iter().filter(|p| p.0.contains(&i)) {
+                        let j = if pair[0] == i { pair[1] } else { pair[0] };
+                        if j < all.len() && looks(all, i, j) {
+                            shared.ties.extend(press(all, i, j, *at, *newton));
+                        }
+                    }
+                }
+                changed |= self.seen[i].as_ref().map_or(shared != Shared::default(), |s| s.shared != shared);
+                self.seen[i] = Some(Seen {
+                    poses: group().map(|p| p.pose).collect(),
+                    kelvin: group().map(|p| p.kelvin).collect(),
+                    near,
+                    rests: still,
+                    shared,
+                });
+            }
+            self.turn += 1;
+            if !same && !more() {
+                break;
+            }
+        }
+        changed
+    }
+    pub fn all(&self) -> Shared {
+        let mut out = Shared::default();
+        for s in self.seen.iter().flatten() {
+            out.ties.extend(&s.shared.ties);
+            out.covers.extend(&s.shared.covers);
+        }
+        out
+    }
+}

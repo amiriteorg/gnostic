@@ -111,6 +111,39 @@ impl Material {
             sources: Sources::default(),
         }))
     }
+    /// The stone of the bench: Westerly granite. Heat conduction after Morgan and West, ORNL/TM-7052 (1980), measured from
+    /// 370 to 533 K; heat capacity after Robertson and Hemingway, USGS Open-File Report 95-622 (1995), measured to 1000 K and
+    /// kept from there on. To heat radiation it is black.
+    pub fn stone() -> &'static Material {
+        static STONE: OnceLock<Material> = OnceLock::new();
+        STONE.get_or_init(|| {
+            let cp = |t: f64| {
+                let t = t.min(1000.0);
+                1e3 * (2.293_54 - 1.9986e-4 * t + 2.0526e4 / (t * t) - 29.3049 / t.sqrt())
+            };
+            let rows = (0..=66).map(|i| 150.0 + 20.0 * i as f64);
+            let mut sum = 0.0;
+            let mut heat: Vec<[f64; 2]> = rows
+                .clone()
+                .map(|t| {
+                    let row = [t, sum];
+                    sum += (0..20).map(|k| cp(t + 0.5 + k as f64)).sum::<f64>();
+                    row
+                })
+                .collect();
+            let room = along(&heat, ROOM);
+            heat.iter_mut().for_each(|r| r[1] -= room);
+            Material {
+                id: "stone".into(),
+                name: "Granite".into(),
+                density: 2640.0,
+                enthalpy: Some(heat),
+                phases: vec![("solid".into(), 1.0, 1470.0)],
+                conductivity: Some(rows.map(|t| [t, 1.157 + 450.1 / t]).collect()),
+                ..Self::ideal(1.0, 1.0, 1.0, None).clone()
+            }
+        })
+    }
     /// By id, name or formula.
     pub fn find(word: &str) -> Option<&'static Material> {
         let w = word.to_lowercase();

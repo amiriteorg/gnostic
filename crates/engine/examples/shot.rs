@@ -1,4 +1,5 @@
 //! One picture of a world in a text file: `shot WORLD OUT.png [light|heat|xray] [seconds] [samples] [WxH] [cut]`
+//! Here every body cools for itself; what they pass on to each other is worked out in `desk.rs`.
 use gnostic_engine::{World, gpu::*, vec::*};
 
 fn main() -> Result<(), String> {
@@ -32,8 +33,12 @@ fn main() -> Result<(), String> {
             let all = state[a..a + f.grid.boxes.len()].iter().map(|s| s[0]).filter(|t| *t > 0.0);
             let (lo, hi, sum, n) =
                 all.fold((f32::MAX, 0.0f32, 0.0, 0.0), |q, t| (q.0.min(t), q.1.max(t), q.2 + t, q.3 + 1.0));
-            eprintln!("{:<20} {lo:.0} to {hi:.0} K, {:.0} on average", w.bodies[i].name, sum / n);
-            eye.hottest[i] = hi as f64;
+            // The bench comes last.
+            let name = w.bodies.get(i).map_or("Bench", |b| &b.name);
+            eprintln!("{name:<20} {lo:.0} to {hi:.0} K, {:.0} on average", sum / n);
+            if let Some(most) = eye.hottest.get_mut(i) {
+                *most = hi as f64;
+            }
         }
     }
     let mut camera = Camera::of(&w);

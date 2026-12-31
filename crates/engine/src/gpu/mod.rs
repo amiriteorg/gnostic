@@ -1,10 +1,12 @@
 //! The engine on a graphics card.
 mod eye;
 mod fetch;
+mod glow;
 mod heat;
 
 pub use eye::*;
 pub use fetch::*;
+pub use glow::*;
 pub use heat::*;
 
 /// The card. Copies stand for the same one.

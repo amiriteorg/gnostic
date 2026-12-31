@@ -6,6 +6,7 @@ pub mod heat;
 pub mod motion;
 pub mod room;
 pub mod shape;
+pub mod share;
 pub mod vec;
 pub mod world;
 
