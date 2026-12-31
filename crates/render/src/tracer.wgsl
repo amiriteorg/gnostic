@@ -1148,7 +1148,6 @@ fn kept_of(size: f32, spread: f32) -> f32 {
     if spread <= 0.0 { return 1.0; }
     return smoothstep(0.0, 1.0, (size / spread - 1.0) / 2.0);
 }
-const PITTED = 0.78;
 const DEEP = vec3f(0.045, 0.05, 0.04);
 const SHALLOW = 22e-6;
 const RESIN = vec3f(0.32, 0.225, 0.095);
@@ -1166,6 +1165,7 @@ fn askew(p: vec3f) -> vec3f {
 }
 const BALLS = array<f32, 5>(64e-6, 41e-6, 26e-6, 16e-6, 9.5e-6);
 const BALL = vec3f(0.062, 0.063, 0.066);
+const BINDER = vec3f(0.0075, 0.0072, 0.007);
 const COVERS = 0.096;
 const DOTS = 3.6e-6;
 const CROWD = 75e-6;
@@ -1249,7 +1249,7 @@ fn finish(k: u32, solid: u32, at: vec3f, n: vec3f, cut: bool, spread: f32) -> Fa
         }
     }
     if m.pattern == 3u && cut && kind == 3u {
-        var here = matters[k].a;
+        var here = BINDER;
         for (var i = 0u; i < 5u; i++) {
             var sizes = BALLS;
             let size = sizes[i];
@@ -1290,7 +1290,7 @@ fn finish(k: u32, solid: u32, at: vec3f, n: vec3f, cut: bool, spread: f32) -> Fa
 fn body(m: Matter) -> vec3f {
     switch m.kind {
         case 0u, 3u: { return m.a; }
-        case 1u: { return PITTED * metal(1.0, m.a, m.b); }
+        case 1u: { return metal(1.0, m.a, m.b); }
         default: { return DEEP; }
     }
 }

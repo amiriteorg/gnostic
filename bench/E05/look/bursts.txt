@@ -1,0 +1,101 @@
+Whole frames of source ef2633b1 (commit 897346c) and 3e4243f4 in turns, bursts of 6 frames in the order A B B A, 48 bursts a side while
+moving and 16 at rest. Milliseconds of A and B, then B over A. Other programs were using the card, so only the ratios count.
+'others': the share of the card that other programs took during the row; programs that ended within it are not counted.
+
+# A = before, B = now
+Board                    moving   least   5.72   5.74 ratio 1.004 | median   6.25   6.28 ratio 1.004 | others   0 %
+Board                    at rest  least  13.05  13.05 ratio 1.000 | median  13.16  13.12 ratio 0.997 | others   0 %
+Chip and capacitors      moving   least  10.15  10.22 ratio 1.007 | median  10.85  10.81 ratio 0.997 | others   6 %
+Chip and capacitors      at rest  least  33.87  34.07 ratio 1.006 | median  34.64  34.85 ratio 1.006 | others   4 %
+Edge connector           moving   least   7.28   7.31 ratio 1.004 | median   7.94   7.96 ratio 1.003 | others   8 %
+Edge connector           at rest  least  20.43  20.41 ratio 0.999 | median  21.02  21.20 ratio 1.009 | others   1 %
+Supply pad               moving   least  10.41  10.66 ratio 1.024 | median  12.44  12.46 ratio 1.002 | others   0 %
+Supply pad               at rest  least  37.73  37.93 ratio 1.005 | median  38.96  39.32 ratio 1.009 | others   8 %
+Via                      moving   least   8.02   8.11 ratio 1.011 | median   9.08   9.11 ratio 1.003 | others   0 %
+Via                      at rest  least  36.81  36.97 ratio 1.004 | median  39.09  39.29 ratio 1.005 | others  24 %
+Return plane from below  moving   least   6.13   6.09 ratio 0.994 | median   6.39   6.40 ratio 1.002 | others   0 %
+Return plane from below  at rest  least  16.36  16.30 ratio 0.996 | median  16.61  16.54 ratio 0.995 | others   0 %
+Package contact          moving   least   9.00   9.12 ratio 1.013 | median  10.65  10.96 ratio 1.029 | others  10 %
+Package contact          at rest  least  46.04  46.48 ratio 1.009 | median  52.05  53.87 ratio 1.035 | others   0 %
+Memory array             moving   least   5.24   5.10 ratio 0.974 | median   5.65   5.62 ratio 0.995 | others   0 %
+Memory array             at rest  least   8.49   8.49 ratio 1.000 | median   8.85   8.83 ratio 0.998 | others   0 %
+Memory cell              moving   least   6.52   6.60 ratio 1.012 | median   7.03   7.04 ratio 1.001 | others   0 %
+Memory cell              at rest  least  17.79  17.62 ratio 0.990 | median  18.18  18.18 ratio 1.000 | others   0 %
+
+# Sides swapped: A = now, B = before
+Package contact          moving   least   9.71   9.60 ratio 0.989 | median  10.42  10.28 ratio 0.987 | others   0 %
+Package contact          at rest  least  46.83  46.21 ratio 0.987 | median  47.63  46.94 ratio 0.986 | others   0 %
+
+# Control: before against before
+Board                    moving   least   6.07   5.94 ratio 0.978 | median   6.91   6.94 ratio 1.003 | others   0 %
+Board                    at rest  least  14.08  14.07 ratio 0.999 | median  14.50  14.48 ratio 0.998 | others   0 %
+Chip and capacitors      moving   least  11.20  11.21 ratio 1.001 | median  11.76  11.74 ratio 0.998 | others  15 %
+Chip and capacitors      at rest  least  37.93  37.69 ratio 0.994 | median  39.58  39.91 ratio 1.008 | others  77 %
+Edge connector           moving   least   7.24   7.15 ratio 0.988 | median   8.40   8.41 ratio 1.001 | others  24 %
+Edge connector           at rest  least  20.39  20.44 ratio 1.002 | median  21.50  21.54 ratio 1.002 | others  58 %
+Supply pad               moving   least   9.88   9.90 ratio 1.002 | median  11.04  10.98 ratio 0.994 | others  28 %
+Supply pad               at rest  least  35.19  35.20 ratio 1.000 | median  37.04  37.12 ratio 1.002 | others  78 %
+Via                      moving   least   7.26   7.32 ratio 1.008 | median   8.95   9.03 ratio 1.009 | others  36 %
+Via                      at rest  least  36.66  36.82 ratio 1.004 | median  38.64  38.63 ratio 1.000 | others  78 %
+Return plane from below  moving   least   6.72   6.93 ratio 1.032 | median   8.42   8.35 ratio 0.991 | others  32 %
+Return plane from below  at rest  least  16.64  16.61 ratio 0.999 | median  19.22  19.00 ratio 0.989 | others   0 %
+Package contact          moving   least   8.95   8.92 ratio 0.997 | median  10.09   9.93 ratio 0.985 | others   0 %
+Package contact          at rest  least  45.38  45.12 ratio 0.994 | median  45.79  45.68 ratio 0.998 | others   0 %
+Memory array             moving   least   5.03   4.99 ratio 0.991 | median   5.32   5.31 ratio 0.999 | others   0 %
+Memory array             at rest  least   7.97   8.05 ratio 1.010 | median   8.26   8.29 ratio 1.003 | others   0 %
+Memory cell              moving   least   6.21   6.29 ratio 1.012 | median   6.62   6.58 ratio 0.994 | others   0 %
+Memory cell              at rest  least  17.28  17.32 ratio 1.002 | median  17.73  17.68 ratio 0.997 | others   0 %
+
+# First round, A = before, B = now; its last stops are in the next block
+Board                    moving   least   6.08   6.33 ratio 1.042 | median  10.24  10.25 ratio 1.001 | others not recorded
+Board                    at rest  least  13.94  13.80 ratio 0.990 | median  19.95  19.75 ratio 0.990 | others not recorded
+Chip and capacitors      moving   least  11.20  11.22 ratio 1.002 | median  15.99  16.00 ratio 1.001 | others not recorded
+Chip and capacitors      at rest  least  35.77  36.04 ratio 1.007 | median  41.06  41.72 ratio 1.016 | others not recorded
+Edge connector           moving   least   7.13   7.05 ratio 0.988 | median  11.04  11.20 ratio 1.014 | others not recorded
+Edge connector           at rest  least  19.57  19.38 ratio 0.990 | median  25.11  25.14 ratio 1.001 | others not recorded
+Supply pad               moving   least   9.41   9.37 ratio 0.996 | median   9.62   9.61 ratio 0.999 | others not recorded
+Supply pad               at rest  least  33.69  33.78 ratio 1.003 | median  33.81  33.92 ratio 1.003 | others not recorded
+Via                      moving   least   6.81   6.89 ratio 1.011 | median   7.22   7.25 ratio 1.003 | others not recorded
+Via                      at rest  least  34.39  34.66 ratio 1.008 | median  34.67  34.92 ratio 1.007 | others not recorded
+Return plane from below  moving   least   6.44   6.42 ratio 0.997 | median   6.83   6.84 ratio 1.002 | others not recorded
+Return plane from below  at rest  least  16.44  16.36 ratio 0.995 | median  16.76  16.67 ratio 0.995 | others not recorded
+
+# First round, continued. A fault in the script lost the raw data of these three stops, the printed lines are kept
+Package contact          moving   least   9.12   9.21 ratio 1.010 | median   9.82   9.95 ratio 1.013 | others not recorded
+Package contact          at rest  least  44.87  45.64 ratio 1.017 | median  45.43  46.07 ratio 1.014 | others not recorded
+Memory array             moving   least   4.95   4.89 ratio 0.988 | median   5.26   5.22 ratio 0.992 | others not recorded
+Memory array             at rest  least   7.51   7.55 ratio 1.005 | median   7.94   7.92 ratio 0.998 | others not recorded
+Memory cell              moving   least   5.72   5.69 ratio 0.994 | median   5.89   5.87 ratio 0.998 | others not recorded
+Memory cell              at rest  least  16.85  16.72 ratio 0.992 | median  16.99  16.84 ratio 0.992 | others not recorded
+
+# Trial before that, 16 bursts a side while moving: the least time scattered too much, so the number was raised to 48
+Board                    moving   least ratio 0.721 | median ratio 0.947
+Chip and capacitors      moving   least ratio 1.241 | median ratio 1.005
+
+# On a quiet card, the two cut views at rest: 32 bursts a side, others at most 1 %. Which line of the shader makes them slower?
+# 'resin back': the new build, with the colour of the cut resin read from the table of materials again. 'copper back': the new build, with
+# copper under the mask losing 22 % again. A is always the first name.
+before -> now            Via              least  34.98  35.16 ratio 1.005 | median  36.81  37.20 ratio 1.011
+before -> now            Package contact  least  45.85  46.13 ratio 1.006 | median  46.33  46.65 ratio 1.007
+now -> before            Via              least  34.98  34.76 ratio 0.994 | median  36.21  35.92 ratio 0.992
+now -> before            Package contact  least  45.64  45.28 ratio 0.992 | median  46.29  46.10 ratio 0.996
+before -> resin back     Via              least  34.84  34.79 ratio 0.999 | median  35.90  35.93 ratio 1.001
+before -> resin back     Package contact  least  45.55  45.58 ratio 1.001 | median  46.06  46.13 ratio 1.002
+resin back -> before     Via              least  34.78  34.75 ratio 0.999 | median  35.94  35.95 ratio 1.000
+resin back -> before     Package contact  least  45.35  45.28 ratio 0.998 | median  45.84  45.86 ratio 1.000
+before -> copper back    Via              least  34.76  34.87 ratio 1.003 | median  36.03  35.99 ratio 0.999
+before -> copper back    Package contact  least  45.39  45.56 ratio 1.004 | median  45.81  45.97 ratio 1.004
+copper back -> before    Via              least  34.81  34.89 ratio 1.002 | median  36.04  35.98 ratio 0.998
+copper back -> before    Package contact  least  45.67  45.66 ratio 1.000 | median  46.18  46.16 ratio 1.000
+before -> before         Via              least  34.79  34.81 ratio 1.001 | median  35.73  35.70 ratio 0.999
+before -> before         Package contact  least  45.38  45.33 ratio 0.999 | median  45.94  45.80 ratio 0.997
+before -> before         Via              least  34.74  34.71 ratio 0.999 | median  36.07  36.07 ratio 1.000
+before -> before         Package contact  least  45.57  45.48 ratio 0.998 | median  46.09  46.02 ratio 0.998
+now -> resin back        Via              least  34.99  34.74 ratio 0.993 | median  38.65  38.60 ratio 0.999
+now -> resin back        Package contact  least  45.90  45.38 ratio 0.989 | median  46.63  46.10 ratio 0.988
+resin back -> now        Via              least  34.76  34.88 ratio 1.004 | median  35.73  35.88 ratio 1.004
+resin back -> now        Package contact  least  45.39  45.56 ratio 1.004 | median  45.74  45.93 ratio 1.004
+now -> copper back       Via              least  35.13  35.14 ratio 1.000 | median  36.03  35.92 ratio 0.997
+now -> copper back       Package contact  least  45.61  45.58 ratio 0.999 | median  46.12  45.97 ratio 0.997
+copper back -> now       Via              least  35.16  35.28 ratio 1.004 | median  35.65  35.96 ratio 1.009
+copper back -> now       Package contact  least  45.73  45.84 ratio 1.002 | median  46.12  46.30 ratio 1.004

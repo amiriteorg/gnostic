@@ -59,8 +59,9 @@ pub struct How {
     pub aside: bool,
     pub watch: Option<Watch>,
 }
-/// The window and what is drawn on in it.
+/// A picture to draw on that the screen has given back, and since when.
 type Free = (wgpu::SurfaceTexture, Instant);
+/// The window and what is drawn on in it.
 /// The surface and the painter are never given back. A driver may still be translating the light shaders, the first or a
 /// faster version of them, and giving the card back waits until that is done, a minute and more. The program ends right
 /// after its window, and the system tidies up.

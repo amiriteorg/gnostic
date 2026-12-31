@@ -71,8 +71,8 @@ With `--read-for 1.5` reading the run takes one and a half seconds longer. A mac
   colour".
 - **The bit that was read** leaves the board at the stop "Edge connector". Its card says what it is, when it arrives, how
   long the way took, and what of that is assumed.
-- Click a part and its card says what it is, why it looks that way, and which of its surfaces were measured, taken from a
-  data sheet or chosen.
+- Click a part and its card says what it is, why it looks that way, and which of its surfaces were measured, fitted to
+  measurements, taken from a data sheet or chosen.
 
 What is drawn for the eye is a separate set of solids. No solver reads it.
 
@@ -95,7 +95,7 @@ What is drawn for the eye is a separate set of solids. No solver reads it.
 `gnostic-cli picture chip --size 1600x1000 --samples 8192 --out FILE` draws one stop without a window; `--plain` draws the
 solids that the solvers use instead of the ones made for the eye, and `--across 6e-6` goes in until the picture is that many
 metres wide. `gnostic-cli surfaces` prints where the look of every
-surface comes from: measured, from a data sheet, calculated, or chosen. The app shows the same list under "About".
+surface comes from: measured, fitted to measurements, from a data sheet, calculated, or chosen. The app shows the same list under "About".
 
 GitHub runs a part of this for every push: the unit tests and the gates of everything that calculates on macOS, Windows and
 Linux, and the gates of the pictures on macOS and, drawn by the processor, on Linux. Its machines have no graphics card of

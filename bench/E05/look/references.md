@@ -1,6 +1,7 @@
 # Photographs the look was held against
 
-Looked at, never used as textures. None of them is in this repository.
+Looked at, never used as textures. None of them is in this repository. Photographs that were measured, and what came of it, are in
+[photographs.md](photographs.md).
 
 | Shows | Title | By | Licence | Address |
 |---|---|---|---|---|
@@ -14,7 +15,7 @@ Looked at, never used as textures. None of them is in this repository.
 | Board, close | BSLC21, First Test! | Travis Goodspeed | CC BY 2.0 | https://www.flickr.com/photos/27388680@N05/2912963487 |
 | Board, close | untitled | Samtoucan | CC BY-SA 3.0 | https://commons.wikimedia.org/w/index.php?curid=73809536 |
 | Ball grid package | BGA RAM | Smial | CC BY-SA 2.0 de | https://commons.wikimedia.org/wiki/File:BGA_RAM.jpg |
-| Polished section, filled vias | Filled vias | Phiarc | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Filled_vias.jpg |
+| Filled vias, from above | Filled vias | Phiarc | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Filled_vias.jpg |
 | Sawn board with balls and a via; closest to view C | Bga und via IMGP4531 wp | Smial | Free Art License | https://commons.wikimedia.org/wiki/File:Bga_und_via_IMGP4531_wp.jpg |
 | Plated hole, cut open | Durchkontaktierung IMGP3005 | Smial | CC BY-SA 2.0 de | https://commons.wikimedia.org/wiki/File:Durchkontaktierung_IMGP3005.jpg |
 | Cut package: ball, substrate, chip | BGA cross section analysis | Evident | all rights reserved, only looked at | https://evidentscientific.com/en/applications/bga-cross-section-analysis |

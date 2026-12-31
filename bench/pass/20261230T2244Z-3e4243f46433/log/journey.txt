@@ -1,0 +1,43 @@
+first picture after 4.14 s
+pass  E09 journey    turn of the key lamp by its slider                         2.023599 rad, at least 0.500000
+pass  E09 journey    share of the picture that the lamp changed                 0.634296 , at least 0.020000
+pass  E09 journey    the lamp changed no value of the run                       yes
+pass  E09 journey    a click on the board picks the supply pad                  yes
+pass  E09 journey    supply on the card against the record                      1026.300000 mV, expected 1026.298611 within 0.050000
+pass  E09 journey    the wheel takes the eye into the plated hole               yes
+pass  E09 journey    the net leads from the pad to the package contact          yes
+pass  E09 journey    tilt of the eye after a drag to below                      2.340000 rad, at least 1.750000
+pass  E09 journey    the return plane is seen from under the board              yes
+pass  E09 journey    a click picks the registered cell                          yes
+pass  E09 journey    play and pause                                             yes
+pass  E09 journey    single steps land on accepted steps of the solver          yes
+pass  E09 journey    cell voltage on the card against the record                620.900000 mV, expected 620.948576 within 0.050000
+pass  E09 journey    bit line voltage on the card against the record            698.500000 mV, expected 698.466099 within 0.050000
+pass  E09 journey    a click on the waveform moves the playhead                 yes
+pass  E09 journey    slow motion against what the time bar says                 1.1546e-13 , limit 1.0000e-6
+pass  E09 journey    seeking back shows the recorded state again                yes
+pass  E09 journey    a part of the read repeats                                 yes
+pass  E09 journey    the quarter of an hour plays to its end                    yes
+pass  E09 journey    die at the end against the record                          311.068229 K, expected 311.068229 within 1.0000e-9
+pass  E09 journey    the picture says that temperature is painted on            yes
+pass  E09 journey    a branch is solved beside the interface                    yes
+pass  E09 journey    only the cooling differs                                   yes
+pass  E09 journey    both runs repeat the same reads                            yes
+pass  E09 journey    cooling of the branch                                      25 W/m2K, expected 25
+pass  E09 journey    both are seen from the same place at the same instant      yes
+pass  E09 journey    the table and the two places give the same numbers         yes
+pass  E09 journey    die cooler in the branch                                   1.237037 K, at least 1.000000
+pass  E09 journey    margin after 64 ms, larger in the branch                   0.075137 mV, at least 0.010000
+pass  E09 journey    the export says what its picture shows                     yes
+pass  E09 journey    the exported picture is whole                              yes
+pass  E09 journey    a section opens, moves and closes                          yes
+pass  E09 journey    every panel fits the window and leaves the header free, at three sizes yes
+pass  E09 journey    a click on the board picks the trace of the bit            yes
+pass  E09 journey    the net leads from there to the connector                  yes
+pass  E09 journey    the bit on the card is the one in the cell at the last stop yes
+pass  E09 journey    arrival of the bit on the card against the record          31.870000 ns, expected 31.873093 within 0.005000
+pass  E09 journey    level of the bit on the card against the record            293.400000 mV, expected 293.409762 within 0.050000
+pass  E09 journey    voltage at the finger on the card against its curve        293.400000 mV, expected 293.409748 within 0.050000
+pass  E09 journey    voltage at the finger in the middle of the bit             293.409748 mV, expected 293.409762 within 0.050000
+pass  E09 journey    the bit's card shows its values and button above the scale bar yes
+41 of 41 gates passed. Source 3e4243f4

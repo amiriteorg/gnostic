@@ -1726,6 +1726,46 @@
         "bench/E05/look/nk/TiN_nk_Pfluger.yml",
         "bench/E05/look/nk/W_nk_Werner.yml"
       ]
+    },
+    {
+      "name": "PCB-Vision, Arbash and others 2024, https://zenodo.org/records/10617721",
+      "licence": "CC-BY-4.0",
+      "use_": "middle spectra of surfaces on 18 real boards, derived from the published data; the mask and the moulding compound are fitted to them",
+      "files": [
+        "bench/E05/look/boards.json"
+      ]
+    },
+    {
+      "name": "Ceramic capacitors mounted on a PCB, by Giovanna 27, Wikimedia Commons",
+      "licence": "CC-BY-4.0",
+      "use_": "cropped and made smaller, beside our picture in a report",
+      "files": [
+        "bench/E05/look/photographs/capacitors.jpg"
+      ]
+    },
+    {
+      "name": "Fritz!Box Fon WLAN 7270 v3 Details 2012-10-14-0778, by Slick, Wikimedia Commons",
+      "licence": "CC0-1.0",
+      "use_": "cropped and made smaller, beside our picture in a report",
+      "files": [
+        "bench/E05/look/photographs/chip.jpg"
+      ]
+    },
+    {
+      "name": "Solderpaste 3, by oskay, Wikimedia Commons",
+      "licence": "CC-BY-2.0",
+      "use_": "cropped and made smaller, beside our picture in a report",
+      "files": [
+        "bench/E05/look/photographs/tracks.jpg"
+      ]
+    },
+    {
+      "name": "Grosshardt, Nagy and Laetsch 2019, figures 5b and 8a, https://doi.org/10.1186/s42649-019-0009-1",
+      "licence": "CC-BY-4.0",
+      "use_": "cropped and made larger, beside our pictures in a report",
+      "files": [
+        "bench/E05/look/photographs/sections.jpg"
+      ]
     }
   ]
 }

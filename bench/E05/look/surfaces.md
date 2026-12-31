@@ -1,6 +1,6 @@
 | Surface | Property | Value | Level | Source |
 |---|---|---|---|---|
-| Solder mask | colour | absorbs 60, 10.5 and 25 per mm of red, green and blue | chosen | matched by eye to photographs of boards |
+| Solder mask | colour | absorbs 57.3, 8.5 and 14.2 per mm of red, green and blue; copper under it loses no light in its pits | fitted to measured spectra | [Arbash and others 2024, PCB-Vision: spectra of real boards, CC BY 4.0](https://zenodo.org/records/10617721) |
 | Solder mask | gloss | index 1.52, roughness 0.03 | chosen | usual for a cured epoxy |
 | Solder mask | height | 30 µm over laminate, evened out over 42 µm, a check of 0.35 µm over the cloth, waves of 0.5 µm over 2.6 mm, sunk into closed vias by a third of their radius | chosen | matched by eye to photographs of boards; no measurement of the waves was found |
 | Dust | all | grey flakes 60 to 160 µm wide, one on every 15 mm², none on the slopes beside copper | chosen | what settles on a board in an ordinary room |
@@ -22,8 +22,9 @@
 | Solder and tin | dots and grey seam on a cut face | dots 3.6 µm apart where the solder froze last, a seam of copper and tin 3 µm thick at the pads | chosen | [matched by eye to figure 5b of Daszki and Gourlay 2020](https://doi.org/10.1007/s11664-020-08508-w) |
 | Capacitor body | all | brown ceramic, corners rounded by 68 µm on a 0.8 mm body | chosen | matched by eye to photographs of boards |
 | Moulding compound | filler grain | 5 to 30 µm | from a data sheet | [Momentive, spherical silica](https://www.momentivetech.com/products/ceramics/ceramic-powders-solids/ceramic-powders/spherical-oxide-powders/spherical-silica) |
-| Moulding compound | colour, laser marks | reflects 0.75 % below its skin, marks 13 %, roughness 0.42 and 0.60 | chosen | matched by eye to photographs of boards |
-| Moulding compound | filler on a cut face | balls of silica up to 60 µm wide on about four tenths of the face; real compounds hold more, much of it finer | chosen | matched by eye to photographs of cut packages |
+| Moulding compound | colour | reflects 9.2 % below its skin; allowed by the boards are 8.9 to 13.9 % | fitted, lamp angle assumed | [Arbash and others 2024, PCB-Vision: spectra of real boards, CC BY 4.0](https://zenodo.org/records/10617721) |
+| Moulding compound | gloss, laser marks | roughness 0.42; marks reflect 30 % below their skin, roughness 0.60 | chosen | matched by eye to photographs of boards |
+| Moulding compound | filler on a cut face | balls of silica up to 60 µm wide on about four tenths of the face, black resin between them that reflects 0.7 %; real compounds hold more, much of it finer | chosen | matched by eye to photographs of cut packages |
 | Package substrate | glass cloth | three layers of style 1080, 60 by 47 yarns per inch, 64 µm, filaments of 5 µm; which style is in this package is assumed | from a data sheet | [Isola, Glass Fabric, April 2022](https://www.isola-group.com/wp-content/uploads/Isola-Glass-Fabric-04_2022.pdf) |
 | Package substrate | colours | dark green outside, the resin and glass of the board on a cut face | chosen | matched by eye to photographs of boards |
 | Silicon | colour | refractive index of silicon at about 630, 532 and 460 nm | measured | [Aspnes and Studna 1983](https://doi.org/10.1103/PhysRevB.27.985) |

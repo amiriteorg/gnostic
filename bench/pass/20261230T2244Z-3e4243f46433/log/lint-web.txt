@@ -1,0 +1,13 @@
+    Checking gnostic-frames v0.1.0 (<workspace>/crates/frames)
+    Checking gnostic-units v0.1.0 (<workspace>/crates/units)
+    Checking gnostic-observe v0.1.0 (<workspace>/crates/observe)
+    Checking gnostic-oracles v0.1.0 (<workspace>/fixtures/oracles)
+    Checking gnostic-reference v0.1.0 (<workspace>/crates/reference)
+    Checking gnostic-world v0.1.0 (<workspace>/crates/world)
+    Checking gnostic-coupler v0.1.0 (<workspace>/crates/coupler)
+    Checking gnostic-navigation v0.1.0 (<workspace>/crates/navigation)
+    Checking gnostic-render v0.1.0 (<workspace>/crates/render)
+    Checking gnostic-store v0.1.0 (<workspace>/crates/store)
+    Checking gnostic-rings v0.1.0 (<workspace>/packs/rings)
+    Checking gnostic v0.1.0 (<workspace>/apps/gnostic)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 1.93s

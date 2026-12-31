@@ -1,0 +1,511 @@
+{
+  "schema": 1,
+  "case": "motion",
+  "command": "motion target/pass-runs/base --out target/pass-runs/motion --size 1920x1080",
+  "refine": 1,
+  "source": "3e4243f464337113fddce442146841ff9ed8c15f3fc98615b885dff74a0d5b29",
+  "machine": "macos aarch64 Apple M5 Pro 27.2.1",
+  "seconds": 430.157228042,
+  "passed": 51,
+  "gates": [
+    {
+      "case": "E05 clock of the graphics card",
+      "name": "frames without marks of their own",
+      "unit": "",
+      "expected": 0.0,
+      "actual": 0.0,
+      "rule": "AtMost",
+      "basis": "120 frames, up to three at once: 0 without marks or with some that do not fit together, 0 not after the frame before, 0 longer than until the card was done"
+    },
+    {
+      "case": "E05 Chip and capacitors in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.998187677775486,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Chip and capacitors in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.005769874276277009,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Chip and capacitors in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0019587494822166,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Chip and capacitors in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.4709054270039488,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Chip and capacitors in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.0711597327649258,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Edge connector in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0024380287680927,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Edge connector in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.004037318554417323,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Edge connector in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0104270642900555,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Edge connector in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.4693417269935907,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Edge connector in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 0.6998811331318677,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Supply pad in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0033466726745606,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Supply pad in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.004002920817524954,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Supply pad in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0057972700336715,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Supply pad in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.3143587777967127,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Supply pad in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 0.4687498001754946,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Via in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.001002095779053,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Via in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0040937385071331475,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Via in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9987542276181149,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Via in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.4802045240132173,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Via in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.0755757139314852,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Board in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9997217401766204,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Board in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0019075987984636025,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Board in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9895026594329258,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Board in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.335613805566524,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Board in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 0.8812445863557343,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Return plane from below in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.998547333006169,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Return plane from below in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0014455316674547149,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Return plane from below in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9883010424611242,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Return plane from below in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.1700134417815704,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Return plane from below in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 0.9250511406641735,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Package contact in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9969224702337615,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Package contact in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.01537255150931591,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Package contact in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9963646597305973,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Package contact in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.9172324556263867,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Package contact in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.6042734825613465,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.000253690417824,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0012826512321794487,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0020916411166414,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 0.3716825124223888,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 0.41237957602753283,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array, 0.25 mm of it in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9880750194521972,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array, 0.25 mm of it in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.0035916351406180772,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array, 0.25 mm of it in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9943172566186655,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array, 0.25 mm of it in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 3.0332628231417402,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory array, 0.25 mm of it in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 0.29400830782445553,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory cell in motion",
+      "name": "luminance in motion over that at rest",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 0.9953040159686272,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory cell in motion",
+      "name": "flicker of blocks while the eye creeps, RMS",
+      "unit": "",
+      "expected": 0.02,
+      "actual": 0.007741418040221697,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory cell in motion",
+      "name": "luminance while the eye turns over that at rest from the same place",
+      "unit": "",
+      "expected": 1.0,
+      "actual": 1.0080365620386038,
+      "rule": {
+        "Within": 0.02
+      },
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory cell in motion",
+      "name": "specks and stripes in even areas while the eye turns, all but 1 in 1000",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 0.5100052233820094,
+      "rule": "AtMost",
+      "basis": "blocks of 8x8 pixels against the 49 around them, the worst of 3 turns; drawn at 960x544"
+    },
+    {
+      "case": "E05 Memory cell in motion",
+      "name": "largest change of a block from frame to frame after the eye stopped",
+      "unit": "L*",
+      "expected": 5.0,
+      "actual": 1.8432293824127015,
+      "rule": "AtMost",
+      "basis": "24 frames, blocks of 40x40 pixels; drawn at 960x544"
+    }
+  ]
+}

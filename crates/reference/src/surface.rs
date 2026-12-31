@@ -7,9 +7,6 @@ use crate::{
 };
 use gnostic_frames::{Vec3, add, dot, scale, sub};
 
-/// Copper below a mask is etched rough so that the mask holds. It then spreads light evenly, and part of it is lost in
-/// its own pits.
-pub const PITTED: f64 = 0.78;
 /// Under a film where nothing lies within its depth, as on its cut edge: what its own pigment throws back, and from
 /// how deep.
 const DEEP: Rgb = [0.045, 0.05, 0.04];
@@ -35,6 +32,8 @@ const POLISHED: f64 = 0.3;
 /// any height, so all smaller circles are there too.
 pub const BALLS: [f64; 5] = [64e-6, 41e-6, 26e-6, 16e-6, 9.5e-6];
 pub const BALL: Rgb = [0.062, 0.063, 0.066];
+/// The black resin between them where it is cut and polished.
+pub const BINDER: Rgb = [0.0075, 0.0072, 0.007];
 /// Share of its cells' area that one size of balls covers.
 const COVERS: f64 = 0.096;
 /// Dark grains in solder: their spacing, how large a crowd of them is, and their colour.
@@ -119,13 +118,6 @@ impl Scene {
             matter = Matter::Coated { colour, index, rough, veil: absorb.map(|a| a * d) };
         }
         Face { matter, normal }
-    }
-    /// A matter's own colour, without grain.
-    fn resin(&self, k: u32) -> Rgb {
-        match &self.matters[k as usize] {
-            Matter::Coated { colour, .. } | Matter::Diffuse { colour } => *colour,
-            _ => [0.0; 3],
-        }
     }
     /// The matter `k` at a place, with its grain, and the bumpy normal.
     pub(crate) fn finish(
@@ -229,7 +221,7 @@ impl Scene {
             }
             Pattern::Filled if cut => {
                 if let Matter::Coated { colour, .. } = &mut m {
-                    let mut here = self.resin(k);
+                    let mut here = BINDER;
                     for (n, size) in BALLS.into_iter().enumerate() {
                         let w = left(0.6 * size, spread);
                         let (deep, own) = if w > 0.0 {
@@ -271,11 +263,12 @@ pub(crate) fn facing(n: Vec3, own: Vec3, along: Vec3) -> Vec3 {
     let c = -dot(n, along);
     if n == own || c >= LEAST { n } else { unit(sub(n, scale(along, LEAST - c))) }
 }
-/// Share of light a surface throws back from below a film, whose index hides its own skin.
+/// Share of light a surface throws back from below a film, whose index hides its own skin. Copper below a mask is etched
+/// rough so that the mask holds, and spreads light evenly. Spectra of real boards leave no room for a loss in its pits.
 fn body(m: &Matter) -> Rgb {
     match m {
         Matter::Diffuse { colour } | Matter::Coated { colour, .. } => *colour,
-        Matter::Conductor { eta, k, .. } => [0, 1, 2].map(|c| PITTED * fresnel_metal(1.0, eta[c], k[c])),
+        Matter::Conductor { eta, k, .. } => [0, 1, 2].map(|c| fresnel_metal(1.0, eta[c], k[c])),
         _ => DEEP,
     }
 }

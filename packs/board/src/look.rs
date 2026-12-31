@@ -8,6 +8,10 @@ use serde::Serialize;
 pub enum Level {
     /// Published measurements of the material itself.
     Measured,
+    /// Fitted to published spectra of whole boards, and tested on boards that the fit had not seen.
+    Fitted,
+    /// The same, but the light's direction is not published and had to be assumed.
+    Assumed,
     /// A data sheet, a standard or a maker's guide.
     Sheet,
     /// Worked out from other values in this list with a published formula.
@@ -16,9 +20,13 @@ pub enum Level {
     Chosen,
 }
 impl Level {
+    pub const ALL: [Self; 6] =
+        [Self::Measured, Self::Fitted, Self::Assumed, Self::Sheet, Self::Calculated, Self::Chosen];
     pub fn words(self) -> &'static str {
         match self {
             Self::Measured => "measured",
+            Self::Fitted => "fitted to measured spectra",
+            Self::Assumed => "fitted, lamp angle assumed",
             Self::Sheet => "from a data sheet",
             Self::Calculated => "calculated",
             Self::Chosen => "chosen",
@@ -39,7 +47,7 @@ pub struct Card {
     pub source: &'static str,
     pub link: &'static str,
 }
-use Level::{Calculated, Chosen, Measured, Sheet};
+use Level::{Assumed, Calculated, Chosen, Fitted, Measured, Sheet};
 use Stuff::*;
 
 const DATABASE: &str = "https://refractiveindex.info";
@@ -66,6 +74,11 @@ const fn beam(
 ) -> Card {
     Card { surface, of, what, value, level, electrons: true, source, link }
 }
+/// Whose spectra the mask and the moulding compound were fitted to.
+const BOARDS: [&str; 2] = [
+    "Arbash and others 2024, PCB-Vision: spectra of real boards, CC BY 4.0",
+    "https://zenodo.org/records/10617721",
+];
 const TABLE: [&str; 2] =
     ["Lin and Joy 2005, table 1, from all measurements of each element", "https://doi.org/10.1002/sia.2107"];
 const COLLECTION: &str = "https://www.classe.cornell.edu/~critten/cesrta/ecloud/doc/DCJoy_database_04_02.doc";
@@ -87,9 +100,9 @@ pub static CARDS: &[Card] = &[
         "Solder mask",
         &[Mask],
         "colour",
-        "absorbs 60, 10.5 and 25 per mm of red, green and blue",
-        Chosen,
-        [PHOTOGRAPHS, ""],
+        "absorbs 57.3, 8.5 and 14.2 per mm of red, green and blue; copper under it loses no light in its pits",
+        Fitted,
+        BOARDS,
     ),
     card(
         "Solder mask",
@@ -259,8 +272,16 @@ pub static CARDS: &[Card] = &[
     card(
         "Moulding compound",
         &[Mould, Mark],
-        "colour, laser marks",
-        "reflects 0.75 % below its skin, marks 13 %, roughness 0.42 and 0.60",
+        "colour",
+        "reflects 9.2 % below its skin; allowed by the boards are 8.9 to 13.9 %",
+        Assumed,
+        BOARDS,
+    ),
+    card(
+        "Moulding compound",
+        &[Mould, Mark],
+        "gloss, laser marks",
+        "roughness 0.42; marks reflect 30 % below their skin, roughness 0.60",
         Chosen,
         [PHOTOGRAPHS, ""],
     ),
@@ -268,7 +289,7 @@ pub static CARDS: &[Card] = &[
         "Moulding compound",
         &[Mould],
         "filler on a cut face",
-        "balls of silica up to 60 µm wide on about four tenths of the face; real compounds hold more, much of it finer",
+        "balls of silica up to 60 µm wide on about four tenths of the face, black resin between them that reflects 0.7 %; real compounds hold more, much of it finer",
         Chosen,
         ["matched by eye to photographs of cut packages", ""],
     ),
@@ -529,14 +550,46 @@ pub static CARDS: &[Card] = &[
 pub fn of(matter: u32, electrons: bool) -> impl Iterator<Item = &'static Card> {
     CARDS.iter().filter(move |c| c.electrons == electrons && c.of.iter().any(|s| *s as u32 == matter))
 }
-/// How many values were measured, come from data sheets, were calculated, and were chosen.
-pub fn count() -> [usize; 4] {
-    [Measured, Sheet, Calculated, Chosen].map(|l| CARDS.iter().filter(|c| c.level == l).count())
+/// How many values were measured, were fitted to spectra, come from data sheets, were calculated, and were chosen.
+pub fn count() -> [usize; 5] {
+    let of = |l: &[Level]| CARDS.iter().filter(|c| l.contains(&c.level)).count();
+    [of(&[Measured]), of(&[Fitted, Assumed]), of(&[Sheet]), of(&[Calculated]), of(&[Chosen])]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Share of light that comes straight up from a surface under a lamp at this angle, against a white one.
+    fn seen(m: &gnostic_reference::Matter, degrees: f64) -> [f64; 3] {
+        let (s, c) = f64::to_radians(degrees).sin_cos();
+        m.value([s, 0.0, c], [0.0, 0.0, 1.0], gnostic_reference::Shadowing::Joint)
+            .map(|v| v * std::f64::consts::PI / c)
+    }
+    /// The darkest and the brightest of real boards, in green, once with the stray light of the camera left in and once
+    /// with all of it taken off: `bench/E05/look/photographs.md`. Ours lies between them both times.
+    #[test]
+    fn mask_and_compound_are_as_bright_as_on_real_boards() {
+        use gnostic_reference::{Matter, matter::fresnel_metal, surface::OVER_GLASS};
+        let all = crate::scene::matters();
+        let Matter::Film { absorb, index, rough, .. } = all[Mask as usize] else { panic!("no film") };
+        let under =
+            |colour, thick: f64| Matter::Coated { colour, index, rough, veil: absorb.map(|a| a * thick) };
+        let Matter::Conductor { eta, k, .. } = &all[Copper as usize] else { panic!("no metal") };
+        let copper = [0, 1, 2].map(|c| fresnel_metal(1.0, eta[c], k[c]));
+        let (copper, laminate) =
+            (seen(&under(copper, 20e-6), 45.0)[1], seen(&under(OVER_GLASS, 30e-6), 45.0)[1]);
+        let within =
+            |x: f64, boards: [[f64; 2]; 2]| boards.iter().all(|[low, high]| (*low..=*high).contains(&x));
+        assert!(within(copper, [[0.132, 0.254], [0.117, 0.239]]), "{copper}");
+        assert!(within(laminate, [[0.044, 0.132], [0.029, 0.116]]), "{laminate}");
+        assert!(within(copper / laminate, [[1.48, 2.50], [1.55, 3.02]]), "{}", copper / laminate);
+        for lamp in [30.0, 45.0] {
+            let c = seen(&all[Mould as usize], lamp);
+            assert!(within(c[0], [[0.049, 0.122], [0.037, 0.111]]), "{c:?}");
+            assert!(within(c[1], [[0.049, 0.127], [0.034, 0.112]]), "{c:?}");
+            assert!(within(c[2], [[0.065, 0.147], [0.018, 0.100]]), "{c:?}");
+        }
+    }
     #[test]
     fn every_surface_has_a_source() {
         for m in 0..crate::scene::matters().len() as u32 {

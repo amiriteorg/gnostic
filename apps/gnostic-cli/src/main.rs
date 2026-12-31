@@ -28,7 +28,9 @@ gnostic-cli read <run> [--moment 0] --out FILE.csv       every recorded curve of
 gnostic-cli picture <view> --out FILE.png                draw one view, or a scene of R02 [--size 1280x800]
                                                        [--samples 256] [--cpu] [--plain] [--across METRES]
                                                        [--from X,Y,TURN,TILT: another place on the board, in
-                                                       metres and radians];
+                                                       metres and radians] [--lamp TURN,HEIGHT,HALF,SHARE: one
+                                                       white lamp in degrees and the share of light from all
+                                                       around; a white, level face then has a radiance of 0.7];
                                                        FILE.f32 keeps linear radiance; --plain leaves out what
                                                        is for the eye only
 gnostic-cli speed [--only NAME] [--plain | --moving]   milliseconds per sample, or per frame in motion, for every view
@@ -246,6 +248,19 @@ fn run(mut a: Args) -> Result<bool, String> {
                     .map(|s| {
                         let all: Result<Vec<f64>, _> = s.split(',').map(str::parse).collect();
                         all.ok().and_then(|v| v.try_into().ok()).ok_or("--from needs four numbers")
+                    })
+                    .transpose()?,
+                lamp: a
+                    .value("--lamp")?
+                    .map(|s| {
+                        let all: Result<Vec<f64>, _> = s.split(',').map(str::parse).collect();
+                        all.ok()
+                            .and_then(|v| v.try_into().ok())
+                            .filter(|[_, _, half, share]: &[f64; 4]| {
+                                *half > 0.0 && *half < 45.0 && (0.0..=1.0).contains(share)
+                            })
+                            .map(picture::Lamp)
+                            .ok_or("--lamp needs turn, height, half width and share, four numbers")
                     })
                     .transpose()?,
                 view: String::new(),

@@ -4,8 +4,8 @@
 and stretch time, change the cooling, compare, and take a picture along that explains itself?
 
 **Answer.** Yes. All 41 gates pass, in a real window ([gates](gates/window/journey.json)) and without one
-([gates](gates/journey.json)). Whether the pictures are photorealistic is not tested: no photograph of such a board was
-compared.
+([gates](gates/journey.json)). Whether the pictures are photorealistic was not tested here. Since then they were
+measured against real boards: [photographs.md](../E05/look/photographs.md).
 
 | The docket asks for | What the test does | Result |
 |---|---|---|

@@ -64,11 +64,13 @@ pub enum Stuff {
 pub fn matters() -> Vec<Matter> {
     let coated = |colour, rough| Matter::Coated { colour, index: 1.5, rough, veil: [0.0; 3] };
     vec![
-        Matter::Film { absorb: [60e3, 10.5e3, 25e3], index: 1.52, rough: 0.03, deep: 90e-6 },
+        // Fitted to spectra of real boards; `bench/E05/look/boards.py`.
+        Matter::Film { absorb: [57.3e3, 8.5e3, 14.2e3], index: 1.52, rough: 0.03, deep: 90e-6 },
         coated([0.40, 0.31, 0.14], 0.22),
         coated([0.40, 0.31, 0.14], 0.22),
         coated([0.20, 0.23, 0.12], 0.42),
-        coated([0.0075, 0.0072, 0.007], 0.42),
+        // The outside of a package. On a cut its binder is darker: `surface::BINDER`.
+        coated([0.092, 0.092, 0.092], 0.42),
         // Silicon at about 630, 532 and 460 nm.
         Matter::Conductor { eta: [3.88, 4.15, 4.58], k: [0.019, 0.044, 0.13], rough: 0.08 },
         coated([0.035, 0.05, 0.075], 0.10),
@@ -89,7 +91,7 @@ pub fn matters() -> Vec<Matter> {
         Matter::Conductor { eta: COPPER[0], k: COPPER[1], rough: 0.34 },
         Matter::Conductor { eta: GOLD[0], k: GOLD[1], rough: 0.17 },
         coated([0.80, 0.80, 0.77], 0.38),
-        coated([0.135, 0.127, 0.113], 0.60),
+        coated([0.315, 0.296, 0.264], 0.60),
         coated([0.33, 0.33, 0.325], 0.42),
         Matter::Layered { table: die().plain.clone(), thick: 1.0, rough: 0.004 },
         Matter::Layered { table: die().array.clone(), thick: 1.0, rough: 0.004 },

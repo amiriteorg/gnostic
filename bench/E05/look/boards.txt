@@ -1,0 +1,79 @@
+# The fit. Absorption per mm in red, green, blue; share of light that rough copper keeps; error on the boards it saw
+stray light off: all   copper keeps 0.78 (held)   57.1   6.7  19.4   copper 0.024 0.136 0.049  laminate 0.005 0.098 0.024  ratio 1.39  hues 133 132  rms 0.0146
+stray light off: all   copper keeps 1.00 (free)   63.2   9.5  23.8   copper 0.024 0.156 0.052  laminate 0.003 0.080 0.018  ratio 1.95  hues 133 131  rms 0.0054
+    the boards themselves:                                      copper 0.023 0.161 0.050  laminate 0.011 0.073 0.023  ratio 2.21  hues 132 131
+stray light off: half  copper keeps 0.78 (held)   51.1   5.7  10.0   copper 0.031 0.143 0.076  laminate 0.007 0.105 0.044  ratio 1.36  hues 144 143  rms 0.0151
+stray light off: half  copper keeps 1.00 (free)   57.3   8.5  14.2   copper 0.031 0.164 0.081  laminate 0.005 0.086 0.033  ratio 1.92  hues 142 141  rms 0.0086
+    the boards themselves:                                      copper 0.028 0.168 0.073  laminate 0.017 0.080 0.047  ratio 2.10  hues 139 148
+stray light off: none  copper keeps 0.78 (held)   46.3   4.9   4.2   copper 0.039 0.151 0.101  laminate 0.009 0.112 0.065  ratio 1.34  hues 154 153  rms 0.0158
+stray light off: none  copper keeps 0.94 (free)   51.0   6.7   7.0   copper 0.038 0.168 0.108  laminate 0.007 0.098 0.054  ratio 1.73  hues 152 151  rms 0.0117
+    the boards themselves:                                      copper 0.034 0.176 0.097  laminate 0.023 0.088 0.070  ratio 2.00  hues 147 164
+copper that keeps 0.78 under a mask that absorbs nothing: 0.459 0.206 0.128
+
+# The test. Error (rms over red, green, blue) on boards the fit has not seen: [11, 12, 21, 48, 52]
+stray light off: all   before                       copper 0.0715 (2)  laminate 0.0169 (4)  all 0.0435
+stray light off: all   three values, half off       copper 0.0619 (2)  laminate 0.0375 (4)  all 0.0470
+stray light off: all   four values, half off, used  copper 0.0601 (2)  laminate 0.0256 (4)  all 0.0405
+stray light off: all   four values, own treatment   copper 0.0605 (2)  laminate 0.0196 (4)  all 0.0384
+stray light off: half  before                       copper 0.0780 (2)  laminate 0.0171 (4)  all 0.0472
+stray light off: half  three values, half off       copper 0.0634 (2)  laminate 0.0287 (4)  all 0.0435
+stray light off: half  four values, half off, used  copper 0.0602 (2)  laminate 0.0186 (4)  all 0.0379
+stray light off: half  four values, own treatment   copper 0.0601 (2)  laminate 0.0187 (4)  all 0.0379
+stray light off: none  before                       copper 0.0866 (2)  laminate 0.0271 (4)  all 0.0547
+stray light off: none  three values, half off       copper 0.0681 (2)  laminate 0.0260 (4)  all 0.0447
+stray light off: none  four values, half off, used  copper 0.0637 (2)  laminate 0.0216 (4)  all 0.0408
+stray light off: none  four values, own treatment   copper 0.0603 (2)  laminate 0.0213 (4)  all 0.0389
+each of them, with half of the stray light off:
+  mask over copper    ours before 0.022 0.111 0.038, now 0.031 0.164 0.081; boards 11: 0.140 0.247 0.094; 52: 0.047 0.124 0.051
+  mask over laminate  ours before 0.004 0.074 0.017, now 0.005 0.086 0.033; boards 12: 0.010 0.074 0.028; 21: 0.015 0.036 0.040; 48: 0.027 0.061 0.035; 52: -0.001 0.070 0.030
+spread of the seen boards about their own middle: copper 0.0301  laminate 0.0161
+
+# Every kind of board left out of the fit once and then used as the test (done after the test above, because that one rests on few boards)
+stray light off: all   error before 0.0405, fitted without the board 0.0334; smaller in 7 of 17 places: Ac 0.041>0.015, Al 0.028>0.023, Bc 0.025>0.039, Bl 0.003>0.010, Cc 0.085>0.062, Dc 0.014>0.024, Dl 0.018>0.025, Ec 0.038>0.017, El 0.007>0.008, Fc 0.054>0.030, Fl 0.036>0.033, Gc 0.100>0.078, Hl 0.009>0.014, Il 0.026>0.033, Jl 0.016>0.021, Kc 0.013>0.035, Kl 0.011>0.018
+stray light off: half  error before 0.0467, fitted without the board 0.0338; smaller in 10 of 17 places: Ac 0.050>0.014, Al 0.041>0.028, Bc 0.024>0.041, Bl 0.012>0.008, Cc 0.093>0.060, Dc 0.026>0.025, Dl 0.022>0.025, Ec 0.046>0.018, El 0.020>0.012, Fc 0.064>0.028, Fl 0.049>0.038, Gc 0.109>0.076, Hl 0.007>0.011, Il 0.027>0.033, Jl 0.018>0.021, Kc 0.018>0.036, Kl 0.009>0.014
+stray light off: none  error before 0.0562, fitted without the board 0.0345; smaller in 15 of 17 places: Ac 0.062>0.014, Al 0.054>0.033, Bc 0.031>0.043, Bl 0.027>0.009, Cc 0.103>0.059, Dc 0.040>0.027, Dl 0.033>0.026, Ec 0.057>0.020, El 0.035>0.015, Fc 0.075>0.027, Fl 0.062>0.043, Gc 0.119>0.075, Hl 0.022>0.010, Il 0.034>0.033, Jl 0.029>0.022, Kc 0.030>0.038, Kl 0.022>0.013
+
+# Every comparison with spectra. A miss lies outside the boards' range with and without stray light
+mask over copper, red                  as read -0.005 to 0.146, middle 0.037      subtracted -0.016 to 0.135, middle 0.025      n 12  before 0.022 fits                 after 0.031 fits
+mask over copper, green                as read 0.132 to 0.254, middle 0.181       subtracted 0.117 to 0.239, middle 0.166       n 12  before 0.111 MISS                 after 0.164 fits
+mask over copper, blue                 as read 0.057 to 0.122, middle 0.097       subtracted 0.010 to 0.074, middle 0.050       n 12  before 0.038 fits one of the two  after 0.081 fits one of the two
+mask over copper, hue                  as read 108 to 154, middle 145             subtracted 97 to 136, middle 129              n 12  before 131 fits                 after 142 fits one of the two
+mask over laminate, red                as read 0.005 to 0.054, middle 0.021       subtracted -0.007 to 0.042, middle 0.010      n 12  before 0.004 fits one of the two  after 0.005 fits one of the two
+mask over laminate, green              as read 0.044 to 0.131, middle 0.083       subtracted 0.029 to 0.116, middle 0.068       n 12  before 0.074 fits                 after 0.086 fits
+mask over laminate, blue               as read 0.051 to 0.094, middle 0.066       subtracted 0.003 to 0.047, middle 0.019       n 12  before 0.017 fits one of the two  after 0.033 fits one of the two
+mask over laminate, hue                as read 153 to 208, middle 159             subtracted 106 to 142, middle 131             n 12  before 131 fits one of the two  after 141 fits one of the two
+copper to laminate, green              as read 1.48 to 2.50, middle 1.80          subtracted 1.55 to 3.02, middle 1.98          n  9  before 1.50 fits one of the two  after 1.92 fits
+compound, red, lamp at 30              as read 0.049 to 0.122, middle 0.074       subtracted 0.037 to 0.111, middle 0.063       n 11  before 0.041 fits one of the two  after 0.077 fits
+compound, green, lamp at 30            as read 0.049 to 0.127, middle 0.074       subtracted 0.033 to 0.112, middle 0.059       n 11  before 0.040 fits one of the two  after 0.077 fits
+compound, blue, lamp at 30             as read 0.065 to 0.147, middle 0.093       subtracted 0.018 to 0.100, middle 0.046       n 11  before 0.040 fits one of the two  after 0.077 fits
+compound, red, lamp at 45              as read 0.049 to 0.122, middle 0.074       subtracted 0.037 to 0.111, middle 0.063       n 11  before 0.030 MISS                 after 0.067 fits
+compound, green, lamp at 45            as read 0.049 to 0.127, middle 0.074       subtracted 0.033 to 0.112, middle 0.059       n 11  before 0.030 MISS                 after 0.067 fits
+compound, blue, lamp at 45             as read 0.065 to 0.147, middle 0.093       subtracted 0.018 to 0.100, middle 0.046       n 11  before 0.030 fits one of the two  after 0.067 fits
+gold, green to red                     as read 0.63 to 0.74, middle 0.66          subtracted 0.60 to 0.71, middle 0.63          n  8  before 0.75 MISS                 after 0.75 MISS
+gold, blue to red                      as read 0.21 to 0.44, middle 0.32          subtracted 0.03 to 0.27, middle 0.19          n  8  before 0.36 fits one of the two  after 0.36 fits one of the two
+bare laminate, three boards, too few for a verdict: 0.375 0.236 0.066; 0.253 0.181 0.042; 0.253 0.226 0.148 | ours 0.232 0.195 0.111
+compound, red: below its skin it may reflect 0.051 to 0.162; taken 0.092
+compound, green: below its skin it may reflect 0.051 to 0.163; taken 0.092
+compound, blue: below its skin it may reflect 0.089 to 0.139; taken 0.092
+share of the stray light to take off so that the compound turns out neutral grey: middle board 0.57, 0.04 to 0.90
+
+# Green that an sRGB screen cannot show: linear red below zero. Error of the nearest colour it can show, CIEDE2000
+stray light off: all   board  1 over copper   -0.007 0.132 0.011  error 1.2
+stray light off: all   board  3 over copper   -0.016 0.128 0.010  error 3.0
+stray light off: all   board  1 over laminate -0.001 0.067 0.003  error 0.2
+stray light off: all   board  3 over laminate -0.002 0.069 0.008  error 0.5
+stray light off: all   board 52 over laminate -0.007 0.062 0.007  error 2.2
+stray light off: half  board  1 over copper   -0.001 0.140 0.034  error 0.2
+stray light off: half  board  3 over copper   -0.011 0.136 0.033  error 1.8
+stray light off: half  board 52 over laminate -0.001 0.070 0.030  error 0.3
+stray light off: none  board  3 over copper   -0.005 0.143 0.057  error 0.8
+boards: [1, 3, 52] of 15
+
+# Three channels in place of the spectrum: mask over copper, three absorptions that are right at 20 um. Error, CIEDE2000
+thickness in um:       5    10    15    20    30    40    60
+board 46              2.5   2.3   1.3   0.0   2.3   4.2   6.5
+board 53              5.8   4.1   2.0   0.0   3.1   5.2   7.3
+board 35              0.6   0.6   0.3   0.0   0.5   1.2   2.7
+board 14              3.1   2.6   1.3   0.0   2.2   3.9   4.2
+board  3             16.6   8.3   2.1   1.7   5.6   7.3   5.6
+for scale, two boards of different products: middle 6.0, 1.4 to 15.2

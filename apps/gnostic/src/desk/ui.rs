@@ -119,7 +119,7 @@ fn surface(d: &Desk, p: &super::Pick) -> Option<String> {
     let die = d.stage.entity(p.entity).is_some_and(|e| matches!(e.kind, "cell" | "insulator"));
     let matter = if p.on_cut && !die { all.last() } else { all.first() }?;
     let mut out = String::new();
-    for level in [Level::Measured, Level::Sheet, Level::Calculated, Level::Chosen] {
+    for level in Level::ALL {
         let of = look::of(*matter, d.by_electrons()).filter(|c| c.level == level);
         let mut what: Vec<_> =
             of.map(|c| if c.what == "all" { "colour and gloss" } else { c.what }).collect();
@@ -147,9 +147,9 @@ pub fn status(d: &Desk) -> Status {
         (Look::Heat, _) => "Temperature, painted on".into(),
         (Look::Cells, _) => "Voltage, painted on".into(),
     };
-    let [measured, sheet, calculated, chosen] = look::count();
+    let [measured, fitted, sheet, calculated, chosen] = look::count();
     let surfaces = format!(
-        "L1 shapes. Surfaces: {measured} measured, {sheet} from data sheets, {calculated} calculated, {chosen} \
+        "L1 shapes. Surfaces: {measured} measured, {fitted} fitted, {sheet} from data sheets, {calculated} calculated, {chosen} \
          chosen, L0"
     );
     let (source, evidence) = match (d.look, d.clock.span) {

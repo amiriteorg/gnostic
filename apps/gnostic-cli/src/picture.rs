@@ -1,6 +1,6 @@
 //! Draws one view of the assembly, or one of the reference scenes, without a window.
 use gnostic_experiments::stage::{DOSE, Stage, Studio, camera, photograph};
-use gnostic_reference::Image;
+use gnostic_reference::{Image, Light, Sky};
 use gnostic_render::{Gpu, Shot, Tracer, png};
 use std::{path::Path, time::Instant};
 
@@ -42,6 +42,36 @@ pub struct Ask {
     pub cpu: bool,
     /// The solids as the gates know them, through a pinhole.
     pub plain: bool,
+    /// One white lamp in place of the studio, to match a photograph.
+    pub lamp: Option<Lamp>,
+}
+/// Where it stands: turn about the board's z axis from x and height above the board, half the angle it is wide, all in
+/// degrees; and the share of the light that comes from all around instead.
+#[derive(Clone, Copy)]
+pub struct Lamp(pub [f64; 4]);
+/// Radiance of a white face under any such lamp, just below where the picture's shoulder begins.
+const WHITE: f64 = 0.7;
+impl Lamp {
+    /// `face` is the way the face looks that is lit: up, or out of an upright cut.
+    fn light(self, aim: [f64; 3], face: [f64; 3]) -> Result<(Light, Sky), String> {
+        const FAR: f64 = 0.45;
+        let Self([turn, height, half, share]) = self;
+        let ((st, ct), (sh, ch)) = (turn.to_radians().sin_cos(), height.to_radians().sin_cos());
+        let r = FAR * half.to_radians().tan();
+        let to = [ch * ct, ch * st, sh];
+        let slant: f64 = (0..3).map(|k| to[k] * face[k]).sum();
+        if slant < 0.02 {
+            return Err("--lamp stands behind the face it should light".into());
+        }
+        let radiance = WHITE * (1.0 - share) * std::f64::consts::PI * FAR * FAR / (4.0 * r * r * slant);
+        let at = [0, 1, 2].map(|k| aim[k] + FAR * to[k]);
+        let (u, v) = ([-st * r, ct * r, 0.0], [sh * ct * r, sh * st * r, -ch * r]);
+        let glow = [WHITE * share; 3];
+        Ok((
+            Light { at, u, v, radiance: [radiance; 3], fall: 0.0 },
+            Sky { up: glow, level: glow, down: glow },
+        ))
+    }
 }
 pub fn draw(root: &Path, ask: &Ask, out: &Path) -> Result<(), String> {
     let fixtures = gnostic_store::Fixtures::open(&root.join("fixtures"))?;
@@ -65,11 +95,16 @@ pub fn draw(root: &Path, ask: &Ask, out: &Path) -> Result<(), String> {
         let aspect = ask.size[0] as f64 / ask.size[1] as f64;
         let set = if ask.plain { Studio::even } else { Studio::around };
         let studio = set(&a.orbit, a.cut);
-        if ask.plain {
+        let (mut scene, camera) = if ask.plain {
             (stage.scene(&studio, a.cut), camera(&a.orbit, aspect))
         } else {
             (stage.looks(&a.orbit, &studio, a.cut), photograph(&a.orbit, a.cut, None, aspect))
+        };
+        if let Some(lamp) = ask.lamp {
+            let (light, sky) = lamp.light(a.orbit.focus, a.cut.map_or([0.0, 0.0, 1.0], |c| c.normal))?;
+            (scene.lights, scene.sky, scene.curtain) = (vec![light], sky, None);
         }
+        (scene, camera)
     };
     let clock = Instant::now();
     let mut image = if ask.cpu {

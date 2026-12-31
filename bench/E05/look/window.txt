@@ -1,0 +1,112 @@
+Two builds in the real window, 1920 x 1080 pixels asked for, 60 Hz: 'before' is source ef2633b1 (commit 897346c), 'now' 3e4243f4. Runs in turns, the
+order swapped from pair to pair; a pair counts only if no other program took more than 5 % of the graphics card in either half.
+'gnostic measure RUN --size 1920x1080 --stop K': 6 s of steady turning, then 10 s at rest. The picture is the median size that was traced
+while moving, before it is scaled to the window. 'control' is the old build twice. 'others' is the largest share another program took.
+
+# Board
+pair 1   before moving: missed 2.75 %, 95 % within 17.06 ms, picture 1680 x 896 | at rest: missed 0.00 %, 95 % within 16.99 ms, samples  714 | others at most 0.2 %
+pair 1   now    moving: missed 1.65 %, 95 % within 16.93 ms, picture 1920 x 1024 | at rest: missed 0.83 %, 95 % within 17.03 ms, samples  663 | others at most 3.7 %
+pair 2   before moving: missed 0.00 %, 95 % within 17.01 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 17.06 ms, samples  779 | others at most 0.0 %
+pair 2   now    moving: missed 0.00 %, 95 % within 16.86 ms, picture 1920 x 1024 | at rest: missed 0.33 %, 95 % within 16.99 ms, samples  789 | others at most 0.2 %
+pair 3   before moving: missed 0.00 %, 95 % within 16.94 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.88 ms, samples  789 | others at most 0.2 %
+pair 3   now    moving: missed 0.00 %, 95 % within 16.98 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.96 ms, samples  791 | others at most 0.2 %
+pair 4   before moving: missed 0.00 %, 95 % within 17.10 ms, picture 1920 x 1024 | at rest: missed 0.33 %, 95 % within 16.95 ms, samples  742 | others at most 0.2 %
+pair 4   now    moving: missed 0.00 %, 95 % within 16.88 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.94 ms, samples  743 | others at most 0.2 %
+
+# Chip and capacitors
+pair 1   before moving: missed 0.00 %, 95 % within 16.85 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.12 ms, samples  257 | others at most 0.1 %
+pair 1   now    moving: missed 1.37 %, 95 % within 17.12 ms, picture 1200 x 640 | at rest: missed 1.15 %, 95 % within 17.08 ms, samples  235 | others at most 3.4 %
+control  before moving: missed 0.01 %, 95 % within 16.93 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 16.96 ms, samples  256 | others at most 0.6 %
+control  before moving: missed 0.00 %, 95 % within 16.75 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.03 ms, samples  244 | others at most 0.2 %
+pair 3   before moving: missed 0.00 %, 95 % within 16.95 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 16.94 ms, samples  258 | others at most 0.2 %
+pair 3   now    moving: missed 0.00 %, 95 % within 17.08 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 16.93 ms, samples  257 | others at most 0.2 %
+pair 4   before moving: missed 1.10 %, 95 % within 16.88 ms, picture 1200 x 640 | at rest: missed 0.66 %, 95 % within 17.11 ms, samples  252 | others at most 2.6 %
+pair 4   now    moving: missed 0.00 %, 95 % within 17.00 ms, picture 1200 x 640 | at rest: missed 0.33 %, 95 % within 17.19 ms, samples  257 | others at most 0.2 %
+pair 5   before moving: missed 0.00 %, 95 % within 16.95 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.04 ms, samples  232 | others at most 0.2 %
+pair 5   now    moving: missed 0.00 %, 95 % within 16.84 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.01 ms, samples  246 | others at most 0.2 %
+
+# Edge connector
+pair 1   before moving: missed 0.55 %, 95 % within 17.03 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 16.95 ms, samples  472 | others at most 1.9 %
+pair 1   now    moving: missed 0.00 %, 95 % within 17.01 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 16.95 ms, samples  484 | others at most 0.2 %
+pair 2   before moving: missed 1.10 %, 95 % within 16.89 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 16.97 ms, samples  457 | others at most 3.1 %
+pair 2   now    moving: missed 0.01 %, 95 % within 16.88 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 17.05 ms, samples  487 | others at most 0.2 %
+
+# Supply pad
+pair 1   before moving: missed 0.01 %, 95 % within 16.82 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 17.11 ms, samples  255 | others at most 0.1 %
+pair 1   now    moving: missed 0.27 %, 95 % within 17.06 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.14 ms, samples  252 | others at most 0.1 %
+pair 2   before moving: missed 0.00 %, 95 % within 17.04 ms, picture 1200 x 640 | at rest: missed 0.01 %, 95 % within 17.17 ms, samples  243 | others at most 0.1 %
+pair 2   now    moving: missed 0.00 %, 95 % within 17.02 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.17 ms, samples  242 | others at most 0.1 %
+pair 3   before moving: missed 0.00 %, 95 % within 17.03 ms, picture 1200 x 640 | at rest: missed 0.33 %, 95 % within 17.05 ms, samples  249 | others at most 0.3 %
+pair 3   now    moving: missed 0.00 %, 95 % within 16.83 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.10 ms, samples  234 | others at most 0.2 %
+pair 4   before moving: missed 0.00 %, 95 % within 16.83 ms, picture 1440 x 768 | at rest: missed 0.01 %, 95 % within 17.10 ms, samples  240 | others at most 2.2 %
+pair 4   now    moving: missed 0.00 %, 95 % within 17.02 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 17.00 ms, samples  248 | others at most 0.2 %
+
+# Via
+pair 1   before moving: missed 0.28 %, 95 % within 16.95 ms, picture 1680 x 896 | at rest: missed 0.17 %, 95 % within 17.01 ms, samples  246 | others at most 3.0 %
+pair 1   now    moving: missed 0.00 %, 95 % within 16.87 ms, picture 1680 x 896 | at rest: missed 0.00 %, 95 % within 17.09 ms, samples  246 | others at most 0.1 %
+pair 2   before moving: missed 0.00 %, 95 % within 16.87 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 16.96 ms, samples  246 | others at most 0.2 %
+pair 2   now    moving: missed 0.00 %, 95 % within 16.92 ms, picture 1440 x 768 | at rest: missed 0.33 %, 95 % within 17.11 ms, samples  243 | others at most 0.2 %
+pair 3   before moving: missed 0.00 %, 95 % within 16.83 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 17.04 ms, samples  240 | others at most 0.2 %
+pair 3   now    moving: missed 0.00 %, 95 % within 16.90 ms, picture 1680 x 896 | at rest: missed 0.66 %, 95 % within 17.13 ms, samples  232 | others at most 2.8 %
+pair 4   before moving: missed 0.00 %, 95 % within 16.93 ms, picture 1680 x 896 | at rest: missed 0.32 %, 95 % within 17.09 ms, samples  248 | others at most 0.2 %
+pair 4   now    moving: missed 0.00 %, 95 % within 17.16 ms, picture 1440 x 768 | at rest: missed 0.49 %, 95 % within 17.10 ms, samples  243 | others at most 4.3 %
+pair 5   before moving: missed 0.00 %, 95 % within 16.86 ms, picture 1680 x 896 | at rest: missed 0.00 %, 95 % within 17.11 ms, samples  242 | others at most 0.2 %
+pair 5   now    moving: missed 0.00 %, 95 % within 16.91 ms, picture 1440 x 768 | at rest: missed 0.00 %, 95 % within 17.10 ms, samples  239 | others at most 0.2 %
+
+# Return plane from below
+pair 1   before moving: missed 0.00 %, 95 % within 16.82 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.89 ms, samples  646 | others at most 0.1 %
+pair 1   now    moving: missed 0.00 %, 95 % within 16.86 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.87 ms, samples  644 | others at most 0.1 %
+pair 2   before moving: missed 0.00 %, 95 % within 16.90 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.88 ms, samples  647 | others at most 0.2 %
+pair 2   now    moving: missed 0.00 %, 95 % within 17.09 ms, picture 1920 x 1024 | at rest: missed 0.17 %, 95 % within 16.95 ms, samples  636 | others at most 0.5 %
+pair 3   before moving: missed 0.00 %, 95 % within 16.83 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.94 ms, samples  621 | others at most 0.2 %
+pair 3   now    moving: missed 0.00 %, 95 % within 16.84 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.89 ms, samples  603 | others at most 0.2 %
+pair 4   before moving: missed 0.00 %, 95 % within 17.13 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 17.16 ms, samples  591 | others at most 2.9 %
+pair 4   now    moving: missed 0.00 %, 95 % within 16.83 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.94 ms, samples  604 | others at most 0.2 %
+pair 5   before moving: missed 0.00 %, 95 % within 17.13 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.94 ms, samples  611 | others at most 0.2 %
+pair 5   now    moving: missed 0.00 %, 95 % within 16.82 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.88 ms, samples  614 | others at most 0.2 %
+
+# Package contact
+control  before moving: missed 0.00 %, 95 % within 16.96 ms, picture 1200 x 640 | at rest: missed 0.16 %, 95 % within 17.02 ms, samples  170 | others at most 0.2 %
+control  before moving: missed 0.00 %, 95 % within 16.89 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.05 ms, samples  170 | others at most 0.3 %
+pair 2   before moving: missed 0.00 %, 95 % within 16.93 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 16.97 ms, samples  171 | others at most 0.2 %
+pair 2   now    moving: missed 0.00 %, 95 % within 17.03 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.02 ms, samples  169 | others at most 0.2 %
+pair 3   before moving: missed 0.00 %, 95 % within 16.85 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.02 ms, samples  170 | others at most 0.2 %
+pair 3   now    moving: missed 1.11 %, 95 % within 17.05 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 16.99 ms, samples  169 | others at most 3.1 %
+pair 4   before moving: missed 0.00 %, 95 % within 16.99 ms, picture 1200 x 640 | at rest: missed 0.50 %, 95 % within 17.04 ms, samples  169 | others at most 0.4 %
+pair 4   now    moving: missed 0.00 %, 95 % within 16.98 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 16.98 ms, samples  169 | others at most 0.3 %
+pair 5   before moving: missed 0.27 %, 95 % within 16.88 ms, picture 960 x 512 | at rest: missed 0.00 %, 95 % within 17.04 ms, samples  159 | others at most 0.3 %
+pair 5   now    moving: missed 0.00 %, 95 % within 16.75 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.03 ms, samples  169 | others at most 0.2 %
+pair 6   before moving: missed 0.00 %, 95 % within 16.82 ms, picture 1200 x 640 | at rest: missed 2.64 %, 95 % within 17.07 ms, samples  158 | others at most 3.1 %
+pair 6   now    moving: missed 0.00 %, 95 % within 17.02 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.08 ms, samples  164 | others at most 0.3 %
+pair 7   before moving: missed 0.00 %, 95 % within 16.95 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.01 ms, samples  171 | others at most 0.2 %
+pair 7   now    moving: missed 0.00 %, 95 % within 16.85 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.00 ms, samples  170 | others at most 0.2 %
+pair 8   before moving: missed 0.28 %, 95 % within 17.11 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.19 ms, samples  170 | others at most 3.0 %
+pair 8   now    moving: missed 0.00 %, 95 % within 17.15 ms, picture 1200 x 640 | at rest: missed 0.00 %, 95 % within 17.23 ms, samples  169 | others at most 0.3 %
+
+# Memory array
+pair 1   before moving: missed 0.00 %, 95 % within 16.81 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.77 ms, samples 1026 | others at most 0.1 %
+pair 1   now    moving: missed 0.00 %, 95 % within 16.81 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.82 ms, samples 1026 | others at most 0.1 %
+pair 2   before moving: missed 0.00 %, 95 % within 16.81 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.81 ms, samples 1026 | others at most 0.2 %
+pair 2   now    moving: missed 0.00 %, 95 % within 17.06 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.94 ms, samples 1026 | others at most 1.3 %
+pair 3   before moving: missed 0.00 %, 95 % within 16.81 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.84 ms, samples 1024 | others at most 2.4 %
+pair 3   now    moving: missed 0.00 %, 95 % within 17.02 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.85 ms, samples 1024 | others at most 0.2 %
+
+# Memory array, volts
+pair 1   before moving: missed 0.00 %, 95 % within 16.92 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.91 ms, samples 1026 | others at most 0.1 %
+pair 1   now    moving: missed 0.00 %, 95 % within 17.00 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.80 ms, samples 1024 | others at most 0.1 %
+pair 2   before moving: missed 0.00 %, 95 % within 16.83 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.83 ms, samples 1024 | others at most 0.2 %
+pair 2   now    moving: missed 0.00 %, 95 % within 16.94 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.88 ms, samples 1025 | others at most 1.3 %
+pair 3   before moving: missed 0.82 %, 95 % within 16.84 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.77 ms, samples 1024 | others at most 2.4 %
+pair 3   now    moving: missed 0.00 %, 95 % within 16.86 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.85 ms, samples 1025 | others at most 0.2 %
+
+# Memory cell
+pair 1   before moving: missed 0.01 %, 95 % within 17.07 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 17.04 ms, samples  574 | others at most 0.2 %
+pair 1   now    moving: missed 0.00 %, 95 % within 16.87 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.97 ms, samples  590 | others at most 0.2 %
+pair 2   before moving: missed 0.00 %, 95 % within 16.86 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.87 ms, samples  579 | others at most 0.2 %
+pair 2   now    moving: missed 0.00 %, 95 % within 16.87 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.90 ms, samples  580 | others at most 0.2 %
+
+# Memory cell, volts
+pair 1   before moving: missed 0.28 %, 95 % within 16.89 ms, picture 1680 x 896 | at rest: missed 0.00 %, 95 % within 17.00 ms, samples  583 | others at most 0.2 %
+pair 1   now    moving: missed 0.00 %, 95 % within 17.01 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 17.11 ms, samples  559 | others at most 0.2 %
+pair 2   before moving: missed 0.00 %, 95 % within 17.04 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 17.13 ms, samples  574 | others at most 0.2 %
+pair 2   now    moving: missed 0.00 %, 95 % within 16.87 ms, picture 1920 x 1024 | at rest: missed 0.00 %, 95 % within 16.87 ms, samples  586 | others at most 0.2 %

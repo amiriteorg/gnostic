@@ -1,7 +1,8 @@
 # "Make the instrument look real", stages 1 and 2
 
 *Since then the board got real signal traces, an edge connector and a larger package. What that changed, with new pictures:
-[traces](../../traces/REPORT.md).*
+[traces](../../traces/REPORT.md). Mask and moulding compound were then fitted to measured spectra of real boards, so both look a
+little different from the pictures here: [photographs.md](photographs.md).*
 
 **Question.** Would someone who works with circuit boards and chips take these pictures for photographs?
 
@@ -200,7 +201,8 @@ picture may take two refreshes. After stage 1 it was 0 %.
 
 ## Known limits
 
-- 31 of the 54 rows in the surface table are chosen. 13 are measured, 7 come from data sheets and 3 are calculated.
+- 30 of the 55 rows in the surface table are chosen. 13 are measured, 2 are fitted to measured spectra of real boards, 7 come from
+  data sheets and 3 are calculated. How the pictures compare with real boards: [photographs.md](photographs.md).
 - Three colour channels in the tracer. Only the die's colours were worked out from the spectrum.
 - Light that has bounced meets simplified shapes: flat film, no filaments.
 - The film is one surface. Where it stands free over a gap, light from below its rim is missing.

@@ -14,8 +14,8 @@ These are not illustrations. Each picture is worked out from the parts' shapes a
 
 - **The board and the memory are invented.** They were designed for this project, so that every connection is known. The chip says "Not a real part" on its lid.
 - **The physics is calculated, not animated.** The solvers are compared with exact answers where there are any, and with ngspice, Xyce and preCICE. The light is compared with Mitsuba and pbrt.
-- **Many surfaces are chosen by eye.** Of 54 entries in the surface table 13 are measured, 7 come from data sheets, 3 are calculated and 31 are chosen. The app lists them under "About".
-- **Nobody has compared the pictures with a photograph**, or the electron pictures with another program.
+- **Many surfaces are chosen by eye.** Of 55 entries in the surface table 13 are measured, 2 are fitted to measured spectra of real boards, 7 come from data sheets, 3 are calculated and 30 are chosen. The app lists them under "About".
+- **The pictures were measured against real boards**, with spectra of 18 boards and photographs by 14 people and three published studies. The [report](bench/E05/look/photographs.md) lists what is still off, such as cut solder that is too bright. Nobody has compared the electron pictures with another program.
 
 ## Run it
 
@@ -38,7 +38,7 @@ It has been run on macOS with Apple Silicon and on Windows with an NVIDIA card. 
 - `bench/` holds a report for every claim, with the numbers, the pictures and what is still open.
 - `docs/` holds the guide and the three work orders the instrument is built from.
 
-`tools/pass.sh` runs every check and records the result. In the [last full run](bench/pass/20261230T1437Z-a8b8de475798/TABLE.md) all 607 measured values kept their limits and all 170 unit tests passed.
+`tools/pass.sh` runs every check and records the result. In the [last full run](bench/pass/20261230T2244Z-3e4243f46433/TABLE.md) all 607 measured values kept their limits and all 185 unit tests passed.
 
 ## License
 
