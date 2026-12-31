@@ -208,3 +208,31 @@ fn what_melts_in_a_thin_cup_stays_in_it() {
     let all = (0..160 * 100).step_by(7).map(|i| [(i % 160) as f64, (i / 160) as f64]);
     assert!(!all.into_iter().any(|p| d.grab(p[0], p[1])), "a hand took the cup away from the melt in it");
 }
+/// The bench saves its card where nothing moves and nothing cools. What hangs there is knocked on and heard all the same.
+#[test]
+fn what_hangs_still_can_be_heard() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let text = "cup 70 x 90 x 1.5 mm glass fixed at 0 0 40";
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+    let mut ears = gnostic_engine::choir::Choir::new(&d.world, 48e3);
+    while ears.work() {}
+    let began = Instant::now();
+    let wait =
+        |d: &mut Desk, until: f64| watch(d, |d| d.motion().time >= until || began.elapsed().as_secs() > 20);
+    wait(&mut d, 0.4);
+    ears.hear(d.news());
+    d.tap(0);
+    let mut loud = 0.0f32;
+    for i in 1..=10 {
+        ears.hear(d.news());
+        let mut some = vec![[0.0f32; 2]; 1920];
+        ears.play(&mut some);
+        loud = some.iter().flatten().fold(loud, |a, x| a.max(x.abs()));
+        wait(&mut d, 0.4 + 0.04 * i as f64);
+    }
+    println!("{:.2} s, up to {loud:.2} Pa", d.motion().time);
+    assert!(d.motion().time >= 0.79 && loud > 0.1);
+}

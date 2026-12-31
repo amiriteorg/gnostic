@@ -1,0 +1,21 @@
+[
+  {"of": "aluminium", "loss": 0.0001, "sources": ["S. Dong and T. Liu, An absolute acoustic readout of plate wave speed for bullion authentication, arXiv 2610.29194 (2026): quality factors of the first tone of struck discs and coins"]},
+  {"of": "copper", "loss": 0.00033, "sources": ["S. Dong and T. Liu, An absolute acoustic readout of plate wave speed for bullion authentication, arXiv 2610.29194 (2026): quality factors of the first tone of struck discs and coins"]},
+  {"of": "silver", "loss": 0.00015, "sources": ["S. Dong and T. Liu, An absolute acoustic readout of plate wave speed for bullion authentication, arXiv 2610.29194 (2026): quality factors of the first tone of struck discs and coins"]},
+  {"of": "iron", "loss": 0.0004, "sources": ["S. Dong and T. Liu, An absolute acoustic readout of plate wave speed for bullion authentication, arXiv 2610.29194 (2026): quality factors of the first tone of struck discs and coins"]},
+  {"of": "glass", "loss": 0.00024, "sources": ["K. D. Skeldon, V. J. Nadeau, C. Adams, The resonant excitation of a wineglass using positive feedback with optical sensing, Am. J. Phys. 66, 851 (1998): quality factors of 3500 to 4200"]},
+  {"of": "silica", "loss": 1e-06},
+  {"of": "sapphire", "loss": 1e-06},
+  {"of": "silicon", "loss": 1e-06},
+  {"of": "diamond", "loss": 1e-06},
+  {"of": "gold", "loss": 0.00033},
+  {"of": "platinum", "loss": 0.00033},
+  {"of": "nickel", "loss": 0.0004},
+  {"of": "titanium", "loss": 0.00033},
+  {"of": "chromium", "loss": 0.00033},
+  {"of": "tungsten", "loss": 0.00033},
+  {"of": "neodymium", "loss": 0.001},
+  {"of": "graphite", "loss": 0.002},
+  {"of": "magnetite", "loss": 0.001},
+  {"of": "haematite", "loss": 0.001}
+]

@@ -353,6 +353,23 @@ impl Solid {
     pub fn sides(&self) -> impl Iterator<Item = &Side> {
         self.keep.iter().chain(self.cut.iter().flatten())
     }
+    /// Whether all of a box along the axes is inside or outside. `None` where a border may cross it.
+    pub fn whole(&self, lo: V, hi: V) -> Option<bool> {
+        let (m, h) = (mul(add(lo, hi), 0.5), mul(sub(hi, lo), 0.5));
+        // What a side holds is convex: with all corners it holds the box.
+        let within = |s: &Side| {
+            (0..8).all(|i| s.holds([0, 1, 2].map(|k| if i >> k & 1 == 0 { lo[k] } else { hi[k] })))
+        };
+        // Flat, or bent upwards everywhere, as all but cones are, it is nowhere below its tangent plane.
+        let beyond = |s: &Side| {
+            let g = s.gradient(m);
+            s.tip.is_none() && s.value(m) > (0..3).map(|k| g[k].abs() * h[k]).sum::<f64>()
+        };
+        if self.keep.iter().any(beyond) || self.cut.iter().any(|c| c.iter().all(within)) {
+            return Some(false);
+        }
+        (self.keep.iter().all(within) && self.cut.iter().all(|c| c.iter().any(beyond))).then_some(true)
+    }
     /// Clearly inside, clearly outside, or too close to a surface to say from the middle of a ball of this radius.
     pub fn clear(&self, p: V, r: f64) -> Option<bool> {
         let far = |s: &Side| (s.value(p) / len(s.gradient(p)).clamp(0.5, 2.0), s.holds(p));

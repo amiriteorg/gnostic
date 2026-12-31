@@ -3,6 +3,7 @@ use super::{Fetch, Films, Gpu, Heater, Slab};
 use crate::{MOST, World, room::Room, shape::Side, vec::*, world::Body};
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::{Material, daylight, observer, planck};
+use std::sync::OnceLock;
 
 /// Lengths on the card are centimetres.
 const CM: f64 = 100.0;
@@ -255,7 +256,10 @@ impl Section {
 
 /// What draws, translated for this card.
 pub struct EyePrograms {
+    /// Without viewing films, and with them; the latter is made when the first one is there.
     look: wgpu::ComputePipeline,
+    films: OnceLock<wgpu::ComputePipeline>,
+    eye: wgpu::ShaderModule,
     expose: wgpu::ComputePipeline,
     look_group: wgpu::BindGroupLayout,
     blend: wgpu::ComputePipeline,
@@ -338,13 +342,21 @@ impl Eye {
             lux: w.lux,
             hottest: w.bodies.iter().map(|b| b.kelvin).collect(),
         };
+        me.prepare(gpu);
         me.place(gpu, w, heater, None, 80.0);
         me
+    }
+    /// Ask for the program with films as soon as there is one: a browser translates it in the background.
+    fn prepare(&self, gpu: &Gpu) {
+        if self.films.any() {
+            self.programs.film(gpu);
+        }
     }
     /// Look at another world from now on.
     pub fn turn_to(&mut self, gpu: &Gpu, w: &World, heater: &Heater) {
         self.optic = optics(gpu, w);
         self.films = Films::new(gpu, w);
+        self.prepare(gpu);
         self.base = base(w);
         self.lux = w.lux;
         self.hottest = w.bodies.iter().map(|b| b.kelvin).collect();
@@ -590,7 +602,14 @@ impl Eye {
             pass.set_bind_group(0, g, &[]);
             pass.dispatch_workgroups(x, y, 1);
         };
-        go(if matches!(f.band, Band::Xray(_)) { &p.expose } else { &p.look }, &look, tiles);
+        let program = if matches!(f.band, Band::Xray(_)) {
+            &p.expose
+        } else if self.films.any() {
+            p.film(gpu)
+        } else {
+            &p.look
+        };
+        go(program, &look, tiles);
         go(&p.blend, &blend, tiles);
         let group = p.smooth.get_bind_group_layout(0);
         let rounds = f.smooth.min(ROUNDS);
@@ -822,6 +841,9 @@ impl Canvas {
     }
 }
 impl EyePrograms {
+    fn film(&self, gpu: &Gpu) -> &wgpu::ComputePipeline {
+        self.films.get_or_init(|| gpu.program(&self.look_group, &self.eye, "look"))
+    }
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
         use wgpu::ShaderStages as At;
         let eye = gpu.shader("eye", concat!(include_str!("solid.wgsl"), include_str!("eye.wgsl")));
@@ -838,7 +860,8 @@ impl EyePrograms {
             immediate_size: 0,
         });
         Self {
-            look: gpu.program(&look_group, &eye, "look"),
+            look: gpu.program_with(&look_group, &eye, "look", &[("FILM", 0.0)]),
+            films: OnceLock::new(),
             expose: gpu.program(&look_group, &eye, "expose"),
             blend: gpu.program(&blend_group, &develop, "blend"),
             smooth: gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -872,6 +895,7 @@ impl EyePrograms {
                 multiview_mask: None,
                 cache: None,
             }),
+            eye,
             look_group,
             blend_group,
             halo_group,

@@ -119,6 +119,34 @@ light 700 lux
 block 12 x 34 x 60 mm titanium spinning 1.2 y spinning 0.01 x finish satin`,
     text: ['A titanium block floats without weight and spins around its middle axis. Nothing touches it, and still it turns over again and again.', 'Around its longest and its shortest axis a body spins steadily. Around the one in between, every small error grows until the block has turned over, and then it grows back. Cosmonaut Vladimir Dzhanibekov saw a wing nut do this on a space station in 1985.', 'No energy is spent. Its spin as a whole, how much and in which direction, stays the same all the time.'],
     acts: [['Around the long axis', e => { e.rewrite(t => t.replace(/spinning.*x/, 'spinning 1.2 z spinning 0.01 x')); }], ['Around the short axis', e => { e.rewrite(t => t.replace(/spinning.*x/, 'spinning 1.2 x spinning 0.01 x')); }], ['Around the middle one', e => { e.reset(); }]] },
+  { group: 'Sound', name: 'A scale down the stairs', sound: true, world: `light 800 lux
+block 25 x 111.7 x 5 mm aluminium fixed at -105 0 440 finish satin
+block 25 x 115.0 x 5 mm aluminium fixed at -75 0 380 finish satin
+block 25 x 121.8 x 5 mm aluminium fixed at -45 0 320 finish satin
+block 25 x 129.1 x 5 mm aluminium fixed at -15 0 260 finish satin
+block 25 x 136.8 x 5 mm aluminium fixed at 15 0 200 finish satin
+block 25 x 140.8 x 5 mm aluminium fixed at 45 0 140 finish satin
+block 25 x 149.2 x 5 mm aluminium fixed at 75 0 80 finish satin
+block 25 x 158.1 x 5 mm aluminium fixed at 105 0 20 finish satin
+ball 10 mm iron at -126.2 0 525 moving 0.166 0 0 spinning 5.284 y finish polished`,
+    text: ['An iron ball bounces down eight aluminium bars and plays a scale. Every bar is 5 millimetres thick; only the length differs.', 'No sound was recorded. When the ball strikes, the bar bends by a few hundredths of a millimetre and swings back, one to two thousand times a second. How fast follows from its size, its stiffness and its weight. A bar half as long would sound two octaves higher.', 'The bars hang free, as if on threads. The number beside Sound is how loud it would be where you are looking from.'],
+    acts: [['Again', e => { e.again(); }], ['Take the air away', e => { e.rewrite(t => `vacuum\n${t.replace(/vacuum.*\n/, '')}`); }], ['Bars of silver', e => { e.reset(); e.rewrite(t => t.replaceAll('aluminium', 'silver')); }], ['Give back the air and the aluminium', e => { e.reset(); }]] },
+  { group: 'Sound', name: 'Same size, other pitch', sound: true, world: `light 800 lux
+block 20 x 110 x 5 mm gold fixed at -70 0 50 finish polished
+block 20 x 110 x 5 mm copper fixed at -35 0 50 finish polished
+block 20 x 110 x 5 mm iron fixed at 0 0 50 finish polished
+block 20 x 110 x 5 mm aluminium fixed at 35 0 50 finish satin
+block 20 x 110 x 5 mm sapphire fixed at 70 0 50 finish polished`,
+    text: ['Five bars of exactly the same size: gold, copper, iron, aluminium and sapphire. Click one to knock on it.', 'A stiff material swings back faster, a heavy one more slowly. Gold is heavy and soft, so it sounds lowest. Sapphire is light and five times as stiff as gold, so it sounds highest.', 'Iron and aluminium surprise most people: they sound nearly the same. Iron is almost three times as heavy, but also three times as stiff, and the two cancel.'],
+    acts: [['One after the other', e => { e.tap([0, 1, 2, 3, 4]); }], ['Iron, then aluminium', e => { e.tap([2, 3, 2, 3]); }]] },
+  { group: 'Sound', name: 'A glass that rings', sound: true, world: `light 700 lux
+cup 70 x 90 x 1.5 mm glass fixed at 0 0 40`,
+    text: ['A thin glass hangs in the air. Knock on its rim, then lower down.', 'The wall swings between two ovals, in and out, more than nine hundred times a second. It moves most at the rim. How long it sounds depends on what takes its energy: the air carries a little away as sound, and the glass itself turns some into heat.', 'Now stand it on the bench and knock again. The edge of its foot moves too, a tenth as far as the rim, and wherever it rubs against the stone the swinging is lost.'],
+    acts: [['Stand it on the bench', e => { e.rewrite(t => t.replace('fixed at 0 0 40', 'at 0 0 0')); }], ['Hang it up again', e => { e.reset(); }], ['The same in silver', e => { e.rewrite(t => t.replace('glass', 'silver')); }]] },
+  { group: 'Sound', name: 'What did you drop?', sound: true, world: `light 700 lux
+tube 22 x 20 x 100 mm copper at 0 0 150 turn 10 y finish polished`,
+    text: ['A copper pipe falls onto the bench. Now close your eyes, let someone else choose what falls next, and guess.', 'Every thing has its own tones, set by its shape and its material. Lying on the bench it soon falls silent: every place where it touches the stone rubs and turns the swinging into heat.', 'The first click is not a tone at all. The thing stops so suddenly that it pushes the air ahead of it.'],
+    acts: [['Again', e => { e.again(); }], ...[['A silver coin', 'disc 26 x 2.3 mm silver at 0 0 120 turn 80 x finish polished'], ['An iron ring', 'tube 50 x 43 x 8 mm iron at 0 0 150 turn 65 x finish satin'], ['A tungsten rod', 'rod 8 x 90 mm tungsten at 0 0 120 turn 75 y finish polished'], ['A graphite block', 'block 60 x 30 x 10 mm graphite at 0 0 120 turn 20 y'], ['The pipe', 'tube 22 x 20 x 100 mm copper at 0 0 150 turn 10 y finish polished']].map(([name, one]) => [name, e => { e.rewrite(() => `light 700 lux\n${one}`); }])] },
   { group: 'Magnets', name: 'Where the field runs', world: `light 700 lux
 disc 22 x 6 mm neodymium at -30 0 finish polished
 block 34 x 12 x 6 mm neodymium at 14 6 turn 20 north right finish polished

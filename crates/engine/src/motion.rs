@@ -31,6 +31,8 @@ const SOFT: f64 = 0.01;
 /// Longest step in seconds.
 const STEP: f64 = 1e-3;
 const TOUCH: f64 = 1e-6;
+/// A light hammer with a round steel head: its weight in kilograms, radius, speed, stiffness and hardness.
+const HAMMER: [f64; 5] = [0.004, 0.004, 0.5, 230e9, 4e9];
 const NONE: Push = ([0.0; 3], [0.0; 3]);
 /// Contacts between two bodies that are kept.
 /// How many steps ahead the search for contacts looks, so that not every step needs one.
@@ -140,6 +142,34 @@ pub struct Bump {
     pub push: f64,
     pub time: f64,
 }
+/// A place where something presses on a body.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lean {
+    pub body: usize,
+    pub at: V,
+    pub n: V,
+    /// N/m under this load, as Hertz worked out, and the load in N.
+    pub stiff: f64,
+    pub load: f64,
+    /// How easily the other one is pushed away as a whole, along `n` at this place: one over kg.
+    pub gives: f64,
+}
+/// One place where two bodies hit each other, for somebody who wants to look closer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Knock {
+    /// The first is pushed along `n`, the other one against it.
+    pub bodies: [usize; 2],
+    pub at: V,
+    pub n: V,
+    /// Speed at which they met there, and the kilograms that this place had to turn around.
+    pub speed: f64,
+    pub mass: f64,
+    /// Stiffness of both together and hardness of the softer one in Pa, and their common radius.
+    pub stiff: f64,
+    pub hard: f64,
+    pub radius: f64,
+    pub time: f64,
+}
 /// A hand that holds one place of a body and moves it towards another.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pull {
@@ -182,6 +212,8 @@ pub struct Motion {
     /// Steps done so far, for keeping track of the work.
     pub steps: u64,
     pub bumps: Vec<Bump>,
+    /// The same as the bodies themselves feel it, wherever they touched.
+    pub knocks: Vec<Knock>,
     /// Magnets, and what feels them.
     pub field: Option<Field>,
 }
@@ -265,6 +297,7 @@ impl Motion {
             time: 0.0,
             steps: 0,
             bumps: vec![],
+            knocks: vec![],
             field: Field::new(w),
         };
         me.lead();
@@ -283,6 +316,40 @@ impl Motion {
     pub fn pulled(&mut self, pull: V) {
         self.pull = pull;
         self.wake();
+    }
+    /// Knock on a body with a light hammer, at a place of its surface in its own directions.
+    pub fn rap(&mut self, body: usize, at: V) {
+        let [weight, r, v, stiff, hard] = HAMMER;
+        let Some(q) = self.things.get(body).filter(|q| !q.ghost) else { return };
+        let (_, side) = outside(&q.form.sides, &q.form.groups, at);
+        let pose = q.pose();
+        let n = mul(pose.outer_way(unit(out(&q.form.sides, &q.form.groups, side, at))), -1.0);
+        let at = pose.outer(at);
+        let arm = cross(sub(at, q.at), n);
+        let mass = 1.0 / (1.0 / weight + q.light + dot(arm, q.whirl(arm)));
+        let (stiff, hard) = (1.0 / (1.0 / stiff + 1.0 / q.stiff), hard.min(q.hard));
+        let push = mass * v * (1.0 + RING * rebound(v, stiff, hard, r, mass));
+        if q.light > 0.0 {
+            self.wake();
+            let q = &mut self.things[body];
+            q.speed = mad(q.speed, n, push * q.light);
+            q.turn = mad(q.turn, arm, push);
+        }
+        let bodies = [body, BENCH];
+        self.knocks.push(Knock { bodies, at, n, speed: v, mass, stiff, hard, radius: r, time: self.time });
+    }
+    /// The same on whatever of a body lies under a place above its middle.
+    pub fn tap(&mut self, body: usize) {
+        let Some(q) = self.things.get(body).filter(|q| !q.ghost) else { return };
+        let (pose, f) = (q.pose(), &q.form);
+        let mut at = mad(pose.outer(f.middle), [0.0, 0.0, 1.0], 1.2 * f.reach);
+        for _ in 0..200 {
+            let far = outside(&f.sides, &f.groups, pose.inner(at)).0;
+            if far < 1e-6 {
+                return self.rap(body, pose.inner(at));
+            }
+            at[2] -= 0.7 * far;
+        }
     }
     /// Take hold of a body, move the hand, or let go.
     pub fn hold(&mut self, hand: Option<Pull>) {
@@ -339,11 +406,15 @@ impl Motion {
         self.wake();
         self.lead();
     }
-    /// Whether a body has come to rest.
     /// Newtons with which magnets pull a body, or push it.
     pub fn tugged(&self, body: usize) -> f64 {
         len(self.things[body].push.0)
     }
+    /// Whether a hand has got hold of it.
+    pub fn holds(&self, body: usize) -> bool {
+        self.hand.is_some_and(|h| h.body == body)
+    }
+    /// Whether a body has come to rest.
     pub fn rests(&self, body: usize) -> bool {
         self.things[body].asleep
     }
@@ -370,6 +441,27 @@ impl Motion {
             .map(|t| ([t.a, t.b], t.at, t.n, t.push / self.last))
             .collect()
     }
+    /// Whatever presses on a body at rest or in motion.
+    pub fn leans(&self) -> Vec<Lean> {
+        let stiff = |i: usize| if i == BENCH { STONE[0] } else { self.things[i].stiff };
+        let gives = |i: usize, at: V, n: V| {
+            if i == BENCH {
+                return 0.0;
+            }
+            let q = &self.things[i];
+            let r = cross(sub(at, q.at), n);
+            q.light + dot(r, q.whirl(r))
+        };
+        let of = |body: usize, other: usize, t: &Touch| {
+            let (e, load) = (1.0 / (1.0 / stiff(t.a) + 1.0 / stiff(t.b)), t.push / self.last);
+            // Nothing is perfectly flat. Rough flat steel is as stiff as if a ball of 1 cm radius lay on it: 7.3 MN/m
+            // were measured under 0.5 N (X. Shi and A. A. Polycarpou, J. Vib. Acoust. 127, 52, 2005).
+            let stiff = (6.0 * e * e * load / t.round.max(100.0)).cbrt();
+            Lean { body, at: t.at, n: t.n, stiff, load, gives: gives(other, t.at, t.n) }
+        };
+        let pressed = self.touches.iter().filter(|t| t.push > 0.0);
+        pressed.flat_map(|t| [of(t.a, t.b, t), of(t.b, t.a, t)]).filter(|l| l.body != BENCH).collect()
+    }
     /// Joules of all bodies together, above the bench.
     pub fn energy(&self) -> f64 {
         self.things
@@ -383,15 +475,17 @@ impl Motion {
         let (mut gone, first) = (0.0, self.steps);
         while gone < seconds {
             if !self.moving() {
+                self.time += seconds - gone;
                 gone = seconds;
                 break;
             }
             if self.steps - first >= most {
                 break;
             }
-            gone += self.advance(seconds - gone);
+            let h = self.advance(seconds - gone);
+            self.time += h;
+            gone += h;
         }
-        self.time += gone;
         gone
     }
 
@@ -648,10 +742,13 @@ impl Motion {
             let had = energy(self);
             let mut share = 1.0;
             loop {
-                let (back, push) = self.part(&pair, share);
+                let (back, push, knocks) = self.part(&pair, share);
                 // With friction, several contacts at once may return more than came in.
                 if energy(self) <= had * (1.0 + 1e-12) || share < 0.01 {
                     let hit = pair.iter().min_by(|a, b| a.gap.total_cmp(&b.gap)).expect("a pair");
+                    if self.knocks.len() < 512 {
+                        self.knocks.extend(knocks);
+                    }
                     if self.bumps.len() < 64 {
                         self.bumps.push(Bump {
                             bodies: [i, j],
@@ -676,13 +773,15 @@ impl Motion {
         }
     }
     /// Solve one impact with all contacts of a pair at once.
-    fn part(&mut self, pair: &[Touch], share: f64) -> (f64, f64) {
+    fn part(&mut self, pair: &[Touch], share: f64) -> (f64, f64, Vec<Knock>) {
         struct Row {
             t: Touch,
             ways: [V; 3],
             ease: V,
             want: f64,
             push: V,
+            /// Speed, stiffness, hardness and radius of a blow.
+            blow: Option<[f64; 4]>,
         }
         let mut back = 0.0f64;
         let mut rows: Vec<Row> = pair
@@ -692,19 +791,19 @@ impl Motion {
                 let ways = [t.n, u, v];
                 let ease = ways.map(|d| self.ease(t, d));
                 let came = self.opening(t);
-                let mut want = 0.0;
+                let (mut want, mut blow) = (0.0, None);
                 if came < -SOFT {
                     let q = [t.a, t.b].map(|i| {
                         if i == BENCH { STONE } else { [self.things[i].stiff, self.things[i].hard] }
                     });
                     let stiff = 1.0 / (1.0 / q[0][0] + 1.0 / q[1][0]);
-                    let e = RING
-                        * share
-                        * rebound(-came, stiff, q[0][1].min(q[1][1]), 1.0 / t.round, 1.0 / ease[0]);
+                    let (hard, r, m) = (q[0][1].min(q[1][1]), 1.0 / t.round, 1.0 / ease[0]);
+                    let e = RING * share * rebound(-came, stiff, hard, r, m);
                     back = back.max(e);
                     want = -e * came;
+                    blow = Some([-came, stiff, hard, r]);
                 }
-                Row { t: *t, ways, ease, want, push: [0.0; 3] }
+                Row { t: *t, ways, ease, want, push: [0.0; 3], blow }
             })
             .collect();
         for _ in 0..if rows.len() == 1 { 12 } else { 40 } {
@@ -728,7 +827,28 @@ impl Motion {
                 self.kick(&r.t, mul(r.t.n, d));
             }
         }
-        (back, rows.iter().map(|r| r.push[0]).sum())
+        let knocks = rows
+            .iter()
+            .filter(|r| r.push[0] > 0.0)
+            .filter_map(|r| {
+                let [speed, stiff, hard, radius] = r.blow?;
+                // Several places share the weight of a body between them.
+                let mass = r.push[0] / (speed + r.want);
+                let bodies = [r.t.a, r.t.b];
+                Some(Knock {
+                    bodies,
+                    at: r.t.at,
+                    n: r.t.n,
+                    speed,
+                    mass,
+                    stiff,
+                    hard,
+                    radius,
+                    time: self.time,
+                })
+            })
+            .collect();
+        (back, rows.iter().map(|r| r.push[0]).sum(), knocks)
     }
 
     /// One step of at most `most` seconds.
@@ -752,6 +872,10 @@ impl Motion {
                         .min((0.03 * t.form.reach / a.max(1.0)).sqrt().max(2e-5));
                 }
             }
+        }
+        // Equal steps up to the end, and no sliver of one at last.
+        if h < most && most < 1e3 * h {
+            h = most / (most / h).ceil();
         }
         // Who is touched by something that moves wakes up, and then whatever that one touches.
         loop {
@@ -962,6 +1086,12 @@ impl Motion {
     }
     /// Weight, the hand, and the pushes that keep bodies apart and rub on them during one step.
     fn press(&mut self, touches: &mut [Touch], h: f64) {
+        // They start from the forces of the last step, which may have been longer or shorter.
+        let k = if self.last > 0.0 { h / self.last } else { 0.0 };
+        for t in touches.iter_mut() {
+            (t.push, t.twist) = (k * t.push, k * t.twist);
+            (t.rub, t.roll) = (t.rub.map(|x| k * x), t.roll.map(|x| k * x));
+        }
         let came: Vec<f64> = touches.iter().map(|t| self.opening(t)).collect();
         let pull = self.pull;
         for t in &mut self.things {

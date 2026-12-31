@@ -2,6 +2,7 @@
 use crate::{
     World,
     blob::{Basin, Blob},
+    choir::News,
     gpu::*,
     heat::{FLAME, Grid, Torch, simple_step},
     motion::{BENCH, Bump, Motion, Pull},
@@ -54,8 +55,9 @@ struct Carry {
     /// What lies in it or on it and comes along.
     load: Vec<usize>,
 }
-/// Milliseconds of each picture in which the processor may work out motion.
+/// Milliseconds of each picture in which the processor may work out motion, and the share of a picture that takes longer.
 const NIMBLE: f64 = 7.0;
+const PART: f64 = 0.65;
 /// Milliseconds of each picture in which it may look for things that lie close together.
 const CLOSE: f64 = 2.5;
 /// A melt that goes farther than this in one picture, in cubes, is followed at its own pace; one that does not gets this many
@@ -669,6 +671,25 @@ impl Desk {
         self.grip.take().map(|g| g.0)
     }
     /// How everything moves.
+    /// Knock on what is there with a light hammer.
+    pub fn rap(&mut self, x: f64, y: f64) -> Option<usize> {
+        let s = self.pick(x, y).filter(|s| s.body < self.world.bodies.len() && !s.room)?;
+        self.motion.rap(s.body, s.at);
+        self.done = false;
+        Some(s.body)
+    }
+    pub fn tap(&mut self, body: usize) {
+        self.motion.tap(body);
+        self.done = false;
+    }
+    /// What there is to tell to somebody who listens where the eye is, since the last time.
+    pub fn news(&mut self) -> News {
+        let c = self.camera();
+        let right = unit(cross(sub(c.target, c.eye), [0.0, 0.0, 1.0]));
+        let speed = if self.running { self.speed } else { 0.0 };
+        let now = &self.now;
+        News::of(&self.world, &mut self.motion, c.eye, right, speed, |i| [now[i].mean, now[i].liquid])
+    }
     pub fn motion(&self) -> &Motion {
         &self.motion
     }
@@ -1037,10 +1058,12 @@ impl Desk {
         self.follow();
         let moves = self.running && self.motion.moving();
         self.warm = self.heats();
+        let before = self.time;
         if self.running && real > 0.0 && (self.warm || moves) {
             let mut want = real * self.speed;
+            let leave = (1e-3 * NIMBLE).max(PART * real);
             if moves {
-                want = want.min(1e-3 * NIMBLE / self.toil);
+                want = want.min(leave / self.toil);
             }
             // What a picture of two samples leaves; a cleaner one can wait until nothing is late any more.
             let picture = self.pixels() * 2.7 * self.price.cost[0] + self.price.cost[2];
@@ -1096,8 +1119,17 @@ impl Desk {
             self.time += gone;
             if moves {
                 let began = Instant::now();
-                self.motion.go(gone, 2000);
-                let toil = began.elapsed().as_secs_f64() / gone;
+                // Step by step, as nobody knows beforehand what a step costs here: a new bench may need a hundred times
+                // as long for one as the last. What does not fit into this picture is left out, and time runs slower.
+                let (mut went, mut steps) = (0.0, 0);
+                while went < 0.999_999 * gone && steps < 2000 {
+                    went += self.motion.go(gone - went, 1);
+                    steps += 1;
+                    if began.elapsed().as_secs_f64() > 2.0 * leave {
+                        break;
+                    }
+                }
+                let toil = began.elapsed().as_secs_f64() / went.max(1e-9);
                 // More work is believed sooner than less.
                 let k = if toil > self.toil { 0.5 } else { 0.2 };
                 self.toil = (self.toil + k * (toil - self.toil)).clamp(1e-4, 50.0);
@@ -1115,6 +1147,10 @@ impl Desk {
                 self.arrange();
             }
             self.pace += (gone / real - self.pace) * 0.1;
+        }
+        // Where nothing moves and nothing cools the clock may stand, but what hangs there can still be heard.
+        if self.running && real > 0.0 && !moves {
+            self.motion.time += if self.warm { self.time - before } else { real * self.speed };
         }
         self.moved |= self.eye.films.develop(&self.gpu, &self.world, self.motion.field.as_ref());
         let alive = self.running && !steady && self.warm || self.moved || self.carry.is_some();

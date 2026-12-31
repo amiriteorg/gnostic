@@ -140,6 +140,16 @@ impl Gpu {
         module: &wgpu::ShaderModule,
         name: &str,
     ) -> wgpu::ComputePipeline {
+        self.program_with(layout, module, name, &[])
+    }
+    /// With other values for some of the program's `override`s.
+    pub(crate) fn program_with(
+        &self,
+        layout: &wgpu::BindGroupLayout,
+        module: &wgpu::ShaderModule,
+        name: &str,
+        constants: &[(&str, f64)],
+    ) -> wgpu::ComputePipeline {
         let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(layout)],
@@ -150,7 +160,7 @@ impl Gpu {
             layout: Some(&layout),
             module,
             entry_point: Some(name),
-            compilation_options: Default::default(),
+            compilation_options: wgpu::PipelineCompilationOptions { constants, ..Default::default() },
             cache: None,
         })
     }

@@ -30,6 +30,9 @@ struct View {
 @group(0) @binding(9) var films: texture_3d<f32>;
 
 const WHOLE = false;
+// Whether there is any viewing film. What needs one is left out of the program otherwise: Windows' cards were up to a fifth
+// slower for it.
+override FILM = true;
 // Tables of the index: visible every 5 nm from 380 nm, heat every 0.1 µm from 7.5 µm, at 12 temperatures.
 const SEEN = 81u;
 const WARM = 61u;
@@ -230,7 +233,7 @@ fn answer(s: Surface, d: vec3f, um: vec4f) -> array<vec4f, 2> {
   var chance = dd / (4.0 * no * (1.0 + lo));
   if (s.grey > 0.0) {
     var deep = vec4f(s.grey / PI);
-    if (s.lie.w > 0.0) { deep = flakes(s, d, um); }
+    if (FILM && s.lie.w > 0.0) { deep = flakes(s, d, um); }
     light += (1.0 - conductor(s.m, no)) * (1.0 - conductor(s.m, ni)) * deep * ni;
     chance = COAT * chance + (1.0 - COAT) * ni / PI;
   }
@@ -436,7 +439,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
       var b = dressed(h, n);
       // A film lies only on the top.
       var film = vec3f(0.0);
-      if ((b.clear >> 4u) != 0u) {
+      if (FILM && (b.clear >> 4u) != 0u) {
         let q = h.p.z - b.lo.z;
         film = vec3f((h.p.xy - b.lo.xy) / b.box_.xy, (f32(b.clear >> 4u) - 0.5) / f32(textureDimensions(films).z));
         if (q < 0.997 * b.box_.z) { film.z = 0.0; b.face = b.bare; }
@@ -502,7 +505,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         next = g;
         s = Surface(n, -d, m, b.rough, 0.0, vec4f(0.0));
         rough = V.band == 0u && b.rough >= 0.004;
-        if (film.z > 0.0 && V.band == 0u) {
+        if (FILM && film.z > 0.0 && V.band == 0u) {
           let f = textureSampleLevel(films, soft, film, 0.0);
           s.grey = 1.0;
           // Every capsule has its own flakes.

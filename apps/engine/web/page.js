@@ -21,23 +21,52 @@ function put(i, change) { const l = lines(), p = parts(l[i]); change(p); l[i] = 
 const word = (w, key, ...values) => { const i = w.indexOf(key); if (i < 0) w.push(key, ...values); else w.splice(i + 1, values.length, ...values); };
 function reread(fit = false) {
   try { engine.read(box.value); } catch (e) { $('#wrong').textContent = e; $('#words').open = true; return false; }
-  $('#wrong').textContent = ''; $('#pin').hidden = true; if (fit) engine.fit(); if (cutting) engine.cut(1 - 2 * cutting); tell(true); return true;
+  $('#wrong').textContent = ''; $('#pin').hidden = true; taps = []; queued = null; tune(); if (fit) engine.fit(); if (cutting) engine.cut(1 - 2 * cutting); tell(true); return true;
 }
 
+// ---- sound: a worker of its own listens to the bench and feeds the speaker
+let ear = null, hearing = false;
+async function listen(on) {
+  if (on && navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  hearing = on; $('#sound').setAttribute('aria-pressed', on); level();
+  if (on && !ear) {
+    const ctx = new AudioContext({ latencyHint: 'interactive' }), worker = new Worker(new URL('./sound.js', import.meta.url), { type: 'module' });
+    ear = { ctx, worker, tones: [], loud: 0, more: true, deaf: false, n: 0 };
+    worker.onmessage = ({ data: d }) => { if (d.tones) { if (d.n === ear.n) { ear.tones = JSON.parse(d.tones); ear.more = d.more; if (!d.more) listening(); } } else ear.loud = Math.max(d.loud, ear.loud * .97); };
+    worker.postMessage({ rate: ctx.sampleRate }); tune();
+    await ctx.audioWorklet.addModule(new URL('./speaker.js', import.meta.url));
+    const node = new AudioWorkletNode(ctx, 'speaker', { numberOfInputs: 0, outputChannelCount: [2] }), { port1, port2 } = new MessageChannel();
+    node.port.postMessage(port1, [port1]); worker.postMessage({ speaker: port2 }, [port2]); node.connect(ctx.destination);
+  }
+  if (on) { ear.ctx.resume(); engine.news(); } else if (ear) { ear.ctx.suspend(); listening(); }
+}
+// Tell the ears what lies on the bench. Time waits until they know how it sounds, or the first blows would go unheard.
+function tune() { if (!ear) return; ear.worker.postMessage({ world: box.value, n: ++ear.n }); ear.tones = []; ear.more = true; const n = ear.n; if (hearing) { ear.deaf = true; setTimeout(() => { if (n === ear.n) listening(); }, 12e3); } }
+function listening() { if (ear.deaf) { ear.deaf = false; run(wish); if (queued) rap(queued); } }
+// A knock is heard, so time has to run and the sound has to be on. One that comes too early waits.
+let taps = [], queued = null;
+function rap(p) { queued = null; knock(); if (ear?.deaf) queued = p; else { engine.rap(...p); $('#hint').hidden = true; } }
+const knock = () => { if (!wish) run(true); if (!hearing) listen(true); };
+// As loud as it would be where the camera stands.
+function level() { const p = hearing && ear ? ear.loud : 0; $('#sound span').textContent = hearing && ear?.deaf ? 'getting ready' : p > 6e-5 ? `${whole.format(20 * Math.log10(p / 2e-5))} dB` : ''; }
+const pitches = list => { const some = list.slice(0, 5), k = f => few.format(f / 1000); return some.length ? `${some.map(f => f < 1000 ? `${f} Hz` : `${k(f)} kHz`).join(', ')}${list.length > some.length ? ' and more' : ''}` : 'too high to hear'; };
+
 // ---- controls
+const HINTS = { move: 'Drag a thing to carry it, scroll to lift it, let go to drop it. While time stands still, this sets where it starts.', knock: 'Click a thing to knock on it with a small steel hammer.' };
 function see(what) {
   for (const b of $('#see').children) b.setAttribute('aria-pressed', b.dataset.see === what);
   what === 'heat' ? engine.heat_camera() : what === 'xray' ? engine.xray(kev) : engine.light();
   $('#legend').hidden = what !== 'heat'; $('#kev').hidden = what !== 'xray'; tell();
 }
-function use(what) { tool = what; for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === what); $('#watts').hidden = what !== 'heat'; $('#hint').hidden = what !== 'move'; view.className = what === 'heat' ? 'torch' : ''; }
+function use(what) { tool = what; for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === what); $('#watts').hidden = what !== 'heat'; $('#hint').hidden = !HINTS[what]; $('#hint').textContent = HINTS[what] || ''; view.className = what === 'heat' ? 'torch' : ''; }
 function slide(id, value, show, act) { const l = $(id), i = l.querySelector('input'), o = l.querySelector('output'); const set = (x, quiet) => { i.value = x; o.textContent = show(+x); if (!quiet) act(+x); }; i.oninput = () => set(i.value); set(value, true); return set; }
 const log = (lo, hi) => ({ of: x => lo * (hi / lo) ** x, at: v => Math.log(v / lo) / Math.log(hi / lo) });
 const FAST = log(.01, 100), POWER = log(20, 5000), KEV = log(20, 500), times = x => `${x < 1 ? few.format(x) : x < 10 ? few.format(Math.round(x * 10) / 10) : whole.format(x)}×`;
 let setFast, setCut;
-function run(on) { engine.run(on); $('#play').className = on ? '' : 'off'; $('#play').setAttribute('aria-label', on ? 'Stop time' : 'Let time go on'); }
+let wish = true;
+function run(on) { wish = on; engine.run(on && !(hearing && ear?.deaf)); $('#play').className = on ? '' : 'off'; $('#play').setAttribute('aria-label', on ? 'Stop time' : 'Let time go on'); }
 const api = {
-  see, use, reset: () => load(scene), speed: x => setFast(FAST.at(x)), cut: x => setCut(x), again: () => { reread(); run(true); }, rewrite: f => { box.value = f(box.value); reread(); run(true); },
+  see, use, listen, tap: list => { taps = list.map((i, k) => [performance.now() + 60 + 700 * k, i]); knock(); }, reset: () => load(scene), speed: x => setFast(FAST.at(x)), cut: x => setCut(x), again: () => { reread(); run(true); }, rewrite: f => { box.value = f(box.value); reread(); run(true); },
   probe: (body, at) => { engine.probe_at(body, ...at); use('look'); tell(); },
 };
 function group(g) {
@@ -56,7 +85,7 @@ function load(i, text) {
   if (!setCut) { early = i; return head(i); }
   scene = i; chosen = -1; const s = SCENES[i]; cutting = 0; setCut(0, true); engine.cut(NaN); head(i);
   $('#acts').replaceChildren(...(s ? s.acts : []).map(([t, f]) => make('button', { className: 'act', type: 'button', textContent: t, onclick: () => f(api) })));
-  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); run(true); const good = reread(true); if (!text) { if (s.cut) setCut(s.cut); if (s.tilt) engine.turn(0, s.tilt); } return good;
+  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); if (!text && s.sound) listen(true); const good = reread(true); run(true); if (!text) { if (s.cut) setCut(s.cut); if (s.tilt) engine.turn(0, s.tilt); if (s.sound) use('knock'); else if (tool === 'knock') use('look'); } return good;
 }
 
 // ---- what is on the bench
@@ -81,6 +110,7 @@ function facts() {
   rows.push(['Weighs', b.grams < 1000 ? `${few.format(b.grams)} g` : `${few.format(b.grams / 1000)} kg`]);
   if (b.tug > 1e-5) rows.push(['Magnets pull or push with', b.tug < .01 ? `${few.format(b.tug * 1000)} mN` : `${few.format(b.tug)} N`]);
   rows.push(b.fixed ? ['Moves', 'held in place'] : b.rests ? ['Moves', 'at rest'] : ['Moves', `${b.speed < .001 ? 0 : few.format(b.speed)} m/s, turns ${few.format(Math.round(b.spins * 100) / 100)}× a second`]);
+  if (ear && !(ear.more && !ear.tones[chosen]?.length)) rows.push(['Rings at', pitches(ear.tones[chosen] || [])]);
   if (b.blow && b.blow.speed > .05) rows.push([`Hardest blow, on ${b.blow.on ? `the ${b.blow.on.toLowerCase()}` : 'the bench'}`, `${few.format(b.blow.speed)} m/s, ${whole.format(b.blow.back * 100)} % came back`]);
   dl.replaceChildren(...rows.flatMap(([a, c]) => [make('dt', { textContent: a }), make('dd', { textContent: c })]));
 }
@@ -89,7 +119,7 @@ function tell(all = false) {
   now = JSON.parse(engine.status()); const list = $('#bodies');
   if (all || list.children.length !== now.bodies.length) { list.replaceChildren(...now.bodies.map((b, i) => make('button', { type: 'button', onclick: () => choose(i) }, make('i'), make('span', { textContent: b.name }), make('em')))); if (!now.bodies.length) list.append(make('p', { textContent: 'Nothing yet.' })); editor(); }
   now.bodies.forEach((b, i) => { const r = list.children[i]; r.setAttribute('aria-pressed', i === chosen); r.children[0].style.background = glow(b.most); r.children[2].textContent = Math.abs(b.most - b.least) > 8 ? `${whole.format(C(b.least))} to ${degrees(b.most)}` : degrees(b.mean); });
-  facts();
+  facts(); level();
   const slow = now.running && now.speed > now.pace * 1.15 && now.time > 1 && now.pace > 0;
   $('#clock').textContent = clock(now.time); $('#fast output').textContent = slow && now.boxes ? `${times(now.pace)} of ${times(speed)}` : times(speed); $('#legend').children[1].textContent = degrees(now.scale[0]); $('#legend').children[2].textContent = degrees(now.scale[1]);
   pin();
@@ -125,7 +155,7 @@ const up = e => {
   if (!fingers.delete(e.pointerId) || held === 'move' && e.pointerId !== carrying) return; const p = place(e);
   if (held === 'heat') engine.torch(0, 0, 0);
   if (held === 'move') { $('#hint').hidden = true; const i = engine.drop_it(); if (i >= 0) { const b = JSON.parse(engine.status()).bodies[i], l = lines(), q = parts(l[b.line]), k = q.w.indexOf('at'), xy = b.at.map(v => String(Math.round(v * 10) / 10)); if (k < 0) q.w.push('at', ...xy); else q.w.splice(k + 1, 2, ...xy); l[b.line] = q.w.join(' '); box.value = l.join('\n'); } }
-  if (travelled < 5 && held !== 'two' && e.type === 'pointerup') { if (!engine.touch(...p)) $('#pin').hidden = true; tell(); }
+  if (travelled < 5 && held !== 'two' && e.type === 'pointerup') { if (tool === 'knock') rap(p); else if (!engine.touch(...p)) $('#pin').hidden = true; tell(); }
   held = fingers.size ? 'two' : null; gap = 0;
 };
 view.onpointerup = up; view.onpointercancel = up; view.oncontextmenu = e => e.preventDefault();
@@ -176,13 +206,17 @@ async function start() {
   setFast = slide('#fast', FAST.at(1), x => times(speed = FAST.of(x)), x => engine.speed(FAST.of(x))); setCut = slide('#open', 0, x => x ? '' : 'off', x => { cutting = x; engine.cut(x ? 1 - 2 * x : NaN); });
   slide('#watts', POWER.at(watts), x => `${few.format(watts = POWER.of(x))} W`, () => {}); slide('#kev', KEV.at(kev), x => `${whole.format(kev = KEV.of(x))} keV`, () => engine.xray(kev));
   for (const b of $('#see').children) b.onclick = () => see(b.dataset.see); for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => use(b.dataset.tool);
-  $('#play').onclick = () => run(!now.running); $('#again').onclick = () => api.again(); $('#reread').onclick = () => reread(true);
+  $('#play').onclick = () => run(!wish); $('#sound').onclick = () => listen(!hearing); $('#again').onclick = () => api.again(); $('#reread').onclick = () => reread(true);
   $('#share').onclick = async () => { const u = `${location.origin}${location.pathname}#${encodeURIComponent(box.value)}`; history.replaceState(null, '', u); try { await navigator.clipboard.writeText(u); $('#share').textContent = 'Copied'; } catch { $('#share').textContent = 'It is in the address bar'; } setTimeout(() => { $('#share').textContent = 'Copy a link to it'; }, 2000); };
-  new ResizeObserver(measure).observe(view); cover(); if (matchMedia('(pointer: coarse)').matches) $('#hint').textContent = $('#hint').textContent.replace('scroll to lift it', 'slide a second finger up to lift it');
+  new ResizeObserver(measure).observe(view); cover(); if (matchMedia('(pointer: coarse)').matches) HINTS.move = HINTS.move.replace('scroll to lift it', 'slide a second finger up to lift it');
   if (text) load(-1, text); else load(early);
-  let last = 0, drawn = 0;
-  const frame = t => { if (engine.frame()) drawn += 1; if (t - last > 120) { last = t; tell(); const bad = engine.trouble(); if (bad) { console.error(bad); $('#trouble').hidden = false; } if (drawn > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame); };
-  requestAnimationFrame(frame); globalThis.bench = { engine, api, load, status: () => now };
+  let last = 0, drawn = 0, waits = 0, said = false;
+  const frame = t => {
+    // A bench may need a law that no bench before it did.
+    if (made.done < made.all.length) { for (const x of taps) x[0] += 17; waits ||= t; if (!said && t - waits > 400) { said = true; say(['Getting your graphics card ready for this bench', 'The first visit takes longest.']); $('#load').classList.remove('gone'); } if (said) drawn = 0; return requestAnimationFrame(frame); }
+    waits = 0; said = false; if (ear?.deaf) for (const x of taps) x[0] += 17; while (taps[0]?.[0] < t) engine.tap(taps.shift()[1]); if (engine.frame()) drawn += 1; if (hearing && ear) { const n = engine.news(); ear.worker.postMessage({ news: n }, [n.buffer]); } if (t - last > 120) { last = t; tell(); const bad = engine.trouble(); if (bad) { console.error(bad); $('#trouble').hidden = false; } if (drawn > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame); globalThis.bench = { engine, api, load, status: () => now, ear: () => ear };
 }
 start().catch(async e => {
   console.error(e);

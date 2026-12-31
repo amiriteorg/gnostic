@@ -153,6 +153,10 @@ impl Grid {
         let round = 0.5 * len(self.step);
         let share = |lo: V, hi: V| {
             // How much of a flat or full piece is inside, by a fine raster.
+            let edge = mul(sub(hi, lo), 0.5 / FINE as f64);
+            if let Some(all) = s.whole(add(lo, edge), sub(hi, edge)) {
+                return f64::from(all);
+            }
             let count = [0, 1, 2].map(|k| if hi[k] > lo[k] { FINE } else { 1 });
             let mut hits = 0;
             for i in 0..count[0] {

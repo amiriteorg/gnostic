@@ -1,6 +1,6 @@
 //! The engine in a page.
 use crate::{materials, status};
-use gnostic_engine::{desk::*, gpu::*};
+use gnostic_engine::{World, choir::*, desk::*, gpu::*};
 use std::sync::{Arc, Mutex};
 use wasm_bindgen::prelude::*;
 use web_sys::js_sys;
@@ -17,6 +17,50 @@ pub struct Engine {
 #[wasm_bindgen(js_name = materials)]
 pub fn all_materials() -> String {
     materials().to_string()
+}
+/// The ears of the page. It runs beside the bench, so that neither waits for the other.
+#[wasm_bindgen]
+pub struct Listener {
+    choir: Choir,
+    out: Vec<[f32; 2]>,
+}
+#[wasm_bindgen]
+impl Listener {
+    /// For the bench with this description and a sound card that plays this many samples a second.
+    #[wasm_bindgen(constructor)]
+    pub fn new(text: &str, rate: f64) -> Result<Listener, String> {
+        console_error_panic_hook::set_once();
+        Ok(Self { choir: Choir::new(&World::read(text)?, rate), out: vec![] })
+    }
+    /// Another bench. What is known of things that are there again stays known.
+    pub fn again(&mut self, text: &str) -> Result<(), String> {
+        self.choir.again(&World::read(text)?);
+        Ok(())
+    }
+    /// Work out one more piece of what has to be known; whether there is more to do.
+    pub fn work(&mut self) -> bool {
+        self.choir.work()
+    }
+    pub fn hear(&mut self, news: &[f64]) {
+        if let Some(n) = News::unpack(news) {
+            self.choir.hear(n);
+        }
+    }
+    /// The next samples in Pa, left and right in turns.
+    pub fn play(&mut self, samples: usize) -> Vec<f32> {
+        self.out.resize(samples, [0.0; 2]);
+        self.choir.play(&mut self.out);
+        self.out.iter().flatten().copied().collect()
+    }
+    /// Pa of the loudest sound just now.
+    pub fn loud(&self) -> f64 {
+        self.choir.loud
+    }
+    /// The pitches of every body in Hz.
+    pub fn tones(&self) -> String {
+        let one = |i| self.choir.tones(i).iter().map(|t| t.0.round()).collect::<Vec<_>>();
+        serde_json::json!((0..self.choir.count()).map(one).collect::<Vec<_>>()).to_string()
+    }
 }
 #[wasm_bindgen]
 impl Engine {
@@ -166,6 +210,18 @@ impl Engine {
     /// Which body has another place to start from now, or -1.
     pub fn drop_it(&mut self) -> i32 {
         self.desk.drop().map_or(-1, |i| i as i32)
+    }
+    /// Knock on what is there. Which body it was, or -1.
+    pub fn rap(&mut self, x: f64, y: f64) -> i32 {
+        self.desk.rap(x, y).map_or(-1, |i| i as i32)
+    }
+    /// Knock on a body from above.
+    pub fn tap(&mut self, body: usize) {
+        self.desk.tap(body);
+    }
+    /// What has happened since the last time, for a [`Listener`].
+    pub fn news(&mut self) -> Vec<f64> {
+        self.desk.news().pack()
     }
     pub fn stops(&mut self, by: f32) {
         self.desk.stops = by;

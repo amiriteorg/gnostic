@@ -83,7 +83,8 @@ pub fn materials() -> Value {
             json!({
                 "id": m.id, "name": m.name, "formula": m.formula, "metal": m.metal, "melts": m.melts(), "known": m.conducts(), "note": m.note,
                 "sources": { "optics": s.optics, "heat": s.heat, "conductivity": s.conductivity, "resistivity": s.resistivity, "xray": s.xray, "stiffness": s.stiffness, "melt": s.melt,
-                    "oxide": m.oxide().map_or(&[][..], |o| &o.sources), "magnetism": m.magnetism() },
+                    "oxide": m.oxide().map_or(&[][..], |o| &o.sources), "magnetism": m.magnetism(),
+                    "ringing": m.ringing().map_or(&[][..], |l| &l.sources) },
             })
         })
         .collect()

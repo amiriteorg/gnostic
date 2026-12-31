@@ -403,3 +403,24 @@ fn iron_gains_nothing_from_a_magnet() {
         assert!(!m.moving(), "still moving");
     }
 }
+
+#[test]
+fn what_magnets_jam_comes_to_rest() {
+    // Pictures do not come in whole steps. The pushes that hold a heap together must not depend on how a step is cut.
+    let w = World::read(
+        "disc 22 x 6 mm neodymium at -30 0
+block 34 x 12 x 6 mm neodymium at 14 6 turn 20 north right
+ring 20 x 10 x 6 mm neodymium at 44 -16
+block 110 x 62 x 1 mm glass fixed at 0 0 6.4
+nut 13 x 6.8 x 6 mm iron at 20 -14",
+    )
+    .unwrap();
+    for slice in [1.196e-3, 2.703e-3, 13.82e-3] {
+        let mut m = Motion::new(&w);
+        while m.time < 2.5 && m.moving() {
+            m.go(slice, u64::MAX);
+        }
+        println!("{:.2} ms at a time: still after {:.2} s, {} steps", 1e3 * slice, m.time, m.steps);
+        assert!(!m.moving(), "something still creeps after {:.1} s in slices of {slice} s", m.time);
+    }
+}

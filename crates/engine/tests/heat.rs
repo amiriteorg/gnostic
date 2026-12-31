@@ -262,3 +262,47 @@ fn oxide_makes_iron_glow_more() {
         assert!(sends(1e4) > 2.0 * sends(2.0));
     }
 }
+
+/// Whether a box is all in or all out is read from its corners. A fine raster has to say the same.
+#[test]
+fn corners_settle_a_box() {
+    let mm = 1e-3;
+    let solids = [
+        Solid::ball(20.0 * mm),
+        Solid::block([20.0 * mm, 12.0 * mm, 6.0 * mm]),
+        Solid::rod(12.0 * mm, 20.0 * mm),
+        Solid::disc(20.0 * mm, 5.0 * mm),
+        Solid::tube(20.0 * mm, 12.0 * mm, 18.0 * mm),
+        Solid::ring(20.0 * mm, 9.0 * mm, 6.0 * mm),
+        Solid::cup(20.0 * mm, 20.0 * mm, 2.0 * mm),
+        Solid::cone(18.0 * mm, 20.0 * mm),
+        Solid::prism(16.0 * mm, 20.0 * mm),
+        Solid::lens(20.0 * mm, 30.0 * mm),
+        Solid::nut(18.0 * mm, 8.0 * mm, 9.0 * mm),
+    ];
+    let mut seed = 7u64;
+    let mut roll = move || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) as f64 / (1u64 << 31) as f64
+    };
+    for (n, s) in solids.iter().enumerate() {
+        let (mut settled, mut open) = (0, 0);
+        for _ in 0..4000 {
+            let size = [0, 1, 2].map(|_| 2.0 * mm * roll());
+            let lo =
+                [0, 1, 2].map(|k| s.lo[k] - 3.0 * mm + (s.hi[k] - s.lo[k] + 6.0 * mm - size[k]) * roll());
+            let hi = [0, 1, 2].map(|k| lo[k] + size[k]);
+            let Some(all) = s.whole(lo, hi) else {
+                open += 1;
+                continue;
+            };
+            settled += 1;
+            for i in 0..343 {
+                let p = [i % 7, i / 7 % 7, i / 49];
+                let p = [0, 1, 2].map(|k| lo[k] + size[k] * p[k] as f64 / 6.0);
+                assert_eq!(s.holds(p), all, "solid {n}: {p:?} in {lo:?} to {hi:?}");
+            }
+        }
+        assert!(10 * settled > open, "solid {n}: {settled} boxes settled, {open} left open");
+    }
+}

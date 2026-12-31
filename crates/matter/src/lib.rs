@@ -8,12 +8,14 @@ mod light;
 mod magnet;
 mod optics;
 mod oxide;
+mod ring;
 mod table;
 
 pub use light::*;
 pub use magnet::*;
 pub use optics::*;
 pub use oxide::*;
+pub use ring::*;
 pub use table::*;
 
 use serde::Deserialize;
@@ -269,6 +271,11 @@ impl Material {
     }
     pub fn phase(&self, kelvin: f64) -> Option<&str> {
         self.phases.iter().rfind(|p| kelvin >= p.1).or(self.phases.first()).map(|p| p.0.as_str())
+    }
+    /// Young's modulus in Pa and Poisson's ratio.
+    pub fn springs(&self, kelvin: f64) -> Option<[f64; 2]> {
+        let [_, nu, ..] = self.stiff?;
+        Some([self.stiffness(kelvin)? * (1.0 - nu * nu), nu])
     }
     /// How hard it is to dent for a moment, in Pa: Young's modulus over 1 − Poisson's ratio squared, as Hertz needs it.
     pub fn stiffness(&self, kelvin: f64) -> Option<f64> {

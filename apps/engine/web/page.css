@@ -54,7 +54,7 @@ details>div{padding:0 0 14px;font-size:15px}
 .bar{display:flex;border-radius:99px;background:#101112d9;padding:3px;width:max-content}
 .bar button{padding:0 15px;min-height:36px;border-radius:99px;font-size:14.5px;font-weight:500;white-space:nowrap}
 .bar button:hover{color:var(--acc)}.bar [aria-pressed=true]{background:var(--ink);color:var(--bg)}.bar [aria-pressed=true]:hover{color:var(--bg)}
-#see{position:absolute;top:18px;left:50%;transform:translateX(-50%)}
+#see{position:absolute;top:18px;left:50%;transform:translateX(-50%)}#hear{position:absolute;top:18px;right:18px}#sound b{font-weight:inherit}#sound span:not(:empty){margin-left:.5em;font-variant-numeric:tabular-nums}
 .float{position:absolute;top:66px;left:50%;transform:translateX(-50%);width:260px;padding:8px 16px 4px;border-radius:14px;background:#101112d9;font-size:14.5px}
 .float label{display:grid;grid-template-columns:1fr auto}.float input{grid-column:1/-1;width:100%}
 #hint,#trouble{margin:0;width:min(400px,92%);padding:9px 16px;line-height:1.4;text-align:center;text-wrap:balance;pointer-events:none}
@@ -83,6 +83,6 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 @media(max-width:1000px){
  body{grid-template-columns:none;grid-template-rows:56% 44%}#stage{grid-row:1}#panel{grid-row:2;padding:14px max(16px,4vw) 24px}
  #scenes{flex-direction:row;overflow-x:auto;gap:18px;border-top:0;scrollbar-width:none}#scenes button{flex:none;border-bottom:2px solid transparent;min-height:44px}#scenes [aria-current=true]{border-color:var(--acc)}#scenes [aria-current=true]::after{display:none}
- h1{font-size:30px;margin-bottom:6px}.bar button{min-height:40px;padding:0 12px}#see{top:10px}#tools{bottom:8px;left:8px;right:8px;gap:6px}.slide{width:calc(50% - 6px);max-width:190px}
+ h1{font-size:30px;margin-bottom:6px}.bar button{min-height:40px;padding:0 12px}#see{top:10px;left:8px;transform:none}#hear{top:10px;right:8px}#sound span:not(:empty){margin:0}#sound:has(span:not(:empty)) b{display:none}#tools{bottom:8px;left:8px;right:8px;gap:6px}.slide{width:calc(50% - 6px);max-width:190px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

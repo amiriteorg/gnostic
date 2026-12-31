@@ -10,7 +10,7 @@ out=web/bench
 rm -rf "$out" && mkdir -p "$out/new"
 wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir "$out/new" --out-name gnostic_bench \
   target/wasm32-unknown-unknown/web/gnostic_bench.wasm
-cp -R apps/engine/web/page.js apps/engine/web/page.css apps/engine/web/scenes.js apps/engine/web/fonts "$out/new/"
+cp -R apps/engine/web/*.js apps/engine/web/page.css apps/engine/web/fonts "$out/new/"
 v=$(cd "$out/new" && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-10)
 mkdir "$out/v" && mv "$out/new" "$out/v/$v"
 sed -E "s#(href|src)=\"(page\.|fonts/)#\1=\"v/$v/\2#g" apps/engine/web/index.html > "$out/index.html"

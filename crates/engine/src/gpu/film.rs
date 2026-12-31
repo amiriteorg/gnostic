@@ -51,6 +51,10 @@ impl Films {
         let view = picture.create_view(&Default::default());
         Self { view, picture, all, known: vec![], price: 1e-6 }
     }
+    /// Whether there is any film.
+    pub(super) fn any(&self) -> bool {
+        !self.all.is_empty()
+    }
     /// One more than the layer of a body's film, or 0 if it has none.
     pub(super) fn layer(&self, body: usize) -> u32 {
         self.all.iter().position(|f| f.body == body).map_or(0, |i| i as u32 + 1)
