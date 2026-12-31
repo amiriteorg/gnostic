@@ -1,31 +1,31 @@
-// Benches to start from: what is on them, what to notice, and what to try.
+// Benches to start from: what is on them, what to notice, and what to try. `speed` is how fast time runs at first.
 export const SCENES = [
-  { name: 'Out of the furnace', world: `light 500 lux
+  { group: 'Heat', name: 'Out of the furnace', world: `light 500 lux
 ball 20 mm iron 1100 C at -26 0 skin magnetite finish matte
 ball 20 mm iron 800 C at 0 0 skin magnetite finish matte
 ball 20 mm iron at 26 0 finish satin`,
     text: ['Three iron balls, 20 millimetres wide. One left the furnace at 1,100 °C, one at 800 °C, one was never in it.', 'Everything warm shines. Below about 500 °C the light is infrared and nobody sees it. As iron gets hotter the light gets much stronger and moves from red towards yellow. Watch the balls cool: the glow goes out long before they are safe to touch.'],
     acts: [['Look with a heat camera', e => { e.see('heat'); }], ['A minute in ten seconds', e => { e.see('light'); e.speed(6); }], ['Cut them open', e => { e.cut(.5); }]] },
-  { name: 'Who conducts best', world: `light 60 lux
+  { group: 'Heat', name: 'Who conducts best', world: `light 60 lux
 rod 6 x 90 mm copper at 0 20 hold left 1000 C finish satin
 rod 6 x 90 mm iron at 0 0 hold left 1000 C finish satin
 rod 6 x 90 mm titanium at 0 -20 hold left 1000 C finish satin`,
     text: ['Copper, iron and titanium. The left end of each rod is kept at 1,000 °C.', 'In copper the electrons that carry current also carry heat, and hardly anything stops them. In titanium they are stopped all the time. So the glow runs far along the copper and stays at the end of the titanium.'],
     acts: [['Two minutes later', e => { e.speed(12); }], ['Look with a heat camera', e => { e.see('heat'); }], ['Touch the far ends', e => { e.probe(0, [.042, 0, .003]); }]] },
-  { name: 'A wire and a current', world: `vacuum
+  { group: 'Heat', name: 'A wire and a current', world: `vacuum
 light 60 lux
-wire 0.4 x 50 mm tungsten current 11 A at 0 0 12
-rod 3 x 14 mm copper at -26 0 5.5 stand
-rod 3 x 14 mm copper at 26 0 5.5 stand`,
+wire 0.4 x 50 mm tungsten current 11 A at 0 0 12 fixed
+rod 3 x 14 mm copper at -26 0 5.5 stand fixed
+rod 3 x 14 mm copper at 26 0 5.5 stand fixed`,
     text: ['A tungsten wire as thick as four hairs, with 11 amperes through it. This is what is inside a light bulb.', 'The current warms the wire, a warmer wire resists more, and that warms it even faster. It stops where the wire sends out as much as it takes in, near 2,000 °C. There is no air here: in air, tungsten this hot burns away.'],
     acts: [['See it start slowly', e => { e.again(); e.speed(.2); }], ['Raise it to 14 amperes', e => { e.rewrite(t => t.replace(/current \S+/, 'current 14')); }], ['Look with a heat camera', e => { e.see('heat'); }]] },
-  { name: 'Where melting begins', world: `light 700 lux
+  { group: 'Heat', name: 'Where melting begins', world: `light 700 lux
 cube 14 mm aluminium 600 C at -20 0 finish satin feed bottom 260 W
 cube 14 mm silver 600 C at 6 0 finish satin feed bottom 260 W
 cube 14 mm gold 600 C at 32 0 finish satin feed bottom 260 W`,
     text: ['Three cubes, each heated from below with 260 watts.', 'Put the thermometer on the aluminium. At 660 °C it stops, although heat keeps coming in: all of it now goes into taking the crystal apart. The same amount of heat would warm the solid metal by 350 degrees.', 'Hot aluminium does not glow here, because it reflects nine tenths of all light. What reflects well shines badly.'],
     acts: [['Take the temperature', e => { e.probe(0, [0, 0, .007]); }], ['Cut them open', e => { e.cut(.5); }], ['Look with a heat camera', e => { e.see('heat'); }]] },
-  { name: 'Clear things', world: `light 900 lux
+  { group: 'Light', name: 'Clear things', world: `light 900 lux
 ball 22 mm silica glass at -30 0
 prism 18 x 26 mm window glass at 0 -2 turn 24
 disc 20 x 3 mm diamond at 26 0 stand turn 100
@@ -33,7 +33,7 @@ cube 9 mm sapphire at 14 -20 turn 24
 rod 7 x 96 mm iron at 0 24 finish satin skin magnetite`,
     text: ['Silica glass, window glass, a disc of diamond and a cube of sapphire. Behind them lies an iron rod.', 'Light runs slower inside clear matter, and so it turns at the surface: by a third slower in glass, by more than half in diamond. The green of window glass is a trace of iron.', 'Clear is a matter of wavelength. In a heat camera glass is a wall, because its atoms swing at just the pace of that light and swallow it. In diamond they are too light and too tightly bound for that.'],
     acts: [['Heat the rod, look with a heat camera', e => { e.rewrite(t => t.replace(/iron( \d+ C)? at/, 'iron 300 C at')); e.see('heat'); }], ['Look with X-rays', e => { e.see('xray'); }], ['Back to light', e => { e.see('light'); }]] },
-  { name: 'What is inside', world: `light 800 lux
+  { group: 'Light', name: 'What is inside', world: `light 800 lux
 tube 18 x 13 x 46 mm aluminium at -20 10 turn 20 finish satin
 rod 7 x 30 mm tungsten at -20 10 3 turn 20
 cup 24 x 24 x 1.4 mm iron at 22 8 finish satin
@@ -42,7 +42,7 @@ ball 8 mm silica at 22 8 5.6
 nut 13 x 6.8 x 6.5 mm titanium at 4 -18 turn 12`,
     text: ['An aluminium tube, an iron cup and a nut. Two of them hide something.', 'X-rays are stopped by electrons close to a nucleus, and heavy atoms hold many of them there. So aluminium is nearly clear, while tungsten and gold throw deep shadows. Raise the energy and even iron begins to clear.'],
     acts: [['Look with X-rays', e => { e.see('xray'); }], ['Cut them open', e => { e.see('light'); e.cut(.45); }]] },
-  { name: 'The colours of metals', world: `light 800 lux
+  { group: 'Light', name: 'The colours of metals', world: `light 800 lux
 ball 20 mm gold at -46 0 finish polished
 ball 20 mm silver at -23 6 finish polished
 ball 20 mm copper at 0 0 finish polished
@@ -50,5 +50,46 @@ ball 20 mm iron at 23 6 finish polished
 ball 20 mm aluminium at 46 0 finish polished`,
     text: ['Gold, silver, copper, iron and aluminium, all polished the same way.', 'Most metals reflect every colour alike and look white or grey. Gold and copper swallow blue and green: light of that energy can lift their electrons from one level to another. In gold the levels lie closer than simple theory says, because its inner electrons move at half the speed of light.', 'What reflects well shines badly. Heat all five to the same temperature, and iron glows most.'],
     acts: [['Heat them to 640 °C in the dark', e => { e.rewrite(t => t.split('\n').map(l => l.startsWith('ball') ? l.replace(/( \d+ C)? at /, ' 640 C at ') : 'light 1').join('\n')); e.see('light'); }], ['Which looks hottest to a heat camera?', e => { e.see('heat'); }], ['Cold and bright again', e => { e.reset(); }]] },
+  { group: 'Motion', name: 'What bounces', speed: .15, world: `light 800 lux
+ball 14 mm gold at -52 0 100 finish polished
+ball 14 mm copper at -26 0 100 finish polished
+ball 14 mm iron at 0 0 100 finish polished
+ball 14 mm silica at 26 0 100
+ball 14 mm sapphire at 52 0 100 finish polished`,
+    text: ['Five balls, 14 millimetres wide, fall from ten centimetres onto stone.', 'For about a ten-thousandth of a second ball and bench press each other flat, like two springs. If nothing gives way for good, almost all of the speed comes back. Gold is soft: it takes a lasting dent, and the dent keeps the energy. So the hardest things here bounce highest.', 'Nobody told the balls how high to jump. It follows from how stiff and how hard each material is.'],
+    acts: [['Again', e => { e.again(); }], ['On the Moon', e => { e.speed(.4); e.rewrite(t => `gravity 1.62\n${t.replace(/gravity.*\n/, '')}`); }], ['Iron, cold and red hot', e => { e.speed(.15); e.rewrite(() => 'light 300 lux\n' + [[-26, 20], [0, 600], [26, 1100]].map(([x, k]) => `ball 14 mm iron ${k} C at ${x} 0 100 finish satin`).join('\n')); }]] },
+  { group: 'Motion', name: 'A race down a slope', speed: .3, world: `light 700 lux
+block 220 x 136 x 8 mm graphite fixed turn 12 y finish matte
+block 8 x 136 x 20 mm graphite fixed at 130 0 finish matte
+ball 20 mm iron at -89.04 -52 50.07 finish polished
+ball 12 mm gold at -89.87 -28 50.16 finish polished
+rod 16 x 22 mm aluminium at -89.45 -2 50.11 turn 90 finish satin
+tube 16 x 13 x 22 mm copper at -89.45 28 50.11 turn 90 finish satin
+cube 14 mm iron at -89.66 54 48.83 turn 12 y finish satin`,
+    text: ['Two balls, a rod, a tube and a cube start together. Which one reaches the end first?', 'Without rolling they would all be equally fast, light or heavy. But what rolls must also turn, and that costs part of the speed. A ball holds most of its matter near the middle and turns easily, so it wins, large or small, iron or gold. The tube carries everything at its rim and comes last.', 'The cube does not even start: at this slope friction holds it.'],
+    acts: [['Again', e => { e.again(); }], ['Take the friction away', e => { e.rewrite(t => `friction 0\n${t.replace(/friction.*\n/, '')}`); }], ['Give it back', e => { e.reset(); }]] },
+  { group: 'Motion', name: 'Into the tray', speed: .4, world: `light 800 lux
+cup 100 x 24 x 2 mm aluminium at 0 0 finish satin
+ball 14 mm copper at -24 10 40 finish polished
+rod 6 x 40 mm tungsten at 14 -14 42 turn 40 y
+cube 12 mm iron at 8 22 50 turn 30 turn 20 x
+nut 13 x 6.8 x 6.5 mm titanium at -20 -20 58 turn 40 x
+ring 20 x 14 x 5 mm gold at 22 12 72 turn 60 x finish polished
+ball 12 mm silica at -4 -2 66
+cone 14 x 18 mm silver at 14 -16 88 turn 100 x
+tube 12 x 9 x 26 mm copper at -16 14 82 turn 50 y
+disc 18 x 3 mm nickel at 6 4 100 turn 35 x
+prism 12 x 20 mm glass at -10 -14 108 turn 50 y`,
+    text: ['Ten things fall into an aluminium tray, one after another.', 'Every edge, corner and round side meets the others exactly where it is, with its own weight, its own friction and its own bounce. The tungsten rod is thin, but it pushes others aside: it is more than twice as dense as iron.', 'Take one out: choose Move, drag it, scroll to lift it, and let go.'],
+    acts: [['Again', e => { e.again(); }], ['Look with X-rays', e => { e.see('xray'); }], ['Pick something up', e => { e.see('light'); e.speed(1); e.use('move'); }]] },
+  { group: 'Motion', name: 'A spinning coin', speed: 1, world: `light 700 lux
+disc 40 x 2.5 mm nickel turn 60 x spinning 3 z finish polished`,
+    text: ['A coin that rolls around on its own edge.', 'As it sinks, the place where it touches the bench runs around faster and faster, while the picture on the coin would turn ever more slowly.', 'It does not simply fall over, because it rolls: how far it leans and how fast it runs belong together. So it only sinks as fast as friction takes its energy away. A real coin stops sooner, since it also loses energy to the air and to its milled edge. Both are missing here.'],
+    acts: [['Again', e => { e.again(); }], ['Slowly', e => { e.speed(.1); }]] },
+  { group: 'Motion', name: 'The block that flips', speed: .5, world: `floating
+light 700 lux
+block 12 x 34 x 60 mm titanium spinning 1.2 y spinning 0.01 x finish satin`,
+    text: ['A titanium block floats without weight and spins around its middle axis. Nothing touches it, and still it turns over again and again.', 'Around its longest and its shortest axis a body spins steadily. Around the one in between, every small error grows until the block has turned over, and then it grows back. Cosmonaut Vladimir Dzhanibekov saw a wing nut do this on a space station in 1985.', 'No energy is spent. Its spin as a whole, how much and in which direction, stays the same all the time.'],
+    acts: [['Around the long axis', e => { e.rewrite(t => t.replace(/spinning.*x/, 'spinning 1.2 z spinning 0.01 x')); }], ['Around the short axis', e => { e.rewrite(t => t.replace(/spinning.*x/, 'spinning 1.2 x spinning 0.01 x')); }], ['Around the middle one', e => { e.reset(); }]] },
 ];
 export const THINGS = [['Ball', 'ball 16 mm copper'], ['Cube', 'cube 14 mm iron'], ['Rod', 'rod 6 x 50 mm copper'], ['Tube', 'tube 14 x 10 x 30 mm aluminium'], ['Cup', 'cup 20 x 20 x 1.5 mm silver'], ['Cone', 'cone 16 x 20 mm titanium'], ['Ring', 'ring 20 x 14 x 5 mm gold'], ['Nut', 'nut 13 x 6.8 x 6.5 mm iron'], ['Prism', 'prism 16 x 30 mm glass'], ['Lens', 'lens 24 x 20 mm silica'], ['Glass ball', 'ball 18 mm silica']];
