@@ -179,4 +179,9 @@ async function start() {
   const frame = t => { if (engine.frame()) drawn += 1; if (t - last > 120) { last = t; tell(); const bad = engine.trouble(); if (bad) { console.error(bad); $('#trouble').hidden = false; } if (drawn > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame); };
   requestAnimationFrame(frame); globalThis.bench = { engine, api, load, status: () => now };
 }
-start().catch(e => { console.error(e); say(['The engine could not start.', String(e.message || e)]); });
+start().catch(async e => {
+  console.error(e);
+  // Some browsers name WebGPU and then have no card for it.
+  const card = await navigator.gpu?.requestAdapter().catch(() => null);
+  say(card ? ['The engine could not start.', String(e.message || e)] : ['This page computes on your graphics card through WebGPU, but this browser gives it no graphics card.', 'Hardware acceleration may be switched off in its settings. The page works in current versions of Chrome, Edge and Safari.']);
+});
