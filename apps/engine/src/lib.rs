@@ -73,7 +73,7 @@ pub fn materials() -> Value {
             let s = &m.sources;
             json!({
                 "id": m.id, "name": m.name, "formula": m.formula, "metal": m.metal, "melts": m.melts(), "known": m.conducts(), "note": m.note,
-                "sources": { "optics": s.optics, "heat": s.heat, "conductivity": s.conductivity, "resistivity": s.resistivity, "xray": s.xray, "stiffness": s.stiffness },
+                "sources": { "optics": s.optics, "heat": s.heat, "conductivity": s.conductivity, "resistivity": s.resistivity, "xray": s.xray, "stiffness": s.stiffness, "melt": s.melt },
             })
         })
         .collect()

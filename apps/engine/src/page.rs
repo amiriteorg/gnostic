@@ -1,7 +1,9 @@
 //! The engine in a page.
 use crate::{materials, status};
 use gnostic_engine::{desk::*, gpu::*};
+use std::sync::{Arc, Mutex};
 use wasm_bindgen::prelude::*;
+use web_sys::js_sys;
 
 #[wasm_bindgen]
 pub struct Engine {
@@ -9,6 +11,8 @@ pub struct Engine {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     probe: Option<Spot>,
+    /// What the graphics card complained about first.
+    trouble: Arc<Mutex<Option<String>>>,
 }
 #[wasm_bindgen(js_name = materials)]
 pub fn all_materials() -> String {
@@ -16,8 +20,13 @@ pub fn all_materials() -> String {
 }
 #[wasm_bindgen]
 impl Engine {
-    /// On this canvas, with this world on the bench.
-    pub async fn open(canvas: web_sys::HtmlCanvasElement, text: String) -> Result<Engine, String> {
+    /// On this canvas, with this world on the bench. `ready` gives a promise that is kept once the card has understood
+    /// everything it was asked to; nothing is worked out before that.
+    pub async fn open(
+        canvas: web_sys::HtmlCanvasElement,
+        text: String,
+        ready: js_sys::Function,
+    ) -> Result<Engine, String> {
         console_error_panic_hook::set_once();
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::BROWSER_WEBGPU,
@@ -27,14 +36,29 @@ impl Engine {
         let surface =
             instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas)).map_err(|e| e.to_string())?;
         let gpu = Gpu::open(&instance, Some(&surface)).await?;
+        // Without this a browser drops such errors, and the bench would go on with some of its laws missing.
+        let trouble = Arc::new(Mutex::new(None));
+        let hear = trouble.clone();
+        gpu.device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
+            hear.lock().expect("one thread").get_or_insert_with(|| e.to_string());
+        }));
         let mut config = surface
             .get_default_config(&gpu.adapter, size[0], size[1])
             .ok_or("The page got no picture surface.")?;
         // The last step writes screen values by itself.
         config.format = config.format.remove_srgb_suffix();
         surface.configure(&gpu.device, &config);
-        let desk = Desk::new(gpu, config.format, &text)?;
-        Ok(Self { desk, surface, config, probe: None })
+        let laws = Laws::new(&gpu, config.format);
+        let kept = ready.call0(&JsValue::NULL).map_err(|e| format!("{e:?}"))?;
+        wasm_bindgen_futures::JsFuture::from(js_sys::Promise::resolve(&kept))
+            .await
+            .map_err(|e| format!("{e:?}"))?;
+        let desk = Desk::with(gpu, laws, &text)?;
+        Ok(Self { desk, surface, config, probe: None, trouble })
+    }
+    /// What went wrong on the graphics card since this was asked last.
+    pub fn trouble(&mut self) -> Option<String> {
+        self.trouble.lock().ok()?.take()
     }
     pub fn read(&mut self, text: &str) -> Result<(), String> {
         self.desk.read(text)?;
@@ -112,7 +136,8 @@ impl Engine {
     }
     /// Put the thermometer on a place of a body, in metres in the body's own directions.
     pub fn probe_at(&mut self, body: usize, x: f64, y: f64, z: f64) {
-        self.probe = (body < self.desk.world.bodies.len()).then_some(Spot { body, at: [x, y, z] });
+        self.probe =
+            (body < self.desk.world.bodies.len()).then_some(Spot { body, at: [x, y, z], room: false });
     }
     /// Whether the last body stands inside another one.
     pub fn crowded(&self) -> bool {

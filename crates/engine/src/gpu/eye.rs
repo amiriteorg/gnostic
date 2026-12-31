@@ -112,9 +112,9 @@ struct BodyData {
     clear: u32,
     xray: f32,
     mid: [f32; 3],
-    p: f32,
+    melt: u32,
     span: [f32; 3],
-    p1: f32,
+    bare: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy, Default, PartialEq, Pod, Zeroable)]
@@ -138,6 +138,7 @@ struct Settings {
     p: f32,
     before: [u32; 2],
     q: [u32; 2],
+    lost: [f32; 4],
 }
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
@@ -205,6 +206,9 @@ pub struct Frame {
     pub smooth: u32,
     /// Bodies moved since the last picture.
     pub moves: bool,
+    /// What moves, as left, upper, right and lower end in shares of the picture. If it only now turns out to move, the last
+    /// pictures may have mixed old and new there, and that is forgotten.
+    pub stirs: [f32; 4],
 }
 /// Colours of the last step.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -249,8 +253,10 @@ impl Section {
     }
 }
 
-struct Programs {
+/// What draws, translated for this card.
+pub struct EyePrograms {
     look: wgpu::ComputePipeline,
+    expose: wgpu::ComputePipeline,
     look_group: wgpu::BindGroupLayout,
     blend: wgpu::ComputePipeline,
     blend_group: wgpu::BindGroupLayout,
@@ -262,7 +268,7 @@ struct Programs {
     paint_group: wgpu::BindGroupLayout,
 }
 pub struct Eye {
-    programs: Programs,
+    programs: EyePrograms,
     sides: wgpu::Buffer,
     bodies: wgpu::Buffer,
     optic: wgpu::Buffer,
@@ -281,6 +287,8 @@ pub struct Eye {
     turn: usize,
     shown: usize,
     seat: Seat,
+    /// Whether the last picture was simply added to the one before.
+    still: bool,
     band: Option<Band>,
     stale: bool,
     held: f32,
@@ -296,8 +304,10 @@ const ROUNDS: u32 = 6;
 
 impl Eye {
     pub fn new(gpu: &Gpu, w: &World, heater: &Heater, format: wgpu::TextureFormat) -> Self {
+        Self::with(gpu, EyePrograms::new(gpu, format), w, heater)
+    }
+    pub fn with(gpu: &Gpu, programs: EyePrograms, w: &World, heater: &Heater) -> Self {
         use wgpu::BufferUsages as U;
-        let programs = Programs::new(gpu, format);
         let mut me = Self {
             programs,
             sides: gpu.room("sides", size_of::<SideData>() as u64 * 32 * MOST as u64, U::STORAGE),
@@ -316,6 +326,7 @@ impl Eye {
             turn: 0,
             shown: 0,
             seat: Seat::default(),
+            still: false,
             band: None,
             stale: true,
             held: 0.0,
@@ -345,18 +356,20 @@ impl Eye {
             // One that was never seen before was always there.
             *p = [b.pose, if p[1] == Pose::default() { b.pose } else { p[1] }];
         }
-        let mut faces: Vec<&'static Material> = vec![];
+        let faces = faces(w);
+        let face = |m: &'static Material| {
+            faces.iter().position(|q| std::ptr::eq(*q, m)).expect("a face of this world") as u32
+        };
         let (mut sides, mut bodies) = (vec![], vec![]);
+        // Melts lie one above the other in their picture.
+        let mut high = 0;
         for (b, f) in w.bodies.iter().zip(&heater.fields) {
             let m = b.part.face();
-            let face = faces.iter().position(|q| std::ptr::eq(*q, m)).unwrap_or_else(|| {
-                faces.push(m);
-                faces.len() - 1
-            });
             let first = sides.len() as u32;
             let s = &b.part.solid;
-            sides.extend(s.keep.iter().map(|q| side(q, 0)));
-            for c in &s.cut {
+            let formula = b.blob.is_none();
+            sides.extend(s.keep.iter().filter(|_| formula).map(|q| side(q, 0)));
+            for c in s.cut.iter().filter(|_| formula) {
                 sides.extend(
                     c.iter().enumerate().map(|(i, q)| side(q, 1 | (u32::from(i + 1 == c.len()) << 1))),
                 );
@@ -376,14 +389,15 @@ impl Eye {
                 z: f3(b.pose.axes[2]),
                 at: f3(mul(b.pose.at, CM)),
                 first,
-                keep: s.keep.len() as u32,
+                keep: if formula { s.keep.len() as u32 } else { 0 },
                 sides: sides.len() as u32 - first,
                 reach: (0.5 * len(sub(s.hi, s.lo)) * CM * 1.0001) as f32,
                 mid: f3(mul(b.pose.outer(mid), CM)),
                 span: f3(mul(sub(s.hi, s.lo), CM * 1.0002)),
                 cell: u32::MAX,
                 kelvin: b.kelvin as f32,
-                face: face as u32,
+                face: face(m),
+                bare: face(b.part.material),
                 rough: b.part.rough as f32,
                 edge: (b.part.edge * CM) as f32,
                 clear: u32::from(clear(0.55)) | u32::from(clear(10.0)) << 1,
@@ -395,6 +409,19 @@ impl Eye {
                 d.lo = f3(mul(f.grid.lo, CM));
                 d.step = f3(mul(f.grid.step, CM));
                 d.n = f.grid.n.map(|n| n as u32);
+            }
+            if let Some(blob) = &b.blob {
+                let g = &blob.basin;
+                high += g.n[2] as u32;
+                d.melt = 1 + high - g.n[2] as u32;
+                // It may have flowed on since the processor heard of it: anywhere in its cubes.
+                let far = [0, 1, 2].map(|k| {
+                    let end = g.lo[k] + g.n[k] as f64 * g.step;
+                    (mid[k] - g.lo[k]).max(end - mid[k])
+                });
+                d.reach = (len(far) * CM * 1.0001) as f32;
+                d.span = f3(mul(sub(s.hi, s.lo), CM * 1.05));
+                d.clear = 0;
             }
             bodies.push(d);
         }
@@ -481,11 +508,14 @@ impl Eye {
             ..self.base
         };
         gpu.queue.write_buffer(&self.view, 0, bytemuck::bytes_of(&view));
+        let lost = if f.moves && self.still { f.stirs } else { [0.0; 4] };
+        self.still = still && !f.moves;
         let settings = Settings {
             now: seat,
             was: self.seat,
             size: f.size,
-            still: u32::from(still && !f.moves),
+            still: u32::from(self.still),
+            lost,
             most,
             // A lucky way that finds a lamp in a mirror of a mirror would leave a white dot for long.
             cap: if f.smooth > 0 && band == 0 && self.exposure > 0.0 { 40.0 / self.exposure } else { 0.0 },
@@ -521,8 +551,15 @@ impl Eye {
         let p = &self.programs;
         let look = gpu.bind(
             &p.look_group,
-            &[&self.view, &self.sides, &self.bodies, &heater.state, &self.optic, &k.fresh, &k.seen[new]]
-                .map(|b| b.as_entire_binding()),
+            &[
+                &[&self.view, &self.sides, &self.bodies, &heater.state, &self.optic, &k.fresh, &k.seen[new]]
+                    .map(|b| b.as_entire_binding())[..],
+                &[
+                    wgpu::BindingResource::TextureView(&heater.atlas.view),
+                    wgpu::BindingResource::Sampler(&heater.atlas.soft),
+                ],
+            ]
+            .concat(),
         );
         let first = slice(&self.settings, 0, size_of::<Settings>());
         let rest = [
@@ -545,7 +582,7 @@ impl Eye {
             pass.set_bind_group(0, g, &[]);
             pass.dispatch_workgroups(x, y, 1);
         };
-        go(&p.look, &look, tiles);
+        go(if matches!(f.band, Band::Xray(_)) { &p.expose } else { &p.look }, &look, tiles);
         go(&p.blend, &blend, tiles);
         let group = p.smooth.get_bind_group_layout(0);
         let rounds = f.smooth.min(ROUNDS);
@@ -682,14 +719,19 @@ fn side(s: &Side, kind: u32) -> SideData {
         ..Default::default()
     }
 }
-/// The index of refraction of every surface in this world, by wavelength and temperature; then the eye and the daylight.
-fn optics(gpu: &Gpu, w: &World) -> wgpu::Buffer {
+/// What meets the light in this world, everything once. Where something covered by a skin melts, the skin is gone.
+fn faces(w: &World) -> Vec<&'static Material> {
     let mut faces: Vec<&'static Material> = vec![];
-    for b in &w.bodies {
-        if !faces.iter().any(|f| std::ptr::eq(*f, b.part.face())) {
-            faces.push(b.part.face());
+    for m in w.bodies.iter().flat_map(|b| [b.part.face(), b.part.material]) {
+        if !faces.iter().any(|f| std::ptr::eq(*f, m)) {
+            faces.push(m);
         }
     }
+    faces
+}
+/// The index of refraction of every surface in this world, by wavelength and temperature; then the eye and the daylight.
+fn optics(gpu: &Gpu, w: &World) -> wgpu::Buffer {
+    let faces = faces(w);
     let mut optic = vec![];
     for m in &faces {
         for l in 0..LEVELS {
@@ -769,14 +811,14 @@ impl Canvas {
         }
     }
 }
-impl Programs {
-    fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
+impl EyePrograms {
+    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
         use wgpu::ShaderStages as At;
         let eye = gpu.shader("eye", concat!(include_str!("solid.wgsl"), include_str!("eye.wgsl")));
         let develop = gpu.shader("develop", include_str!("develop.wgsl"));
         let halo = gpu.shader("halo", include_str!("halo.wgsl"));
         let paint = gpu.shader("paint", include_str!("paint.wgsl"));
-        let look_group = gpu.group("urrrrww", At::COMPUTE);
+        let look_group = gpu.group("urrrrwwts", At::COMPUTE);
         let blend_group = gpu.group("urrrrwwwru", At::COMPUTE);
         let halo_group = gpu.group("urw", At::COMPUTE);
         let paint_group = gpu.group("urrrr", At::FRAGMENT);
@@ -787,6 +829,7 @@ impl Programs {
         });
         Self {
             look: gpu.program(&look_group, &eye, "look"),
+            expose: gpu.program(&look_group, &eye, "expose"),
             blend: gpu.program(&blend_group, &develop, "blend"),
             smooth: gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some("smooth"),
@@ -830,9 +873,17 @@ impl Programs {
 pub fn point_at(w: &World, o: V, d: V, section: Option<Section>) -> Option<(usize, V, f64)> {
     let mut best: Option<(usize, V, f64)> = None;
     for (i, b) in w.bodies.iter().enumerate() {
+        let cut = section.map(|c| c.plane(b));
+        if let Some(blob) = &b.blob {
+            if let Some(m) = blob.meet(o, d, 0.0, cut)
+                && best.is_none_or(|b| m.t < b.2)
+            {
+                best = Some((i, mad(o, d, m.t), m.t));
+            }
+            continue;
+        }
         let mut s = b.part.solid.clone();
-        if let Some(c) = section {
-            let (at, n) = c.plane(b);
+        if let Some((at, n)) = cut {
             s.cut.push(vec![Side::plane(mul(b.pose.inner_way(n), -1.0), b.pose.inner(at))]);
         }
         let (p, q) = (b.pose.inner(o), b.pose.inner_way(d));

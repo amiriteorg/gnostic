@@ -18,7 +18,8 @@ fn pixel(p: vec2i) -> vec4f {
   let q = clamp(p, vec2i(0), vec2i(S.size) - 1);
   return light[u32(q.x) + u32(S.size.x) * u32(q.y)];
 }
-// Between pixels by a curve that keeps edges sharp (Catmull and Rom).
+// Between pixels by a curve that keeps edges sharp (Catmull and Rom), and through values as the film shows them: halfway from
+// dark to glaring white is still white.
 fn sharp(at: vec2f) -> vec3f {
   let c = floor(at - 0.5);
   let f = at - 0.5 - c;
@@ -33,12 +34,14 @@ fn sharp(at: vec2f) -> vec3f {
   var hi = vec3f(0.0);
   for (var y = 0; y < 4; y++) {
     for (var x = 0; x < 4; x++) {
-      let l = pixel(vec2i(c) + vec2i(x - 1, y - 1)).xyz;
+      var l = pixel(vec2i(c) + vec2i(x - 1, y - 1)).xyz;
+      if (S.band == 0u) { l /= 1.0 + max(l.y, 0.0) * S.exposure; }
       sum += l * wx[x] * wy[y];
       if (x > 0 && x < 3 && y > 0 && y < 3) { lo = min(lo, l); hi = max(hi, l); }
     }
   }
-  return clamp(sum, lo, hi);
+  let l = clamp(sum, lo, hi);
+  return select(l, l / max(1.0 - l.y * S.exposure, 1e-6), S.band == 0u);
 }
 // True up to 70 % of white. Above, each layer of the film bends over by itself, and a little light leaks from one
 // layer to the next: what is much too bright turns from its colour through yellow to white, as in a photograph.

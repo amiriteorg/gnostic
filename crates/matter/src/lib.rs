@@ -34,6 +34,19 @@ pub struct Sources {
     pub xray: Vec<String>,
     #[serde(default)]
     pub stiffness: Vec<String>,
+    #[serde(default)]
+    pub melt: Vec<String>,
+}
+
+/// How a liquid moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Liquid {
+    /// kg/m³.
+    pub density: f64,
+    /// N/m between it and a gas.
+    pub tension: f64,
+    /// Pa s.
+    pub viscosity: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -68,6 +81,9 @@ pub struct Material {
     /// How fast it gets softer on that way, before and after half of it, as powers of e.
     #[serde(default)]
     softens: [f64; 2],
+    /// As a liquid: kg/m³ where it melts and what of it goes per K, N/m and what of it goes per K, mPa s and J/mol.
+    #[serde(default)]
+    melt: Option<[f64; 6]>,
     #[serde(default)]
     pub note: String,
     pub sources: Sources,
@@ -107,6 +123,7 @@ impl Material {
             stiff: None,
             fades: 0.0,
             softens: [0.0; 2],
+            melt: None,
             note: String::new(),
             sources: Sources::default(),
         }))
@@ -200,6 +217,12 @@ impl Material {
     pub fn melts(&self) -> Option<f64> {
         self.phases.iter().find(|p| p.0 == "liquid").map(|p| p.1)
     }
+    /// Heat content of the solid where it melts, and how much more the melt has there, J/kg.
+    pub fn fusion(&self) -> Option<[f64; 2]> {
+        let (t, melts) = (self.enthalpy.as_deref()?, self.melts()?);
+        let i = t.windows(2).position(|w| w[0][0] == w[1][0] && (w[0][0] - melts).abs() < 1.0)?;
+        Some([t[i][1], t[i + 1][1] - t[i][1]]).filter(|f| f[1] > 0.0)
+    }
     /// Pressure of the saturated vapour in Pa, how much leaves a clean surface in a vacuum in kg/m²/s (Hertz, Knudsen and
     /// Langmuir), and the heat that takes in J/kg.
     pub fn vapour(&self, kelvin: f64) -> Option<[f64; 3]> {
@@ -249,6 +272,16 @@ impl Material {
         let [a, b] = self.softens;
         let (from, way) = (ROOM / melt, kelvin / melt);
         Some(cold * (a * (from - way.min(0.5)) - b * (way - 0.5).max(0.0)).exp())
+    }
+    /// As a liquid at this temperature; no cooler than where it freezes.
+    pub fn liquid(&self, kelvin: f64) -> Option<Liquid> {
+        let ([rho, thins, tension, loses, viscosity, energy], melts) = (self.melt?, self.melts()?);
+        let over = (kelvin - melts).max(0.0);
+        Some(Liquid {
+            density: rho - thins * over,
+            tension: (tension - loses * over).max(0.05 * tension),
+            viscosity: 1e-3 * viscosity * (energy / 8.314 * (1.0 / (melts + over) - 1.0 / melts)).exp(),
+        })
     }
     /// K from which on worked metal grows new crystals within moments and stays soft: about half its melting point.
     pub fn anneals(&self) -> Option<f64> {

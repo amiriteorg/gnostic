@@ -24,6 +24,8 @@ struct View {
 @group(0) @binding(4) var<storage, read> optic: array<vec2f>;
 @group(0) @binding(5) var<storage, read_write> fresh: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> seen: array<vec4f>;
+@group(0) @binding(7) var melts: texture_3d<f32>;
+@group(0) @binding(8) var soft: sampler;
 
 const WHOLE = false;
 // Tables of the index: visible every 5 nm from 380 nm, heat every 0.1 µm from 7.5 µm, at 12 temperatures.
@@ -35,13 +37,16 @@ fn nearest(o: vec3f, d: vec3f, most: f32, inside: u32) -> Hit {
   var best = Hit(most, NONE, NONE, vec3f(0.0));
   // Two micrometres: less than any surface here is flat.
   let start = 2e-4;
-  if (inside != NONE) { within(inside, o, d, start, true, &best); return best; }
-  for (var i = 0u; i < V.bodies; i++) { within(i, o, d, start, false, &best); }
+  // From inside only the body itself counts.
+  let only = inside != NONE;
+  let end = select(V.bodies, inside + 1u, only);
+  for (var i = select(0u, inside, only); i < end; i++) { within(i, o, d, start, only, &best); }
   return best;
 }
 // The surface's direction. Every real edge is a little round, and that is where it catches the light.
 fn normal(h: Hit) -> vec3f {
   let b = bodies[h.body];
+  if (h.side == SKIN) { return melt_out(b, h.p); }
   let s = sides[h.side];
   let sign = select(1.0, -1.0, (s.kind & CUT) != 0u);
   let own = normalize(gradient(s, h.p)) * sign;
@@ -62,6 +67,18 @@ fn normal(h: Hit) -> vec3f {
     }
   }
   return normalize(outer(b, n));
+}
+
+// A body as it looks at this place, where `out` is what `normal` says. A melt is as smooth as a mirror and has lost
+// whatever covered the solid.
+fn dressed(h: Hit, out: vec3f) -> Body {
+  var b = bodies[h.body];
+  if (h.side == SKIN) {
+    let m = melted(b, (h.p - b.lo) / b.step - 0.3 * out);
+    b.rough = mix(mix(b.rough, 0.06, smoothstep(0.4, 0.9, m.z)), 0.012, smoothstep(0.3, 0.8, m.y));
+    if (max(m.y, m.z) > 0.5) { b.face = b.bare; }
+  }
+  return b;
 }
 
 fn slot(um: vec4f) -> vec4f {
@@ -182,7 +199,8 @@ fn knot(i: vec2i, k: u32) -> f32 {
 fn noise(p: vec2f, size: f32, k: u32) -> f32 {
   let a = p / size;
   let i = floor(a);
-  let f = a - i;
+  // Not `a - i`: a way that all but skims the bench meets it kilometres off, and there rounding would leave 0 to 1.
+  let f = fract(a);
   let u = f * f * (3.0 - 2.0 * f);
   let c = vec2i(i);
   return mix(mix(knot(c, k), knot(c + vec2i(1, 0), k), u.x), mix(knot(c + vec2i(0, 1), k), knot(c + vec2i(1, 1), k), u.x), u.y);
@@ -198,22 +216,6 @@ fn lamp_at(i: u32, o: vec3f, d: vec3f) -> f32 {
   let p = o + d * t - l.mid;
   if (t > 1e-3 && abs(dot(p, l.u)) <= dot(l.u, l.u) && abs(dot(p, l.v)) <= dot(l.v, l.v)) { return t; }
   return FAR;
-}
-fn lit(s: Surface, p: vec3f, um: vec4f) -> vec4f {
-  let r = roll();
-  let i = min(u32(r.x * f32(V.lamps)), V.lamps - 1u);
-  let l = V.lamp[i];
-  let q = l.mid + l.u * (2.0 * r.y - 1.0) + l.v * (2.0 * r.z - 1.0) - p;
-  let far = length(q);
-  let d = q / far;
-  let c = -dot(d, l.out);
-  if (c <= 0.0 || dot(d, s.n) <= 0.0) { return vec4f(0.0); }
-  let a = answer(s, d);
-  let chance = far * far / (c * l.area * f32(V.lamps));
-  if (all(a[0] <= vec4f(0.0)) || nearest(p, d, far - 1e-3, NONE).body != NONE) { return vec4f(0.0); }
-  // Both ways of finding the lamp count, each where it is good.
-  let w = chance * chance / (chance * chance + a[1].x * a[1].x);
-  return a[0] * l.bright * day(um) * w / chance;
 }
 
 // The sides of a body's box that can be seen from a point, in cm², and a place on them.
@@ -239,64 +241,75 @@ fn chance_of(b: Body, p: vec3f, d: vec3f) -> f32 {
   if (far == t.x) { c = abs(w.x); } else if (far == t.y) { c = abs(w.y); }
   return far * far / (max(c, 1e-6) * all_ * f32(V.hots));
 }
-// Light that glowing bodies throw on a surface.
-fn glowing(s: Surface, p: vec3f, um: vec4f, me: u32) -> vec4f {
+// A way from a rough surface to something that shines, and how much of that light would come back along the way that was
+// followed. A lamp counts if nothing is in between (`body` is NONE), a glowing body if the way meets it.
+struct Aside { d: vec3f, most: f32, gain: vec4f, chance: f32, body: u32 }
+// Towards a lamp (`which` is 0) or a glowing body (1).
+fn toward(which: u32, s: Surface, p: vec3f, um: vec4f, me: u32) -> Aside {
+  let nothing = Aside(vec3f(0.0), 0.0, vec4f(0.0), 0.0, NONE);
   let r = roll();
-  var skip = min(u32(r.x * f32(V.hots)), V.hots - 1u);
-  var i = 0u;
-  for (var k = 0u; k < V.bodies; k++) {
-    if (((V.hot >> k) & 1u) == 0u) { continue; }
-    if (skip == 0u) { i = k; break; }
-    skip--;
+  var i = NONE;
+  var d: vec3f;
+  var most = FAR;
+  var bright = vec4f(1.0);
+  var chance = 0.0;
+  if (which == 0u) {
+    let l = V.lamp[min(u32(r.x * f32(V.lamps)), V.lamps - 1u)];
+    let q = l.mid + l.u * (2.0 * r.y - 1.0) + l.v * (2.0 * r.z - 1.0) - p;
+    let far = length(q);
+    d = q / far;
+    let c = -dot(d, l.out);
+    if (c <= 0.0) { return nothing; }
+    chance = far * far / (c * l.area * f32(V.lamps));
+    most = far - 1e-3;
+    bright = l.bright * day(um);
+  } else {
+    var skip = min(u32(r.x * f32(V.hots)), V.hots - 1u);
+    for (var k = 0u; k < V.bodies; k++) {
+      if (((V.hot >> k) & 1u) == 0u) { continue; }
+      if (skip == 0u) { i = k; break; }
+      skip--;
+    }
+    if (i == me || i == NONE) { return nothing; }
+    let b = bodies[i];
+    let area = facing(b, p);
+    let all_ = area.x + area.y + area.z;
+    if (all_ <= 0.0) { return nothing; }
+    let q = inner(b, p - b.mid);
+    let side = r.y * all_;
+    let u = roll();
+    var at = (u.xyz - 0.5) * b.box_;
+    if (side < area.x) { at.x = 0.5 * b.box_.x * sign(q.x); }
+    else if (side < area.x + area.y) { at.y = 0.5 * b.box_.y * sign(q.y); }
+    else { at.z = 0.5 * b.box_.z * sign(q.z); }
+    d = normalize(outer(b, at - q));
   }
-  if (i == me) { return vec4f(0.0); }
-  let b = bodies[i];
-  let area = facing(b, p);
-  let all_ = area.x + area.y + area.z;
-  if (all_ <= 0.0) { return vec4f(0.0); }
-  let q = inner(b, p - b.mid);
-  let which = r.y * all_;
-  let u = roll();
-  var at = (u.xyz - 0.5) * b.box_;
-  if (which < area.x) { at.x = 0.5 * b.box_.x * sign(q.x); }
-  else if (which < area.x + area.y) { at.y = 0.5 * b.box_.y * sign(q.y); }
-  else { at.z = 0.5 * b.box_.z * sign(q.z); }
-  let d = normalize(outer(b, at - q));
-  if (dot(d, s.n) <= 0.0) { return vec4f(0.0); }
-  let h = nearest(p, d, FAR, NONE);
-  if (h.body != i) { return vec4f(0.0); }
+  if (dot(d, s.n) <= 0.0) { return nothing; }
   let a = answer(s, d);
-  let chance = chance_of(b, p, d);
-  let w = chance * chance / (chance * chance + a[1].x * a[1].x);
-  return a[0] * shine(h, d, um) * w / max(chance, 1e-9);
+  if (which == 0u) { bright *= both(chance, a[1].x) / chance; }
+  return Aside(d, most, a[0] * bright, a[1].x, i);
 }
-// What an opaque body sends out by itself against the direction `d`.
-fn shine(h: Hit, d: vec3f, um: vec4f) -> vec4f {
-  let b = bodies[h.body];
-  if ((b.clear & 1u) != 0u) { return vec4f(0.0); }
-  var n = normal(h);
-  if (dot(n, d) > -1e-3) { n = normalize(n - d * (dot(n, d) + 2e-3)); }
-  let kelvin = warmth(b, h.p);
-  let m = index(b.face, um, kelvin);
-  var f = conductor(m, clamp(-dot(n, d), 0.0, 1.0));
-  if (b.rough >= 0.004) { f = bounce(b, m, n, -d, roll().xy).f; }
-  return (1.0 - f) * planck(um, kelvin);
-}
+// What shines can be found in two ways, by looking for it and by chance. Both count, each where it is good.
+fn both(mine: f32, other: f32) -> f32 { return mine * mine / (mine * mine + other * other); }
 struct Bounce { f: vec4f, d: vec3f, chance: f32 }
 // One way off a rough surface: how much of the light takes it, where it goes, and how likely that was.
-fn bounce(b: Body, m: Index, n: vec3f, back: vec3f, r: vec2f) -> Bounce {
+fn bounce(a: f32, m: Index, n: vec3f, back: vec3f, r: vec2f) -> Bounce {
   let x = axes(n);
   let v = back * x;
-  let q = facet(v, b.rough, r);
+  let q = facet(v, a, r);
   let next = reflect(-v, q);
   if (next.z <= 0.0) { return Bounce(vec4f(0.0), n, 0.0); }
-  let a2 = b.rough * b.rough;
+  let a2 = a * a;
   let lo = lambda(v.z, a2);
   let f = conductor(m, clamp(dot(v, q), 0.0, 1.0)) * (1.0 + lo) / (1.0 + lo + lambda(next.z, a2));
   return Bounce(f, normalize(x * next), spread(q.z, a2) / (4.0 * v.z * (1.0 + lo)));
 }
 
 struct First { n: vec3f, t: f32, body: u32 }
+// The card has no functions: every call is one more copy of all that is in it, and drivers take seconds to translate them.
+// So at every turn the same lines follow the way itself, a way towards a lamp and one towards something that glows:
+// `nearest`, `normal`, `warmth` and `bounce` are each called in one place. Windows' own software card keeps 4096 values
+// that outlive a branch; with more it writes past its table and crashes, or draws nonsense.
 fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> vec4f {
   var o = start;
   var d = way;
@@ -306,72 +319,70 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
   var chance = -1.0;
   var inside = NONE;
   for (var turn = 0u; turn <= V.bounces; turn++) {
-    var most = FAR;
-    var lamp = NONE;
-    var floor_ = false;
-    if (inside == NONE) {
-      if (d.z < 0.0 && V.bare == 0u) { most = max(-o.z / d.z, 0.0); floor_ = most > 0.0; }
-      if (V.band == 0u) {
-        for (var i = 0u; i < V.lamps; i++) {
-          let t = lamp_at(i, o, d);
-          if (t < most) { most = t; lamp = i; floor_ = false; }
+    // Where the way itself ends, what it meets there, and how it goes on.
+    var p: vec3f;
+    var s: Surface;
+    var next = Bounce(vec4f(0.0), vec3f(0.0), 0.0);
+    var me = NONE;
+    // Whether lamps and glowing bodies shine on it: not if it is clear or a mirror.
+    var rough = false;
+    for (var k = 0u; k < 3u; k++) {
+      let aside = k > 0u;
+      var to_ = Aside(d, FAR, vec4f(1.0), chance, NONE);
+      var lamp = NONE;
+      var floor_ = false;
+      if (aside) {
+        if (!rough || (k == 1u && V.lamps == 0u) || (k == 2u && V.hots == 0u)) { continue; }
+        to_ = toward(k - 1u, s, p, um, me);
+        if (all(to_.gain <= vec4f(0.0))) { continue; }
+      } else if (inside == NONE) {
+        if (d.z < 0.0 && V.bare == 0u) { to_.most = max(-o.z / d.z, 0.0); floor_ = to_.most > 0.0; }
+        if (V.band == 0u) {
+          for (var i = 0u; i < V.lamps; i++) {
+            let t = lamp_at(i, o, d);
+            if (t < to_.most) { to_.most = t; lamp = i; floor_ = false; }
+          }
         }
       }
-    }
-    let h = nearest(o, d, most, inside);
-    if (h.body == NONE) {
-      if (inside != NONE) { return sum; }
-      if (lamp != NONE) {
-        var w = 1.0;
-        if (chance >= 0.0) {
-          let l = V.lamp[lamp];
-          let other = most * most / (-dot(d, l.out) * l.area * f32(V.lamps));
-          w = chance * chance / (chance * chance + other * other);
+      let from_ = select(o, p, aside);
+      let v = to_.d;
+      let h = nearest(from_, v, to_.most, select(inside, NONE, aside));
+      if (aside && h.body != to_.body) { continue; }
+      if (h.body == NONE) {
+        if (aside) { sum += gain * to_.gain; continue; }
+        if (inside != NONE) { return sum; }
+        if (lamp != NONE) {
+          var w = 1.0;
+          if (chance >= 0.0) {
+            let l = V.lamp[lamp];
+            w = both(chance, h.t * h.t / (-dot(d, l.out) * l.area * f32(V.lamps)));
+          }
+          return sum + gain * V.lamp[lamp].bright * day(um) * w;
         }
-        return sum + gain * V.lamp[lamp].bright * day(um) * w;
+        if (!floor_) { return sum + gain * wall(d, um); }
+        // The bench: grey and a little glossy. For a heat camera it is as black as painted wood.
+        p = o + d * h.t;
+        if (turn == 0u) { *first = First(vec3f(0.0, 0.0, 1.0), h.t, 0u); }
+        let kelvin = stone(p.xy);
+        if (V.band == 1u) { return sum + gain * planck(um, kelvin); }
+        if (kelvin > 700.0) { sum += gain * (1.0 - V.bench) * planck(um, kelvin); }
+        s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5), vec4f(0.0)), 0.22, V.bench * grain(p.xy));
+        rough = V.band == 0u;
+        continue;
       }
-      if (!floor_) { return sum + gain * wall(d, um); }
-    }
-    let p = o + d * h.t;
-    if (h.body == NONE) {
-      // The bench: grey and a little glossy. For a heat camera it is as black as painted wood.
-      if (turn == 0u) { *first = First(vec3f(0.0, 0.0, 1.0), h.t, 0u); }
-      let kelvin = stone(p.xy);
-      if (V.band == 1u) { return sum + gain * planck(um, kelvin); }
-      if (kelvin > 700.0) { sum += gain * (1.0 - V.bench) * planck(um, kelvin); }
-      var s: Surface;
-      s.n = vec3f(0.0, 0.0, 1.0);
-      s.back = -d;
-      s.m = Index(vec4f(1.5), vec4f(0.0));
-      s.a = 0.22;
-      s.grey = V.bench * grain(p.xy);
-      if (V.lamps > 0u) { sum += gain * lit(s, p, um); }
-      if (V.hots > 0u) { sum += gain * glowing(s, p, um, NONE); }
-      let r = roll();
-      let local = s.back;
-      var next: vec3f;
-      if (r.x < COAT) {
-        let m = facet(local, s.a, r.yz);
-        next = reflect(-local, m);
-      } else {
-        let q = sqrt(r.y);
-        next = vec3f(q * cos(2.0 * PI * r.z), q * sin(2.0 * PI * r.z), sqrt(1.0 - r.y));
-      }
-      let a = answer(s, next);
-      if (a[1].x <= 0.0) { return sum; }
-      gain *= a[0] / a[1].x;
-      chance = a[1].x;
-      o = p;
-      d = normalize(next);
-    } else {
-      let b = bodies[h.body];
       var n = normal(h);
-      if (inside != NONE) { n = -n; }
-      if (dot(n, d) > -1e-3) { n = normalize(n - d * (dot(n, d) + 2e-3)); }
+      let b = dressed(h, n);
+      if (!aside && inside != NONE) { n = -n; }
+      if (dot(n, v) > -1e-3) { n = normalize(n - v * (dot(n, v) + 2e-3)); }
       let kelvin = warmth(b, h.p);
-      if (turn == 0u) { *first = First(n, h.t, h.body + 1u); }
       let m = index(b.face, um, kelvin);
+      if (!aside) {
+        p = o + d * h.t;
+        me = h.body;
+        if (turn == 0u) { *first = First(n, h.t, me + 1u); }
+      }
       if ((b.clear & (1u << V.band)) != 0u) {
+        if (aside) { continue; }
         // Clear matter: some light is swallowed on the way, and there it also glows.
         var ratio = m.n;
         if (inside != NONE) {
@@ -386,52 +397,59 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         let f = glassy(ratio, c);
         let p_ = clamp(dot(f, vec4f(0.25)), 0.02, 1.0);
         let back = select(p_, f.x, gain.y == 0.0);
-        let r = roll().x;
-        chance = -1.0;
-        o = p;
-        if (r < back) {
-          gain *= f / back;
-          d = reflect(d, n);
+        next.chance = -1.0;
+        if (roll().x < back) {
+          next.f = f / back;
+          next.d = reflect(d, n);
         } else {
           // Every colour is bent by a different angle, so only one of the four goes on.
-          gain *= (1.0 - f) / (1.0 - back);
-          if (gain.y != 0.0 || gain.z != 0.0) { gain = vec4f(4.0 * gain.x, 0.0, 0.0, 0.0); }
+          next.f = (1.0 - f) / (1.0 - back);
+          if (gain.y != 0.0 || gain.z != 0.0) { next.f = vec4f(4.0 * next.f.x, 0.0, 0.0, 0.0); }
           let e = 1.0 / ratio.x;
           let c2 = sqrt(max(1.0 - e * e * (1.0 - c * c), 0.0));
-          d = normalize(e * d + (e * c - c2) * n);
+          next.d = normalize(e * d + (e * c - c2) * n);
           inside = select(NONE, h.body, inside == NONE);
         }
+        continue;
+      }
+      // Nothing gets through: what is not thrown back is swallowed, and by the same share the surface glows. Glow that is
+      // looked for from the last surface as well counts by the share that this way deserves.
+      var w = 1.0;
+      if (V.band == 0u && to_.chance >= 0.0 && ((V.hot >> h.body) & 1u) == 1u) {
+        let other = chance_of(b, from_, v);
+        if (aside) { w = both(other, to_.chance) / max(other, 1e-9); } else { w = both(chance, other); }
+      }
+      var g: Bounce;
+      if (b.rough < 0.004) {
+        g = Bounce(conductor(m, clamp(-dot(n, v), 0.0, 1.0)), reflect(v, n), -1.0);
       } else {
-        // Nothing gets through: what is not thrown back is swallowed, and by the same share the surface glows.
-        // Glow that was already looked for from the last surface counts by the share that this way deserves.
-        var w = 1.0;
-        if (V.band == 0u && chance >= 0.0 && ((V.hot >> h.body) & 1u) == 1u) {
-          let other = chance_of(b, o, d);
-          w = chance * chance / (chance * chance + other * other);
-        }
-        let glow = planck(um, kelvin) * w;
-        if (b.rough < 0.004) {
-          let f = conductor(m, clamp(-dot(n, d), 0.0, 1.0));
-          sum += gain * (1.0 - f) * glow;
-          gain *= f;
-          d = reflect(d, n);
-          chance = -1.0;
-        } else {
-          if (V.band == 0u) {
-            let s = Surface(n, -d, m, b.rough, 0.0);
-            if (V.lamps > 0u) { sum += gain * lit(s, p, um); }
-            if (V.hots > 0u) { sum += gain * glowing(s, p, um, h.body); }
-          }
-          let g = bounce(b, m, n, -d, roll().xy);
-          sum += gain * (1.0 - g.f) * glow;
-          if (g.chance <= 0.0) { return sum; }
-          gain *= g.f;
-          chance = g.chance;
-          d = g.d;
-        }
-        o = p;
+        g = bounce(b.rough, m, n, -v, roll().xy);
+      }
+      sum += gain * to_.gain * (1.0 - g.f) * planck(um, kelvin) * w;
+      if (!aside) {
+        next = g;
+        s = Surface(n, -d, m, b.rough, 0.0);
+        rough = V.band == 0u && b.rough >= 0.004;
       }
     }
+    if (me == NONE) {
+      let r = roll();
+      if (r.x < COAT) {
+        next.d = reflect(-s.back, facet(s.back, s.a, r.yz));
+      } else {
+        let q = sqrt(r.y);
+        next.d = vec3f(q * cos(2.0 * PI * r.z), q * sin(2.0 * PI * r.z), sqrt(1.0 - r.y));
+      }
+      next.d = normalize(next.d);
+      let a = answer(s, next.d);
+      next.chance = a[1].x;
+      next.f = a[0] / max(a[1].x, 1e-20);
+    }
+    if (next.chance == 0.0) { return sum; }
+    o = p;
+    d = next.d;
+    chance = next.chance;
+    gain *= next.f;
     let left = max(max(gain.x, gain.y), max(gain.z, gain.w));
     if (left <= 0.0) { return sum; }
     if (turn > 3u) {
@@ -442,6 +460,27 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
   }
   return sum;
 }
+// Centimetres that a way runs inside something that melts.
+fn melt_way(b: Body, o: vec3f, d: vec3f) -> f32 {
+  let g = (o - b.lo) / b.step;
+  let v = d / b.step;
+  let one = 1.0 / select(v, vec3f(1e-12), abs(v) < vec3f(1e-12));
+  let a = -g * one;
+  let c = (vec3f(b.n) - g) * one;
+  let from_ = max(max(min(a.x, c.x), min(a.y, c.y)), max(min(a.z, c.z), 0.0));
+  let end = min(min(max(a.x, c.x), max(a.y, c.y)), max(a.z, c.z));
+  if (end <= from_) { return 0.0; }
+  let steps = ceil(1.6 * (end - from_) / b.step.x);
+  let h = (end - from_) / steps;
+  var sum = 0.0;
+  for (var i = 0.0; i < steps; i += 1.0) {
+    let t = from_ + (i + 0.5) * h;
+    var f = melted(b, g + v * t).x;
+    if (b.sides > 0u) { f = max(f, -value(sides[b.first], o + d * t) / b.step.x); }
+    sum += clamp(0.5 - f, 0.0, 1.0) * h;
+  }
+  return sum;
+}
 fn through(o: vec3f, d: vec3f) -> f32 {
   var sum = 0.0;
   for (var i = 0u; i < V.bodies; i++) {
@@ -449,6 +488,7 @@ fn through(o: vec3f, d: vec3f) -> f32 {
     let near = dot(b.mid - o, d);
     let c = o + d * near;
     if (dot(c - b.mid, c - b.mid) > b.reach * b.reach) { continue; }
+    if (b.melt != 0u) { sum += b.xray * melt_way(b, o, d); continue; }
     let p = inner(b, c - b.at);
     let w = inner(b, d);
     var at = -2.0 * b.reach;
@@ -463,6 +503,24 @@ fn through(o: vec3f, d: vec3f) -> f32 {
   return exp(-sum);
 }
 
+// The way from the eye through a place in a pixel.
+fn pixel(id: vec2u, r: vec2f) -> vec3f {
+  let p = (vec2f(id) + r) / vec2f(V.size) * 2.0 - 1.0;
+  return V.into + V.right * p.x - V.up * p.y;
+}
+
+// X-rays, in a program of their own: they share nothing with light, and `look` is slow enough to translate.
+@compute @workgroup_size(8, 8)
+fn expose(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= V.size)) { return; }
+  let at = id.x + V.size.x * id.y;
+  seed = vec4u(id.xy, V.frame, 0u);
+  var sum = 0.0;
+  for (var s = 0u; s < V.samples; s++) { sum += through(V.eye, normalize(pixel(id.xy, roll().xy))); }
+  fresh[at] = vec4f(vec3f(sum / f32(V.samples)), 0.0);
+  seen[at] = vec4f(0.0, 0.0, FAR, -1.0);
+}
+
 @compute @workgroup_size(8, 8)
 fn look(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= V.size)) { return; }
@@ -473,14 +531,9 @@ fn look(@builtin(global_invocation_id) id: vec3u) {
   var name = First(vec3f(0.0), FAR, NONE);
   for (var s = 0u; s < V.samples; s++) {
     let r = roll();
-    let p = (vec2f(id.xy) + r.xy) / vec2f(V.size) * 2.0 - 1.0;
-    let straight = V.into + V.right * p.x - V.up * p.y;
+    let straight = pixel(id.xy, r.xy);
     var o = V.eye;
     var d = normalize(straight);
-    if (V.band == 2u) {
-      light += vec3f(through(o, d));
-      continue;
-    }
     if (V.lens > 0.0) {
       let q = sqrt(r.z) * V.lens;
       let shift = (normalize(V.right) * cos(2.0 * PI * r.w) + normalize(V.up) * sin(2.0 * PI * r.w)) * q;
@@ -490,15 +543,20 @@ fn look(@builtin(global_invocation_id) id: vec3u) {
     }
     let u = fract(roll().x + vec4f(0.0, 0.25, 0.5, 0.75));
     var first = First(vec3f(0.0), FAR, NONE);
-    var got: vec3f;
+    var um = V.low + (V.high - V.low) * u;
+    var chance = vec4f(1.0);
     if (V.band == 0u) {
       // More of the colours that count for the eye: Radziszewski, Boryczko, Alda (2009).
       let lo = tanh(7.2 * (0.38 - 0.538));
       let hi = tanh(7.2 * (0.78 - 0.538));
       let t = lo + (hi - lo) * u;
-      let um = 0.538 + atanh(t) / 7.2;
-      let chance = 7.2 * (1.0 - t * t) / (hi - lo);
-      let l = follow(o, d, um, &first) / chance * 0.25 * 683.0;
+      um = 0.538 + atanh(t) / 7.2;
+      chance = 7.2 * (1.0 - t * t) / (hi - lo);
+    }
+    let way = follow(o, d, um, &first);
+    var got: vec3f;
+    if (V.band == 0u) {
+      let l = way / chance * 0.25 * 683.0;
       let x = clamp((um - 0.38) * 200.0, vec4f(0.0), vec4f(f32(SEEN) - 1.001));
       let base = arrayLength(&optic) - 2u * SEEN;
       for (var c = 0u; c < 4u; c++) {
@@ -507,8 +565,7 @@ fn look(@builtin(global_invocation_id) id: vec3u) {
         got += l[c] * vec3f(mix(optic[i], optic[i + 2u], f), mix(optic[i + 1u].x, optic[i + 3u].x, f));
       }
     } else {
-      let um = V.low + (V.high - V.low) * u;
-      got = vec3f(dot(follow(o, d, um, &first), vec4f(0.25)) * (V.high - V.low));
+      got = vec3f(dot(way, vec4f(0.25)) * (V.high - V.low));
     }
     if (s == 0u) { name = first; }
     if (all(got >= vec3f(0.0)) && all(got < vec3f(1e30))) {

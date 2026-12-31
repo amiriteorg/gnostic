@@ -27,6 +27,8 @@ struct Patch {
 @group(0) @binding(5) var<storage, read> law: array<f32>;
 @group(0) @binding(6) var<storage, read_write> extra: array<vec4f>;
 @group(0) @binding(7) var<storage, read_write> fresh: array<vec2f>;
+@group(0) @binding(8) var melts: texture_3d<f32>;
+@group(0) @binding(9) var soft: sampler;
 
 const WHOLE = true;
 fn law_of(body: u32) -> u32 { return V.laws[body / 4u][body % 4u]; }
@@ -60,8 +62,13 @@ fn around(from_: Place, u: vec2f) -> Seen {
   }
   let b = bodies[best.body];
   s.kelvin = warmth(b, best.p);
-  let side = sides[best.side];
-  let up = normalize(gradient(side, best.p)) * select(1.0, -1.0, (side.kind & CUT) != 0u);
+  var up: vec3f;
+  if (best.side == SKIN) {
+    up = melt_out(b, best.p);
+  } else {
+    let side = sides[best.side];
+    up = normalize(gradient(side, best.p)) * select(1.0, -1.0, (side.kind & CUT) != 0u);
+  }
   s.place.n = outer(b, up);
   if (b.cell != NONE) {
     // A box that the surface hardly touches is part of one beside or below it.

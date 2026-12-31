@@ -3,6 +3,9 @@
 fn programs_are_well_formed() {
     for (name, text) in [
         ("eye", concat!(include_str!("../src/gpu/solid.wgsl"), include_str!("../src/gpu/eye.wgsl"))),
+        ("flow", include_str!("../src/gpu/flow.wgsl")),
+        ("press", include_str!("../src/gpu/press.wgsl")),
+        ("melt", include_str!("../src/gpu/melt.wgsl")),
         ("develop", include_str!("../src/gpu/develop.wgsl")),
         ("halo", include_str!("../src/gpu/halo.wgsl")),
         ("paint", include_str!("../src/gpu/paint.wgsl")),

@@ -220,6 +220,14 @@ impl Solid {
                 [[1, 2], [2, 0], [0, 1]].map(|[i, j]| (size[i].powi(2) + size[j].powi(2)) / 12.0),
             )
     }
+    /// A box between two corners around something with this volume and surface.
+    pub fn around(lo: V, hi: V, size: [f64; 2]) -> Self {
+        let mid = mul(add(lo, hi), 0.5);
+        let mut b = Self::block(sub(hi, lo));
+        let way = Pose { at: mul(mid, -1.0), ..Default::default() };
+        b.keep.iter_mut().for_each(|s| *s = s.seen(&way));
+        Self { lo, hi, known: Some(size), wire: None, weight: b.weight.map(|w| [mid, w[1]]), ..b }
+    }
     /// Lies along x.
     pub fn rod(d: f64, l: f64) -> Self {
         let (r, h) = (0.5 * d, 0.5 * l);

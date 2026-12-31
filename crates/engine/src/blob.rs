@@ -1,0 +1,506 @@
+//! The form of something that melts. It has no formula any more: a grid of cubes in the directions of the room knows how
+//! far each place is from the surface. How it changes is worked out on the card, in `gpu/flow.wgsl`; this is the copy that
+//! the processor uses to point at things and to find out what lies close together.
+use crate::{
+    heat::{Cell, Grid, Patch},
+    shape::{Meet, Solid},
+    vec::*,
+    world::{Body, World, lowest},
+};
+use gnostic_matter::Liquid;
+use std::f64::consts::PI;
+
+/// The angles inside a melt at which its surface meets what it lies on, in degrees: while its edge draws back, and while it
+/// creeps on. In between the edge clings to its place, as it does on everything that is not perfectly smooth. Molten metals
+/// do not wet stone, soot or oxide: 110 to 160 degrees were measured, depending on metal, ground and gas. How far the two
+/// lie apart was hardly ever measured; these are chosen. The same as in `gpu/solid.wgsl`.
+pub const MEETS: [f64; 2] = [115.0, 140.0];
+/// Farther from the surface than this, in cubes, nobody needs to know how far.
+const FAR: f64 = 7.5;
+
+/// Where a melt may go: a box of cubes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Basin {
+    pub lo: V,
+    /// Metres from cube to cube.
+    pub step: f64,
+    pub n: [usize; 3],
+    /// Whether its lowest layer stands on the bench.
+    pub floor: bool,
+}
+impl Basin {
+    /// Room for a body and for the puddle that it may become, in about `fine` cubes for the body itself. `None` if it is too
+    /// thin for cubes that are few enough.
+    pub fn around(w: &World, b: &Body, liquid: &Liquid, fine: f64) -> Option<Self> {
+        const MOST: usize = 230_000;
+        let s = &b.part.solid;
+        let [volume, area] = s.size();
+        let (mid, half) = (b.pose.outer(mul(add(s.lo, s.hi), 0.5)), mul(sub(s.hi, s.lo), 0.5));
+        let wide: V = [0, 1, 2].map(|k| (0..3).map(|a| (half[a] * b.pose.axes[a][k]).abs()).sum());
+        // A sheet is this thick, a ball more than twice as much.
+        let thin = 2.0 * volume / area;
+        let floor = !w.bare;
+        // Until its own weight flattens it, a puddle grows like a ball, then only sideways.
+        let ball = (0.75 * volume / PI).cbrt();
+        let rise = 2.0 * (MEETS[1].to_radians() / 2.0).sin();
+        let high = if w.gravity > 0.0 {
+            (rise * (liquid.tension / (liquid.density * w.gravity)).sqrt()).min(2.0 * ball)
+        } else {
+            2.0 * ball
+        };
+        // Half as wide again, for what is still solid in it and for a melt that comes out on one side.
+        let puddle = 1.4 * (1.15 * volume / (PI * high)).sqrt().max(ball);
+        let drop = (mid[2] - wide[2]).max(0.0);
+        let puddle =
+            if floor && w.gravity > 0.0 { puddle * (1.0 + (drop / ball).min(2.0) * 0.4) } else { 1.2 * ball };
+        let mut step = (volume / fine).cbrt().min(0.45 * thin);
+        loop {
+            // Whatever it stands on begins where a layer of cubes begins.
+            if floor && drop > step {
+                step = drop / (drop / step).round();
+            }
+            let even = |v: f64, by: usize| ((v / step).ceil() as usize).next_multiple_of(by);
+            let n = if floor {
+                [
+                    even(2.0 * puddle.max(wide[0]) + 7.0 * step, 8),
+                    even(2.0 * puddle.max(wide[1]) + 7.0 * step, 8),
+                    even(mid[2] + wide[2] + 4.0 * step, 4),
+                ]
+            } else {
+                [0, 1, 2].map(|k| even(2.0 * puddle.max(wide[k]) + 8.0 * step, 8))
+            };
+            if n.iter().product::<usize>() <= MOST {
+                let size = n.map(|n| 0.5 * n as f64 * step);
+                let lo = [mid[0] - size[0], mid[1] - size[1], if floor { 0.0 } else { mid[2] - size[2] }];
+                return Some(Self { lo, step, n, floor });
+            }
+            step *= 1.08;
+            if step > 0.62 * thin {
+                return None;
+            }
+        }
+    }
+    pub fn cubes(&self) -> usize {
+        self.n.iter().product()
+    }
+    pub fn place(&self, c: usize) -> [usize; 3] {
+        [c % self.n[0], c / self.n[0] % self.n[1], c / (self.n[0] * self.n[1])]
+    }
+    pub fn middle(&self, c: usize) -> V {
+        let p = self.place(c);
+        [0, 1, 2].map(|k| self.lo[k] + (p[k] as f64 + 0.5) * self.step)
+    }
+    /// What a melt stands on or in, or may run against. Whatever begins higher up than the body itself lies on it, and has
+    /// nothing to hold it once that has melted.
+    pub fn holders(&self, w: &World, me: usize) -> Vec<usize> {
+        let from = |b: &Body| b.pose.at[2] + lowest(&b.part.solid, &b.pose);
+        let least = from(&w.bodies[me]) + 0.5 * self.step;
+        let near = |b: &Body| {
+            let s = &b.part.solid;
+            let (mid, half) = (b.pose.outer(mul(add(s.lo, s.hi), 0.5)), mul(sub(s.hi, s.lo), 0.5));
+            (0..3).all(|k| {
+                let wide: f64 = (0..3).map(|a| (half[a] * b.pose.axes[a][k]).abs()).sum();
+                mid[k] + wide > self.lo[k] && mid[k] - wide < self.lo[k] + self.n[k] as f64 * self.step
+            })
+        };
+        (0..w.bodies.len())
+            .filter(|j| {
+                *j != me && !w.bodies[*j].ghost && from(&w.bodies[*j]) <= least && near(&w.bodies[*j])
+            })
+            .collect()
+    }
+    /// How deep every cube's middle lies in some other body, in cubes; less than zero outside.
+    pub fn walls(&self, w: &World, me: usize) -> Vec<f32> {
+        let mut out = vec![-9.0f32; self.cubes()];
+        for b in self.holders(w, me).into_iter().map(|j| &w.bodies[j]) {
+            let s = &b.part.solid;
+            let (mid, half) = (b.pose.outer(mul(add(s.lo, s.hi), 0.5)), mul(sub(s.hi, s.lo), 0.5));
+            let mut range = [[0usize; 2]; 3];
+            for k in 0..3 {
+                let wide: f64 = (0..3).map(|a| (half[a] * b.pose.axes[a][k]).abs()).sum();
+                let x = |v: f64| ((v - self.lo[k]) / self.step).clamp(0.0, self.n[k] as f64) as usize;
+                range[k] = [x(mid[k] - wide - 4.0 * self.step), x(mid[k] + wide + 4.0 * self.step)];
+            }
+            for k in range[2][0]..range[2][1] {
+                for j in range[1][0]..range[1][1] {
+                    for i in range[0][0]..range[0][1] {
+                        let c = i + self.n[0] * (j + self.n[1] * k);
+                        let p = self.middle(c);
+                        let away = match &b.blob {
+                            Some(o) => o.away(p),
+                            None => away(s, b.pose.inner(p), |_, _| false),
+                        };
+                        out[c] = out[c].max((-away / self.step) as f32);
+                    }
+                }
+            }
+        }
+        self.thicken(&mut out, w, me);
+        out
+    }
+    /// Into a wall the surface of the melt goes on as it comes to it, however thin the wall is. So the depth has to grow on
+    /// through it, measured from the side where the melt is: also behind the wall, in whatever the melt could only reach by
+    /// a detour.
+    fn thicken(&self, walls: &mut [f32], w: &World, me: usize) {
+        const DETOUR: u32 = 6;
+        const FAR: isize = 4;
+        let wall: Vec<bool> = walls.iter().map(|v| *v > 0.0).collect();
+        if !wall.contains(&true) {
+            return;
+        }
+        let b = &w.bodies[me];
+        let from: Vec<usize> = (0..walls.len())
+            .filter(|c| !wall[*c] && away(&b.part.solid, b.pose.inner(self.middle(*c)), |_, _| false) < 0.0)
+            .collect();
+        // Cubes from the body, straight through everything or around the walls.
+        let way = |through: bool| {
+            let mut far = vec![u32::MAX; wall.len()];
+            from.iter().for_each(|c| far[*c] = 0);
+            let mut next = std::collections::VecDeque::from(from.clone());
+            while let Some(c) = next.pop_front() {
+                for o in self.beside(c) {
+                    if far[o] == u32::MAX && (through || !wall[o]) {
+                        far[o] = far[c] + 1;
+                        next.push_back(o);
+                    }
+                }
+            }
+            far
+        };
+        let (straight, around) = (way(true), way(false));
+        let behind: Vec<bool> =
+            (0..wall.len()).map(|c| !wall[c] && around[c] > straight[c].saturating_add(DETOUR)).collect();
+        // Places that the melt can reach next to a wall, and how far they are from it.
+        let mut deep = vec![f32::MAX; wall.len()];
+        for c in (0..wall.len()).filter(|c| !wall[*c] && !behind[*c] && self.beside(*c).any(|o| wall[o])) {
+            let p = self.place(c).map(|v| v as isize);
+            for i in 0..(2 * FAR + 1).pow(3) {
+                let n = 2 * FAR + 1;
+                let d = [i % n - FAR, i / n % n - FAR, i / (n * n) - FAR];
+                let q = [0, 1, 2].map(|k| p[k] + d[k]);
+                if (0..3).any(|k| q[k] < 0 || q[k] >= self.n[k] as isize) {
+                    continue;
+                }
+                let o = q[0] as usize + self.n[0] * (q[1] as usize + self.n[1] * q[2] as usize);
+                if wall[o] || behind[o] {
+                    let far = (d.iter().map(|v| v * v).sum::<isize>() as f32).sqrt();
+                    deep[o] = deep[o].min(far + walls[c]);
+                }
+            }
+        }
+        for c in (0..wall.len()).filter(|c| wall[*c] || behind[*c]) {
+            // Close to the melt's side the wall itself knows better.
+            if deep[c] > walls[c] + 0.4 {
+                walls[c] = deep[c].min(9.0);
+            }
+        }
+    }
+    /// The cubes that share a side with this one.
+    fn beside(&self, c: usize) -> impl Iterator<Item = usize> + use<> {
+        let (p, n) = (self.place(c), self.n);
+        let by = [1, n[0], n[0] * n[1]];
+        (0..3)
+            .flat_map(move |k| [(p[k] > 0).then(|| c - by[k]), (p[k] + 1 < n[k]).then(|| c + by[k])])
+            .flatten()
+    }
+}
+/// Metres to the surface of a solid, less than zero inside; right close to the surface, and never less than the truth by
+/// much farther out. Sides for which `free` says so do not count.
+fn away(s: &Solid, p: V, free: impl Fn(V, V) -> bool) -> f64 {
+    let far = |q: &crate::shape::Side| {
+        let g = q.gradient(p);
+        (q.value(p) / len(g).max(0.3), g)
+    };
+    let mut most = f64::MIN;
+    for q in &s.keep {
+        let (v, g) = far(q);
+        if q.curved() || !free(p, mul(g, -v / len(g))) {
+            most = most.max(v);
+        }
+    }
+    for c in &s.cut {
+        let inside = c.iter().map(|q| far(q).0).fold(f64::MIN, f64::max);
+        most = most.max(-inside);
+    }
+    most
+}
+
+/// The form itself.
+#[derive(Clone, Debug)]
+pub struct Blob {
+    pub basin: Basin,
+    /// Cubes to the surface from the middle of every cube, less than zero inside.
+    pub phi: Vec<f32>,
+    /// How deep every cube lies in something else.
+    pub walls: Vec<f32>,
+    /// A box around what is inside.
+    pub low: V,
+    pub high: V,
+    /// Counts how often it changed.
+    pub version: u32,
+}
+impl Blob {
+    /// A body as it is, on a grid.
+    pub fn cast(w: &World, me: usize, basin: Basin) -> Self {
+        let b = &w.bodies[me];
+        let walls = basin.walls(w, me);
+        let h = basin.step;
+        let deep = |p: V| {
+            let x = [0, 1, 2].map(|k| ((p[k] - basin.lo[k]) / h).floor());
+            if basin.floor && x[2] < 0.0 {
+                return true;
+            }
+            if (0..3).any(|k| x[k] < 0.0 || x[k] >= basin.n[k] as f64) {
+                return false;
+            }
+            let x = x.map(|v| v as usize);
+            walls[x[0] + basin.n[0] * (x[1] + basin.n[1] * x[2])] > 0.0
+        };
+        // Where it stands on something, no surface runs between the two.
+        let stands = |p: V, to: V| {
+            let q = b.pose.outer(mad(p, to, 1.0));
+            let down = b.pose.outer_way(to);
+            down[2] < -0.9 * len(down) && deep(mad(q, [0.0, 0.0, -1.0], 0.5 * h))
+        };
+        let mut phi: Vec<f32> = (0..basin.cubes())
+            .map(|c| {
+                let v = away(&b.part.solid, b.pose.inner(basin.middle(c)), stands) / h;
+                v.clamp(-1e3, FAR) as f32
+            })
+            .collect();
+        spread(&mut phi, basin.n);
+        let mut me = Self { basin, phi, walls, low: [0.0; 3], high: [0.0; 3], version: 0 };
+        me.bound();
+        me
+    }
+    /// News from the card.
+    pub fn renew(&mut self, mut phi: Vec<f32>) {
+        // Into a wall it goes on, but not so far that it would come out on the other side.
+        for (v, deep) in phi.iter_mut().zip(&self.walls).filter(|p| *p.1 > 0.0) {
+            *v = v.max(deep - 0.6);
+        }
+        self.phi = phi;
+        self.version += 1;
+        self.bound();
+    }
+    fn inside(&self, c: usize) -> bool {
+        self.phi[c] < 0.0 && self.walls[c] <= 0.0
+    }
+    fn bound(&mut self) {
+        let (mut lo, mut hi) = ([usize::MAX; 3], [0; 3]);
+        for c in (0..self.phi.len()).filter(|c| self.inside(*c)) {
+            let p = self.basin.place(c);
+            for k in 0..3 {
+                (lo[k], hi[k]) = (lo[k].min(p[k]), hi[k].max(p[k] + 1));
+            }
+        }
+        if lo[0] < usize::MAX {
+            let at = |p: [usize; 3]| [0, 1, 2].map(|k| self.basin.lo[k] + p[k] as f64 * self.basin.step);
+            (self.low, self.high) = (at(lo), at(hi));
+        }
+    }
+    fn get(&self, p: [isize; 3]) -> f64 {
+        let n = self.basin.n;
+        let q = [0, 1, 2].map(|k| p[k].clamp(0, n[k] as isize - 1) as usize);
+        self.phi[q[0] + n[0] * (q[1] + n[1] * q[2])] as f64
+    }
+    /// Cubes to the surface.
+    fn near(&self, p: V) -> f64 {
+        let b = &self.basin;
+        let x = [0, 1, 2].map(|k| {
+            let v = (p[k] - b.lo[k]) / b.step - 0.5;
+            v.clamp(if k == 2 && b.floor { -0.5 } else { 0.0 }, b.n[k] as f64 - 1.0)
+        });
+        let i = x.map(f64::floor);
+        let f = [0, 1, 2].map(|k| x[k] - i[k]);
+        // Below the middles of the lowest cubes it goes on as it comes down to them.
+        let [back, on] = MEETS.map(|a| a.to_radians().cos());
+        let mut sum = 0.0;
+        for c in 0..8usize {
+            let o = [c & 1, c >> 1 & 1, c >> 2];
+            let w: f64 = (0..3).map(|k| if o[k] == 1 { f[k] } else { 1.0 - f[k] }).product();
+            if w > 0.0 {
+                let q = [0, 1, 2].map(|k| i[k] as isize + o[k] as isize);
+                sum += w * self.get(q);
+                if q[2] < 0 {
+                    sum -= w * (self.get([q[0], q[1], 1]) - self.get(q)).clamp(on, back);
+                }
+            }
+        }
+        sum
+    }
+    /// Metres to the surface, less than zero inside.
+    pub fn away(&self, p: V) -> f64 {
+        let b = &self.basin;
+        // Outside of the grid at least as far as the grid.
+        let out: V = [0, 1, 2].map(|k| {
+            let hi = b.lo[k] + b.n[k] as f64 * b.step;
+            (b.lo[k] - p[k]).max(p[k] - hi).max(0.0)
+        });
+        self.near(p) * b.step + len(out)
+    }
+    pub fn holds(&self, p: V) -> bool {
+        self.away(p) <= 0.0
+    }
+    /// Direction out of it.
+    pub fn slope(&self, p: V) -> V {
+        let h = 0.75 * self.basin.step;
+        let g = [0, 1, 2].map(|k| {
+            let (mut a, mut b) = (p, p);
+            a[k] += h;
+            b[k] -= h;
+            self.near(a) - self.near(b)
+        });
+        if len(g) > 1e-6 { unit(g) } else { [0.0, 0.0, 1.0] }
+    }
+    /// Where a way from outside meets it, after `from`; `cut` takes away what lies on the side that its direction points to.
+    pub fn meet(&self, o: V, d: V, from: f64, cut: Option<(V, V)>) -> Option<Meet> {
+        let b = &self.basin;
+        let (mut t, mut end) = (from, f64::INFINITY);
+        for k in 0..3 {
+            let (lo, hi) = (b.lo[k], b.lo[k] + b.n[k] as f64 * b.step);
+            if d[k].abs() < 1e-12 {
+                if o[k] < lo || o[k] > hi {
+                    return None;
+                }
+                continue;
+            }
+            let (a, c) = ((lo - o[k]) / d[k], (hi - o[k]) / d[k]);
+            t = t.max(a.min(c));
+            end = end.min(a.max(c));
+        }
+        let value = |t: f64| {
+            let p = mad(o, d, t);
+            let open = cut.map_or(f64::MIN, |(at, n)| dot(sub(p, at), n) / b.step);
+            (self.near(p), open)
+        };
+        let mut old = (t, 1.0);
+        while t < end {
+            let (near, open) = value(t);
+            let v = near.max(open);
+            if v < 0.0 {
+                let at = old.0 + (t - old.0) * old.1 / (old.1 - v);
+                let normal = match cut {
+                    Some((_, n)) if open > near => n,
+                    _ => self.slope(mad(o, d, at)),
+                };
+                return Some(Meet { t: at, side: 0, normal });
+            }
+            old = (t, v);
+            t += (0.9 * v).max(0.1) * b.step;
+        }
+        None
+    }
+    /// The boxes that hold its heat and the pieces of its surface, for a body of so many kilograms and this density.
+    pub fn grid(&self, kilograms: f64, density: f64) -> Grid {
+        let b = &self.basin;
+        let h = b.step;
+        let stride = [1, b.n[0], b.n[0] * b.n[1]];
+        let all = (0..self.phi.len()).filter(|c| self.inside(*c)).count().max(1);
+        let fill = kilograms / (all as f64 * density * h.powi(3));
+        let mut g = Grid {
+            lo: b.lo,
+            step: [h; 3],
+            n: b.n,
+            boxes: vec![Cell::default(); self.phi.len()],
+            skin: vec![],
+        };
+        for c in (0..self.phi.len()).filter(|c| self.inside(*c)) {
+            let p = b.place(c);
+            let m = b.middle(c);
+            let mut cell = Cell { fill, ..Default::default() };
+            let mut add = |at: V, out: V| {
+                cell.bare += h * h;
+                g.skin.push(Patch { cell: c, side: 0, at, out, area: h * h });
+            };
+            // One layer of cubes lies less than one cube deep below the surface: as many as the surface has faces.
+            if self.phi[c] > -1.0 {
+                let n = self.slope(m);
+                add(mad(m, n, -self.phi[c] as f64 * h), n);
+            }
+            if p[2] == 0 && b.floor {
+                add([m[0], m[1], 0.0], [0.0, 0.0, -1.0]);
+            }
+            for k in 0..3 {
+                let up = p[k] + 1 < b.n[k];
+                cell.open[k] = f64::from(up && self.inside(c + stride[k]));
+                for (there, next) in [(up, c + stride[k]), (p[k] > 0, c.wrapping_sub(stride[k]))] {
+                    if there && self.walls[next] > 0.0 {
+                        let mut out = [0.0; 3];
+                        out[k] = if next > c { 1.0 } else { -1.0 };
+                        // The wall itself lies between the two middles.
+                        let deep = (-self.walls[c] as f64
+                            / (self.walls[next] - self.walls[c]).max(1e-3) as f64)
+                            .clamp(0.0, 1.0);
+                        add(mad(m, out, deep * h), out);
+                    }
+                }
+            }
+            g.boxes[c] = cell;
+        }
+        g.skin.sort_by_key(|p| p.cell);
+        g
+    }
+}
+
+/// Makes distances out of values that are only right next to the surface, by going over them from every corner.
+fn spread(phi: &mut [f32], n: [usize; 3]) {
+    let stride = [1, n[0], n[0] * n[1]];
+    // Next to the surface: what the straight line between two middles says is kept.
+    let known: Vec<bool> = (0..phi.len())
+        .map(|c| {
+            let p = [c % n[0], c / n[0] % n[1], c / stride[2]];
+            let v = phi[c];
+            (0..3).any(|k| {
+                p[k] > 0 && phi[c - stride[k]] * v <= 0.0 || p[k] + 1 < n[k] && phi[c + stride[k]] * v <= 0.0
+            })
+        })
+        .collect();
+    for (v, k) in phi.iter_mut().zip(&known) {
+        if !k {
+            *v = if *v < 0.0 { -99.0 } else { 99.0 };
+        }
+    }
+    let ways =
+        |n: usize, back: bool| -> Vec<usize> { if back { (0..n).rev().collect() } else { (0..n).collect() } };
+    for s in 0..8 {
+        let [xs, ys, zs] = [0, 1, 2].map(|k| ways(n[k], s >> k & 1 == 1));
+        for &z in &zs {
+            for &y in &ys {
+                for &x in &xs {
+                    let c = x + n[0] * (y + n[1] * z);
+                    if known[c] {
+                        continue;
+                    }
+                    let out = phi[c] > 0.0;
+                    let of = |c: usize| if out { phi[c].max(0.0) } else { (-phi[c]).max(0.0) };
+                    let mut d = [f32::MAX; 3];
+                    for (k, p) in [x, y, z].into_iter().enumerate() {
+                        if p > 0 {
+                            d[k] = d[k].min(of(c - stride[k]));
+                        }
+                        if p + 1 < n[k] {
+                            d[k] = d[k].min(of(c + stride[k]));
+                        }
+                    }
+                    d.sort_by(f32::total_cmp);
+                    let mut v = d[0] + 1.0;
+                    if v > d[1] {
+                        v = 0.5 * (d[0] + d[1] + (2.0 - (d[0] - d[1]).powi(2)).max(0.0).sqrt());
+                        if v > d[2] {
+                            let s = d[0] + d[1] + d[2];
+                            let q = d.iter().map(|v| v * v).sum::<f32>() - 1.0;
+                            v = (s + (s * s - 3.0 * q).max(0.0).sqrt()) / 3.0;
+                        }
+                    }
+                    if v < phi[c].abs() {
+                        phi[c] = if out { v } else { -v };
+                    }
+                }
+            }
+        }
+    }
+    for v in phi {
+        *v = v.min(FAR as f32);
+    }
+}

@@ -339,6 +339,26 @@ def drude(nk, rho293, tag):
     return [float(f"{wp:.5g}"), float(f"{g:.5g}")], float(f"{math.sqrt(best.cost/len(a)):.3g}")
 
 
+# Metals as liquids: kg/m³ at the melting point and how much of that goes per kelvin, surface tension in N/m and how much of that
+# goes per kelvin, viscosity in mPa s at the melting point and the energy in J/mol that sets how it falls (Arrhenius).
+# Where the chapter leaves out a viscosity it comes from its equation 15, which is Andrade's, and the energy from equation 16.
+VQ = "Valencia, Quested: Thermophysical Properties, ASM Handbook 15 (2008), tables 6 and 7: density, surface tension and viscosity of the liquid"
+ANDRADE = "The viscosity of the liquid follows from Andrade's equation, not from a measurement"
+MELT = dict(
+    gold=([17346, 1.702, 1.140, .52e-3, 5.38, 15900], [VQ]),
+    silver=([9329, 1.051, .903, .16e-3, 3.88, 22200], [VQ]),
+    copper=([8033, .7953, 1.285, .13e-3, 4.10, 30500], [VQ]),
+    aluminium=([2378, .3111, .914, .35e-3, 1.34, 15400], [VQ]),
+    iron=([7035, .926, 1.872, .49e-3, 5.85, 51500], [VQ]),
+    nickel=([7890, .991, 1.778, .38e-3, 4.60, 50200], [VQ]),
+    titanium=([4140, .226, 1.650, .26e-3, 5.20, 40100], [VQ, "How its viscosity falls with heat follows from Andrade's equation"]),
+    chromium=([6280, .723, 1.700, .32e-3, 4.39, 0], [VQ, ANDRADE]),
+    platinum=([18909, 2.8826, 1.800, .17e-3, 7.15, 42300], [VQ, ANDRADE]),
+    tungsten=([17600, 0, 2.500, .29e-3, 9.24, 88600], [VQ, ANDRADE]),
+    silicon=([2524, .3487, .865, .13e-3, .94, 0], [VQ]),
+)
+
+
 # Young's modulus in GPa, Poisson's ratio, hardness in GPa of worked and of annealed matter, how fast stiffness falls on the
 # way to the melting point (a share per melting point), and how fast hardness does below and above half of it.
 MEAN = [2.07, 6.47]  # of the six metals that Merchant lists
@@ -455,6 +475,8 @@ def main():
             print("  no X-ray table:", e.filename)
         if m["id"] in STIFF:
             r["stiff"], r["fades"], r["softens"], sources["stiffness"] = STIFF[m["id"]]
+        if m["id"] in MELT:
+            r["melt"], sources["melt"] = MELT[m["id"]]
         if "note" in m:
             r["note"] = m["note"]
         r["sources"] = sources

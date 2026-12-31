@@ -1,6 +1,7 @@
 //! A world: things on a bench, the air and the light around them. It can be written down in a few words.
-use crate::{motion::EARTH, shape::Solid, vec::*};
+use crate::{blob::Blob, motion::EARTH, shape::Solid, vec::*};
 use gnostic_matter::Material;
+use std::sync::Arc;
 
 pub const ZERO: f64 = 273.15;
 
@@ -54,6 +55,10 @@ pub struct Body {
     pub spin: V,
     /// Line of the text that describes it, from 0.
     pub line: usize,
+    /// Its form once it has begun to melt; its solid is then only a box around that, and its pose the room's own.
+    pub blob: Option<Arc<Blob>>,
+    /// Others pass through it.
+    pub ghost: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -400,8 +405,22 @@ impl World {
         pose.at[2] = up.unwrap_or(0.0) - lowest(&part.solid, &pose);
         let name = b.0.unwrap_or_else(|| format!("{} {kind}", material.name));
         // A wire hangs between its clamps, and water has nowhere to go here.
-        let fixed = fixed || b.3 != 0.0 || material.stiffness(b.1).is_none();
-        Ok(Body { name, part, pose, kelvin: b.1, drives: b.2, current: b.3, fixed, speed, spin, line: 0 })
+        let ghost = material.stiffness(b.1).is_none();
+        let fixed = fixed || b.3 != 0.0 || ghost;
+        Ok(Body {
+            name,
+            part,
+            pose,
+            kelvin: b.1,
+            drives: b.2,
+            current: b.3,
+            fixed,
+            speed,
+            spin,
+            line: 0,
+            blob: None,
+            ghost,
+        })
     }
 }
 

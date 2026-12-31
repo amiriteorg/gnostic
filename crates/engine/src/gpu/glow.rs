@@ -58,7 +58,7 @@ pub struct GlowPrograms {
 }
 impl GlowPrograms {
     pub fn new(gpu: &Gpu) -> Self {
-        let layout = gpu.group("urrrrrww", wgpu::ShaderStages::COMPUTE);
+        let layout = gpu.group("urrrrrwwts", wgpu::ShaderStages::COMPUTE);
         let text = concat!(include_str!("solid.wgsl"), include_str!("law.wgsl"), include_str!("glow.wgsl"));
         let shader = gpu.shader("glow", text);
         let [look, gather] = ["look", "gather"].map(|n| gpu.program(&layout, &shader, n));
@@ -117,8 +117,16 @@ impl Glow {
         let [sides, bodies] = eye.solids();
         let all = [&view, sides, bodies, &heater.state, &patches, &heater.laws, &heater.extra, &fresh]
             .map(|b| b.as_entire_binding());
-        let bound = gpu.bind(&programs.layout, &all);
+        let melts = [
+            wgpu::BindingResource::TextureView(&heater.atlas.view),
+            wgpu::BindingResource::Sampler(&heater.atlas.soft),
+        ];
+        let bound = gpu.bind(&programs.layout, &[&all[..], &melts[..]].concat());
         Self { programs: programs.clone(), view, bound, look, count: 0 }
+    }
+    /// The same after some surfaces have changed; what was seen until now still counts.
+    pub fn renew(&mut self, gpu: &Gpu, w: &World, heater: &Heater, eye: &Eye) {
+        *self = Self { count: self.count, ..Self::new(gpu, &self.programs, w, heater, eye) };
     }
     /// Look around once. `rays` for every piece of surface; what was seen in the last `memory` rounds counts, too.
     pub fn run(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, rays: u32, memory: u32) {

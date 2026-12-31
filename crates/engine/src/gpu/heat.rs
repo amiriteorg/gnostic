@@ -1,5 +1,5 @@
 //! The heat of all bodies, on the card.
-use super::Gpu;
+use super::{Atlas, Gpu};
 use crate::{
     World,
     heat::{CONTENTS, Grid, Law, SOURCES, STEPS, SURFACES, Torch, parts, simple_step, stages},
@@ -83,6 +83,10 @@ pub struct Heater {
     stages: wgpu::Buffer,
     bound: wgpu::BindGroup,
     programs: HeatPrograms,
+    /// Places for boxes so far, also of bodies that have others by now.
+    places: u32,
+    /// The form of all that has begun to melt.
+    pub atlas: Atlas,
 }
 /// The same for every world.
 #[derive(Clone)]
@@ -193,9 +197,9 @@ impl Heater {
         let n = cells.len() as u64;
         let content = gpu.filled("content", &content, U::STORAGE | U::COPY_SRC);
         let state = gpu.room("state", 8 * n, U::STORAGE | U::COPY_SRC);
-        let change = gpu.room("change", 8 * n, U::STORAGE);
-        let began = gpu.room("began", 4 * n, U::STORAGE);
-        let cells = gpu.filled("cells", &cells, U::STORAGE);
+        let change = gpu.room("change", 8 * n, U::STORAGE | U::COPY_SRC);
+        let began = gpu.room("began", 4 * n, U::STORAGE | U::COPY_SRC);
+        let cells = gpu.filled("cells", &cells, U::STORAGE | U::COPY_SRC);
         let laws = gpu.filled("laws", &laws, U::STORAGE);
         let stages = gpu.room("stages", APART * ROOM, U::UNIFORM);
         let extra = gpu.room("extra", 16 * n, U::STORAGE | U::COPY_SRC);
@@ -219,12 +223,75 @@ impl Heater {
             stages,
             bound,
             programs: programs.clone(),
+            places: n as u32,
+            atlas: Atlas::new(gpu, [1; 3]),
         };
         // Temperatures before the first step.
         let mut e = gpu.device.create_command_encoder(&Default::default());
         me.run(gpu, &mut e, 0.0);
         gpu.queue.submit([e.finish()]);
         me
+    }
+    /// Which body has this box.
+    pub fn whose(&self, c: u32) -> Option<usize> {
+        self.fields
+            .iter()
+            .position(|f| f.as_ref().is_some_and(|f| (f.first..f.first + f.base.count).contains(&c)))
+    }
+    /// What every box holds, and what it is open to.
+    pub(super) fn contents(&self) -> [&wgpu::Buffer; 2] {
+        [&self.content, &self.rest[2]]
+    }
+    /// A body gets new boxes, which the card fills by itself, and this much heat from below. Says which is the first. What it
+    /// shared with others has to be found again.
+    pub(super) fn melt(&mut self, gpu: &Gpu, body: usize, grid: Grid, watts: f64) -> u32 {
+        let (first, more) = (self.places, grid.boxes.len() as u32);
+        self.places += more;
+        let n = self.places as u64;
+        use wgpu::BufferUsages as U;
+        let mut e = gpu.device.create_command_encoder(&Default::default());
+        let mut longer = |old: &wgpu::Buffer, label: &str, each: u64| {
+            let new = gpu.room(label, each * n, U::STORAGE | U::COPY_SRC);
+            e.copy_buffer_to_buffer(old, 0, &new, 0, Some(each * first as u64));
+            new
+        };
+        let [change, began, cells, stages, content] = &self.rest;
+        let rest = [
+            longer(change, "change", 8),
+            longer(began, "began", 4),
+            longer(cells, "cells", size_of::<Cell>() as u64),
+            stages.clone(),
+            longer(content, "content", 4),
+        ];
+        (self.state, self.extra) = (longer(&self.state, "state", 8), longer(&self.extra, "extra", 16));
+        gpu.queue.submit([e.finish()]);
+        (self.content, self.rest) = (rest[4].clone(), rest);
+        self.bound = bind(gpu, &self.programs, &self.rest, &self.state, &self.laws, &self.extra, &self.ties);
+        let f = self.fields[body].as_mut().expect("a body with boxes");
+        let stride = [1, grid.n[0], grid.n[0] * grid.n[1]];
+        f.base = Stage {
+            first,
+            count: more,
+            stride: stride.map(|s| s as u32),
+            // Shared out over the foot by the card.
+            drive: [watts as f32, 0.0, 0.0, 0.0],
+            step: grid.step.map(|v| (100.0 * v) as f32),
+            heads: 0,
+            shares: 0,
+            shine: 0.0,
+            ..f.base
+        };
+        f.first = first;
+        // The melt is a little lighter, and how many cubes there are changes by some.
+        f.simple = 0.8 * simple_step(&grid, f.material);
+        f.grid = grid;
+        for g in &mut self.groups {
+            g.simple = f64::MAX;
+            for i in &g.members {
+                g.simple = g.simple.min(self.fields[*i].as_ref().map_or(f64::MAX, |f| f.simple));
+            }
+        }
+        first
     }
     /// Which boxes share heat from now on, and how well.
     pub fn tie(&mut self, gpu: &Gpu, shared: &Shared, room: f64) {
@@ -236,19 +303,14 @@ impl Heater {
             quick: f64,
         }
         let find = |c: u32| {
-            let i = self
-                .fields
-                .iter()
-                .enumerate()
-                .filter_map(|(i, f)| f.as_ref().filter(|f| f.first <= c).map(|_| i))
-                .next_back()
-                .expect("a box of some body");
+            let i = self.whose(c).expect("a box of some body");
             (i, self.fields[i].as_ref().expect("a body with boxes"))
         };
         let kg =
             |f: &Field, c: u32| f.law.density * f.grid.volume() * f.grid.boxes[(c - f.first) as usize].fill;
         // Boxes that no longer share anything have to be told so once.
-        let mut heads: BTreeMap<u32, Head> = self.shares.iter().map(|c| (*c, Head::default())).collect();
+        let mut heads: BTreeMap<u32, Head> =
+            self.shares.iter().filter(|c| self.whose(**c).is_some()).map(|c| (*c, Head::default())).collect();
         let mut links: Vec<[usize; 2]> = vec![];
         let bits = |v: f64| (v as f32).to_bits();
         for t in &shared.ties {

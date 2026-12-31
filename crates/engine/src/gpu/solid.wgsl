@@ -1,6 +1,7 @@
 // Bodies as the card sees them, for every program that follows a way through the room. Lengths are centimetres.
-// A program that puts this in front of itself has the bindings `sides`, `bodies` and `state`, a uniform `V` that knows the
-// room and the bench, and says with `WHOLE` whether it looks past the cut that opens bodies for the eye.
+// A program that puts this in front of itself has the bindings `sides`, `bodies` and `state`, the melts in a picture
+// `melts` that `soft` reads between its points, a uniform `V` that knows the room and the bench, and says with `WHOLE`
+// whether it looks past the cut that opens bodies for the eye.
 struct Side { a: vec3f, c: f32, m: vec3f, kind: u32, b: vec3f, p0: f32, tip: vec3f, p1: f32, way: vec3f, p2: f32 }
 struct Body {
   x: vec3f, first: u32,
@@ -11,8 +12,10 @@ struct Body {
   step: vec3f, kelvin: f32,
   n: vec3u, face: u32,
   rough: f32, edge: f32, clear: u32, xray: f32,
-  mid: vec3f, p: f32,
-  box_: vec3f, p1: f32,
+  // One more than the layer where its form begins among the melts, or 0 for a body with a formula.
+  mid: vec3f, melt: u32,
+  // The face that it has where it is or was molten.
+  box_: vec3f, bare: u32,
 }
 const PI = 3.14159265;
 const NONE = 0xffffffffu;
@@ -20,6 +23,11 @@ const FAR = 1e9;
 const CUT = 1u;
 const LAST = 2u;
 const TIP = 4u;
+// Stands for the surface of something that melts, which has no formula.
+const SKIN = 0xfffffffeu;
+// Cosines of the angles at which a melt meets what it lies on, as in blob.rs.
+const ON = -0.7660;
+const BACK = -0.4226;
 var<private> seed: vec4u;
 fn roll() -> vec4f {
   // Jarzynski and Olano, Hash Functions for GPU Rendering (2020).
@@ -107,6 +115,89 @@ fn border(b: Body, o: vec3f, d: vec3f, start: f32, inside: bool) -> Meet {
 fn inner(b: Body, v: vec3f) -> vec3f { return vec3f(dot(b.x, v), dot(b.y, v), dot(b.z, v)); }
 fn outer(b: Body, v: vec3f) -> vec3f { return b.x * v.x + b.y * v.y + b.z * v.z; }
 
+// Something that melts: how far a place, counted in cubes, is from its surface; how molten it is there, and ever was.
+fn melted(b: Body, g: vec3f) -> vec4f {
+  let size = vec3f(textureDimensions(melts));
+  let c = clamp(g, vec3f(0.5), vec3f(b.n) - 0.5);
+  var m = textureSampleLevel(melts, soft, vec3f(c.xy, c.z + f32(b.melt - 1u)) / size, 0.0);
+  // Below the middles of the lowest cubes it goes on as it comes down to the bench.
+  if (V.bare == 0u && g.z < 0.5) {
+    let next = textureSampleLevel(melts, soft, vec3f(c.xy, c.z + f32(b.melt)) / size, 0.0).x;
+    m.x += clamp(next - m.x, ON, BACK) * (g.z - 0.5);
+  }
+  return m;
+}
+// Which way is out, from a smooth surface through all cubes around (cubic B-splines): what shines shows every kink.
+fn melt_out(b: Body, p: vec3f) -> vec3f {
+  let g = (p - b.lo) / b.step - 0.5;
+  let i = floor(g);
+  let f = g - i;
+  let o = 1.0 - f;
+  var w: array<vec3f, 4>;
+  var d: array<vec3f, 4>;
+  w[0] = o * o * o / 6.0;
+  w[1] = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+  w[2] = (4.0 - 6.0 * o * o + 3.0 * o * o * o) / 6.0;
+  w[3] = f * f * f / 6.0;
+  d[0] = -0.5 * o * o;
+  d[1] = 1.5 * f * f - 2.0 * f;
+  d[2] = 2.0 * o - 1.5 * o * o;
+  d[3] = 0.5 * f * f;
+  let from_ = vec3i(i) - 1;
+  let last = vec3i(b.n) - 1;
+  var n = vec3f(0.0);
+  for (var z = 0; z < 4; z++) {
+    let deep = from_.z + z;
+    for (var y = 0; y < 4; y++) {
+      for (var x = 0; x < 4; x++) {
+        let q = clamp(from_ + vec3i(x, y, z), vec3i(0), last);
+        var v = textureLoad(melts, q + vec3i(0, 0, i32(b.melt) - 1), 0).x;
+        if (deep < 0 && V.bare == 0u) {
+          v += clamp(textureLoad(melts, q + vec3i(0, 0, i32(b.melt)), 0).x - v, ON, BACK) * f32(deep);
+        }
+        n += v * vec3f(d[x].x * w[y].y * w[z].z, w[x].x * d[y].y * w[z].z, w[x].x * w[y].y * d[z].z);
+      }
+    }
+  }
+  return normalize(n + vec3f(0.0, 0.0, 1e-9));
+}
+// The next surface of something that melts, after `start`.
+fn melt_border(b: Body, o: vec3f, d: vec3f, start: f32, most: f32) -> Meet {
+  let nothing = Meet(FAR, NONE);
+  let g = (o - b.lo) / b.step;
+  let v = d / b.step;
+  // Through the box of cubes.
+  let one = 1.0 / select(v, vec3f(1e-12), abs(v) < vec3f(1e-12));
+  let a = -g * one;
+  let c = (vec3f(b.n) - g) * one;
+  let low = min(a, c);
+  let high = max(a, c);
+  var t = max(max(low.x, low.y), max(low.z, start));
+  let end = min(min(high.x, high.y), min(high.z, most));
+  if (t >= end) { return nothing; }
+  let cut = !WHOLE && b.sides > 0u;
+  // A way that starts on the surface has to leave it first.
+  var free = false;
+  var from_ = vec2f(t, 0.0);
+  for (var i = 0u; i < 96u; i++) {
+    var f = melted(b, g + v * t).x;
+    var side = SKIN;
+    if (cut) {
+      let away = -value(sides[b.first], o + d * t) / b.step.x;
+      if (away > f) { f = away; side = b.first; }
+    }
+    if (f < 0.0 && (free || f < -0.35)) {
+      if (free) { t = mix(from_.x, t, from_.y / (from_.y - f)); }
+      return Meet(max(t, start), side);
+    }
+    free = free || f > 0.02;
+    from_ = vec2f(t, max(f, 0.0));
+    if (t >= end) { return nothing; }
+    t = min(t + max(0.9 * f, 0.12) * b.step.x, end);
+  }
+  return nothing;
+}
+
 struct Hit { t: f32, body: u32, side: u32, p: vec3f }
 fn within(i: u32, o: vec3f, d: vec3f, start: f32, inside: bool, best: ptr<function, Hit>) {
   let b = bodies[i];
@@ -115,6 +206,11 @@ fn within(i: u32, o: vec3f, d: vec3f, start: f32, inside: bool, best: ptr<functi
   let c = o + d * near;
   let off = c - b.mid;
   if (dot(off, off) > b.reach * b.reach || near + b.reach < start || near - b.reach > (*best).t) { return; }
+  if (b.melt != 0u) {
+    let m = melt_border(b, o, d, start, (*best).t);
+    if (m.side != NONE && m.t < (*best).t) { *best = Hit(m.t, i, m.side, o + d * m.t); }
+    return;
+  }
   let p = inner(b, c - b.at);
   let w = inner(b, d);
   let m = border(b, p, w, start - near, inside);

@@ -15,6 +15,8 @@ fn body(solid: Solid, material: &'static Material, kelvin: f64) -> Body {
         speed: [0.0; 3],
         spin: [0.0; 3],
         line: 0,
+        blob: None,
+        ghost: false,
     }
 }
 #[track_caller]

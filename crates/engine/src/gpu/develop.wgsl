@@ -9,6 +9,8 @@ struct Settings {
   most: f32, cap: f32, fresh: f32, p: f32,
   // Size of the last picture, which may have been another.
   before: vec2u, q: vec2u,
+  // Whatever lies between these, in shares of the picture, is not to be remembered.
+  lost: vec4f,
 }
 @group(0) @binding(0) var<uniform> P: Settings;
 @group(0) @binding(1) var<storage, read> a: array<vec4f>;
@@ -32,6 +34,9 @@ fn place(e: Eye, id: vec2f, size: vec2u, t: f32) -> vec3f {
   return e.eye + normalize(e.into + e.right * p.x - e.up * p.y) * t;
 }
 
+// Which body a pixel shows; -1 for none.
+fn whose(s: vec4f) -> i32 { return select(i32(s.w) >> 1u, -1, s.w < 0.0); }
+
 @compute @workgroup_size(8, 8)
 fn blend(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= P.size)) { return; }
@@ -41,10 +46,36 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
   var past = vec4f(0.0);
   var past2 = 0.0;
   let s = seen[i];
+  let here = (vec2f(id.xy) + 0.5) / vec2f(P.size);
+  let lost = all(here > P.lost.xy) && all(here < P.lost.zw);
+  // A pixel on the border of two bodies shows now one, now the other. While something moves its past would never fit; so
+  // there any past will do that lies between what is around it now.
+  var border = false;
+  var low = vec3f(1e30);
+  var high = vec3f(0.0);
+  var same = vec4f(0.0);
+  if (P.still == 0u) {
+    for (var k = 0; k < 9; k++) {
+      let g = vec2i(id.xy) + vec2i(k % 3, k / 3) - 1;
+      if (any(g < vec2i(0)) || any(g >= vec2i(P.size))) { continue; }
+      let j = u32(g.x) + P.size.x * u32(g.y);
+      border = border || whose(seen[j]) != whose(s);
+      low = min(low, a[j].xyz);
+      high = max(high, a[j].xyz);
+      if (whose(seen[j]) == whose(s)) { same += vec4f(a[j].xyz, 1.0); }
+    }
+    // Single samples are grainy, and what is said below would favour the dark ones: with its neighbours on the same body a
+    // border knows better what to mix.
+    if (border) {
+      new_ = vec4f(same.xyz / same.w, 0.0);
+      if (P.cap > 0.0 && new_.y > P.cap) { new_ *= P.cap / new_.y; }
+      new_.w = new_.y * new_.y;
+    }
+  }
   if (P.still == 1u) {
     past = old[i];
     past2 = old_square[i];
-  } else if (P.most > 0.0) {
+  } else if (P.most > 0.0 && !lost) {
     // Where this spot was in the last picture.
     var q: vec3f;
     var n = vec3f(0.0);
@@ -68,9 +99,8 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
         if (any(g < vec2i(0)) || any(g >= vec2i(P.before))) { continue; }
         let j = u32(g.x) + P.before.x * u32(g.y);
         let o = old_seen[j];
-        if ((s.w < 0.0) != (o.w < 0.0)) { continue; }
-        if (s.w >= 0.0) {
-          if ((u32(s.w) >> 1u) != (u32(o.w) >> 1u)) { continue; }
+        if (!border && whose(s) != whose(o)) { continue; }
+        if (!border && s.w >= 0.0) {
           let r = place(P.was, vec2f(g), P.before, o.z) - q;
           if (abs(dot(r, n)) > 0.004 * s.z + 0.2 * length(r) || dot(n, direction(o)) < 0.8) { continue; }
         }
@@ -81,20 +111,29 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
         w += m;
       }
       if (w > 0.02) { past = vec4f(past.xyz / w, past.w / w * min(w * 1.5, 1.0)); past2 /= w; } else { past = vec4f(0.0); past2 = 0.0; }
+      if (border) { past = vec4f(clamp(past.xyz, low, high), past.w); past2 = past.y * past.y; }
     }
   }
   let have = min(past.w, max(P.most, 0.0));
   let count = have + P.fresh;
-  let light = (past.xyz * have + new_.xyz * P.fresh) / count;
+  var light = (past.xyz * have + new_.xyz * P.fresh) / count;
+  if (border && P.cap > 0.0) {
+    // The film shows nearly the same white for bright and for very bright. To look half covered, a border has to be mixed as
+    // it will be seen.
+    let part = vec2f(have, P.fresh) / (1.0 + vec2f(past.y, new_.y) * 40.0 / P.cap);
+    light = (past.xyz * part.x + new_.xyz * part.y) / (part.x + part.y);
+  }
   let sq = (past2 * have + new_.w * P.fresh) / count;
   out[i] = vec4f(light, count);
   square[i] = sq;
   // How uncertain the mean still is.
   var unsure = max(sq - light.y * light.y, 0.0) / max(count - 1.0, 1.0);
   if (count < 8.0) { unsure = max(unsure, light.y * light.y / count); }
-  work[i] = vec4f(light, unsure);
+  // Smoothing among neighbours of the same body would make a border jagged again: less than nothing says so.
+  work[i] = vec4f(light, select(unsure, -1.0, border));
 }
 
+fn kernel(i: i32) -> f32 { return select(select(0.0625, 0.25, i == 1), 0.375, i == 0); }
 // `a` is the last round here, `out` the next.
 @compute @workgroup_size(8, 8)
 fn smooth_(@builtin(global_invocation_id) id: vec3u) {
@@ -102,6 +141,7 @@ fn smooth_(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x + P.size.x * id.y;
   let c = a[i];
   let s = seen[i];
+  if (c.w < 0.0) { out[i] = c; return; }
   // The uncertainty itself is uncertain: take it from a few pixels.
   var u = 0.0;
   var uw = 0.0;
@@ -109,8 +149,10 @@ fn smooth_(@builtin(global_invocation_id) id: vec3u) {
     for (var x = -1; x <= 1; x++) {
       let g = vec2i(id.xy) + vec2i(x, y);
       if (any(g < vec2i(0)) || any(g >= vec2i(P.size))) { continue; }
+      let v = a[u32(g.x) + P.size.x * u32(g.y)].w;
+      if (v < 0.0) { continue; }
       let w = 1.0 / f32(1 << u32(abs(x) + abs(y)));
-      u += w * a[u32(g.x) + P.size.x * u32(g.y)].w;
+      u += w * v;
       uw += w;
     }
   }
@@ -130,12 +172,12 @@ fn smooth_(@builtin(global_invocation_id) id: vec3u) {
       let o = seen[j];
       if (o.w < 0.0 || (u32(s.w) >> 1u) != (u32(o.w) >> 1u)) { continue; }
       let l = a[j];
-      let kernel = array(0.375, 0.25, 0.0625);
+      if (l.w < 0.0) { continue; }
       let r = place(P.now, vec2f(g), P.size, o.z) - q;
       let flat_ = exp(-abs(dot(r, n)) / (0.35 * grain));
       let same = pow(max(dot(n, direction(o)), 0.0), 48.0);
       let close = exp(-abs(l.y - c.y) / (2.5 * doubt + 1e-9));
-      let k = kernel[abs(x)] * kernel[abs(y)] * flat_ * same * close;
+      let k = kernel(abs(x)) * kernel(abs(y)) * flat_ * same * close;
       sum += vec4f(l.xyz * k, l.w * k * k);
       w += k;
     }

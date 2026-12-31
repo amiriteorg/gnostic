@@ -60,6 +60,8 @@ fn share(@builtin(global_invocation_id) id: vec3u) {
   let head = ties[S.heads + 2u * id.x];
   let size = bitcast<vec4f>(ties[S.heads + 2u * id.x + 1u]);
   let t = state[head.x].x;
+  // What flows may have left the place, or come to it since its mass was worked out.
+  if (t <= 0.0 || size.x <= 0.0) { extra[head.x].x = 0.0; return; }
   let k = conducts(S.law, t);
   var watts = size.y * table(AIR, t) + size.z * table(LOSS, t);
   for (var i = 0u; i < head.z; i++) {
@@ -67,6 +69,7 @@ fn share(@builtin(global_invocation_id) id: vec3u) {
     let b = bitcast<vec4f>(ties[head.y + 2u * i + 1u]);
     let area = bitcast<f32>(a.z);
     let u = state[a.x].x;
+    if (u <= 0.0) { continue; }
     let q = conducts(a.y, u);
     let gap = air(0.5 * (t + u)) * bitcast<f32>(a.w) * area + 2.0 * k * q / (k + q) * b.x;
     watts += (u - t) * gap / (1.0 + gap * (b.y / k + b.z / q) / area);

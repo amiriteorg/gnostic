@@ -284,6 +284,22 @@ impl Motion {
     pub fn warm(&mut self, body: usize, kelvin: f64, liquid: f64) {
         self.things[body].warm(kelvin, liquid);
     }
+    /// A body has begun to melt and has another form from now on, given in the room's own directions. It stays where it is;
+    /// others lie on it, or sink through it if it is a `ghost`.
+    pub fn melt(&mut self, body: usize, s: &Solid, ghost: bool) {
+        let t = &mut self.things[body];
+        let [middle, _] = s.weight();
+        (t.form, t.middle, t.at, t.axes) = (Form::of(s), middle, middle, Pose::default().axes);
+        (t.speed, t.turn, t.light, t.easy) = ([0.0; 3], [0.0; 3], 0.0, [0.0; 3]);
+        (t.asleep, t.ghost) = (true, ghost);
+        self.looks.retain(|pair, _| pair.0 != body && pair.1 != body);
+        self.wake();
+    }
+    /// A body holds a melt, which knows its walls only where they are now: it stays there.
+    pub fn fasten(&mut self, body: usize) {
+        let t = &mut self.things[body];
+        (t.speed, t.turn, t.light, t.easy, t.asleep) = ([0.0; 3], [0.0; 3], 0.0, [0.0; 3], true);
+    }
     /// Put a body somewhere else, at rest.
     pub fn place(&mut self, body: usize, pose: &Pose) {
         let t = &mut self.things[body];

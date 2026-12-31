@@ -1,13 +1,17 @@
 //! The engine on a graphics card.
 mod eye;
 mod fetch;
+mod flow;
 mod glow;
 mod heat;
+mod melt;
 
 pub use eye::*;
 pub use fetch::*;
+pub use flow::*;
 pub use glow::*;
 pub use heat::*;
+pub use melt::*;
 
 /// The card. Copies stand for the same one.
 #[derive(Clone)]
@@ -75,7 +79,8 @@ impl Gpu {
         self.queue.write_buffer(&b, 0, bytemuck::cast_slice(data));
         b
     }
-    /// One group of buffers for a program: `u` uniform, `d` uniform with an offset, `r` read, `w` read and written.
+    /// One group of buffers for a program: `u` uniform, `d` uniform with an offset, `r` read, `w` read and written; `t` a
+    /// picture with depth to look into, `s` how to look into it, `o` one to write.
     pub(crate) fn group(&self, kinds: &str, stages: wgpu::ShaderStages) -> wgpu::BindGroupLayout {
         let entries: Vec<_> = kinds
             .chars()
@@ -83,19 +88,37 @@ impl Gpu {
             .map(|(i, k)| wgpu::BindGroupLayoutEntry {
                 binding: i as u32,
                 visibility: stages,
-                ty: wgpu::BindingType::Buffer {
-                    ty: match k {
-                        'u' | 'd' => wgpu::BufferBindingType::Uniform,
-                        k => wgpu::BufferBindingType::Storage { read_only: k == 'r' },
+                ty: match k {
+                    't' => wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D3,
+                        multisampled: false,
                     },
-                    has_dynamic_offset: k == 'd',
-                    min_binding_size: None,
+                    's' => wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    'o' => wgpu::BindingType::StorageTexture {
+                        access: wgpu::StorageTextureAccess::WriteOnly,
+                        format: wgpu::TextureFormat::Rgba16Float,
+                        view_dimension: wgpu::TextureViewDimension::D3,
+                    },
+                    k => wgpu::BindingType::Buffer {
+                        ty: match k {
+                            'u' | 'd' => wgpu::BufferBindingType::Uniform,
+                            k => wgpu::BufferBindingType::Storage { read_only: k == 'r' },
+                        },
+                        has_dynamic_offset: k == 'd',
+                        min_binding_size: None,
+                    },
                 },
                 count: None,
             })
             .collect();
         self.device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries })
+    }
+    /// Whether this is the card that Windows makes up where there is none. It is right, but takes minutes for seconds.
+    pub fn basic(&self) -> bool {
+        let is = self.adapter.get_info();
+        is.backend == wgpu::Backend::Dx12 && is.device_type == wgpu::DeviceType::Cpu
     }
     pub(crate) fn bind(
         &self,

@@ -7,6 +7,7 @@
 //!
 //! What bodies radiate at each other is worked out on the card, in `gpu/glow.wgsl`.
 use crate::{
+    blob::Blob,
     heat::{Grid, air, over_plate, still_air},
     shape::Solid,
     vec::*,
@@ -92,6 +93,8 @@ pub fn peaks(slope: f64, height: f64, share: f64) -> f64 {
 pub struct Piece<'a> {
     /// None for the bench.
     pub solid: Option<&'a Solid>,
+    /// Its form if it has begun to melt; the solid is then a box around it.
+    pub blob: Option<&'a Blob>,
     pub grid: &'a Grid,
     /// Number of its first box among those of all bodies.
     pub first: u32,
@@ -107,6 +110,7 @@ impl<'a> Piece<'a> {
         let film = if w.air { air(0.5 * (kelvin + w.room)).0 / still_air(b, kelvin, w.room) } else { 0.0 };
         Self {
             solid: Some(&b.part.solid),
+            blob: b.blob.as_deref(),
             grid,
             first,
             pose: b.pose,
@@ -121,6 +125,7 @@ impl<'a> Piece<'a> {
             if w.air { air(0.5 * (kelvin + w.room)).0 / over_plate(0.05, kelvin, w.room) } else { 0.0 };
         Self {
             solid: None,
+            blob: None,
             grid,
             first,
             pose: Pose::default(),
@@ -129,6 +134,9 @@ impl<'a> Piece<'a> {
             rough: HONED,
             film,
         }
+    }
+    fn version(&self) -> u32 {
+        self.blob.map_or(0, |b| b.version + 1)
     }
     /// Middle and reach in the room.
     fn ball(&self) -> (V, f64) {
@@ -230,7 +238,17 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
                         continue;
                     }
                     let start = mad(q, d, -ONE);
-                    if s.holds(start) && s.holds(q) {
+                    if let Some(b) = other.blob {
+                        // Its cubes know the surface to a part of their size: closer than that it touches.
+                        let deep = b.away(q);
+                        if deep < 0.3 * b.basin.step {
+                            Some(0.0)
+                        } else {
+                            b.meet(q, d, 0.0, None).map(|m| m.t)
+                        }
+                    } else if me.blob.is_some() && s.holds(q) {
+                        Some(0.0)
+                    } else if s.holds(start) && s.holds(q) {
                         Some(-1.0)
                     } else {
                         s.meet(start, d, 0.0, false)
@@ -252,7 +270,7 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
         let wide = p.area.sqrt();
         // Close to a touch the air gets thinner so fast that one look is not enough.
         const N: usize = 4;
-        let spots: Vec<V> = if first >= 0.0 && first < wide {
+        let spots: Vec<V> = if me.blob.is_none() && first >= 0.0 && first < wide {
             let (u, v) = frame(p.out);
             let side = own.side(p.side);
             (0..N * N)
@@ -334,6 +352,8 @@ pub struct Watch {
 struct Seen {
     near: Vec<usize>,
     poses: Vec<Pose>,
+    /// How often the form of those that melt had changed.
+    versions: Vec<u32>,
     kelvin: Vec<f64>,
     rests: bool,
     shared: Shared,
@@ -365,6 +385,7 @@ impl Watch {
                         let r = p.solid.map_or(0.0, |_| p.ball().1);
                         len(sub(p.pose.at, q.at)) + r * turned < 1e-6
                     })
+                    && group().zip(&s.versions).all(|(p, v)| p.version() == *v)
                     && group().zip(&s.kelvin).all(|(p, k)| (p.kelvin / k - 1.0).abs() < 0.12)
             });
             if !same {
@@ -381,6 +402,7 @@ impl Watch {
                 changed |= self.seen[i].as_ref().map_or(shared != Shared::default(), |s| s.shared != shared);
                 self.seen[i] = Some(Seen {
                     poses: group().map(|p| p.pose).collect(),
+                    versions: group().map(|p| p.version()).collect(),
                     kelvin: group().map(|p| p.kelvin).collect(),
                     near,
                     rests: still,

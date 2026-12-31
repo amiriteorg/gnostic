@@ -70,6 +70,7 @@ fn main() -> Result<(), String> {
         memory: 1e6,
         smooth: if samples < 200 { 5 } else { 0 },
         moves: false,
+        stirs: [0.0; 4],
     };
     for _ in 0..samples.div_ceil(4) {
         let mut e = gpu.device.create_command_encoder(&Default::default());

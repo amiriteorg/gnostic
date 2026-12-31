@@ -34,11 +34,21 @@ ball 14 mm silica at 14 16`,
     text: ['An iron ball at 1,050 °C falls into a titanium tray, next to a ball of copper and one of glass.', 'It warms them without touching: by its light, most of it infrared, and by the air. Where it lies, its underside grows dark: there its heat drains into the tray, and from there into the stone. Cut it open to see it.', 'The glass takes in most of that infrared. The bare copper throws nearly all of it back.'],
     acts: [['Drop it again', e => { e.again(); }], ['A minute in ten seconds', e => { e.speed(6); }], ['Look with a heat camera', e => { e.see('heat'); }], ['Cut them open', e => { e.cut(.5); }]] },
   { group: 'Heat', name: 'Where melting begins', world: `light 700 lux
-cube 14 mm aluminium 600 C at -20 0 finish satin feed bottom 260 W
-cube 14 mm silver 600 C at 6 0 finish satin feed bottom 260 W
-cube 14 mm gold 600 C at 32 0 finish satin feed bottom 260 W`,
-    text: ['Three cubes, each heated from below with 260 watts.', 'Put the thermometer on the aluminium. At 660 °C it stops, although heat keeps coming in: all of it now goes into taking the crystal apart. The same amount of heat would warm the solid metal by 350 degrees.', 'Hot aluminium does not glow here, because it reflects nine tenths of all light. What reflects well shines badly.'],
-    acts: [['Take the temperature', e => { e.probe(0, [0, 0, .007]); }], ['Cut them open', e => { e.cut(.5); }], ['Look with a heat camera', e => { e.see('heat'); }]] },
+cube 12 mm aluminium 640 C at -30 0 finish satin feed bottom 200 W
+cube 12 mm silver 940 C at 0 0 finish satin feed bottom 300 W
+cube 12 mm gold 1040 C at 36 0 finish satin feed bottom 340 W`,
+    text: ['Aluminium, silver and gold, each heated from below and just short of melting.', 'Put the thermometer on the aluminium. At 660 °C it stops, although heat keeps coming in: all of it now goes into taking the crystal apart. The same amount of heat would warm the solid metal by 350 degrees.', 'What is still solid stands on its own melt and sinks as the melt is pressed out sideways. The melt does not run away. Its surface pulls together more than ten times as hard as that of water, so it stays a thick drop.', 'Hot aluminium hardly glows, because it reflects nine tenths of all light. What reflects well shines badly.'],
+    acts: [['Take the temperature', e => { e.probe(0, [0, 0, .006]); }], ['Look with a heat camera', e => { e.see('heat'); }], ['Cut them open', e => { e.cut(.5); }], ['Again', e => { e.see('light'); e.cut(0); e.again(); }]] },
+  { group: 'Heat', name: 'Silver on glowing iron', world: `light 700 lux
+disc 30 x 3 mm iron 900 C at 0 0 finish matte skin magnetite feed bottom 300 W
+cube 8 mm silver 900 C at 0 0 3.1 finish satin`,
+    text: ['A silver cube on a disc of iron. Both are at 900 °C, and the disc is heated from below.', 'Silver melts at 962 °C, iron only at 1,538 °C. First a thin film forms under the cube. Then the film bulges out on all sides, and the rest of the cube sinks into its own drop.', 'The drop is nearly as hot as the iron under it, yet it looks dark: a clean metal surface is a mirror, and a mirror sends out little light of its own. The black skin of the iron sends out a lot.'],
+    acts: [['Look with a heat camera', e => { e.see('heat'); }], ['Cut it open', e => { e.cut(.5); }], ['Gold instead', e => { e.see('light'); e.cut(0); e.rewrite(t => t.replace(/900 C/g, '1000 C').replace('silver', 'gold')); }], ['Again', e => { e.see('light'); e.cut(0); e.again(); }]] },
+  { group: 'Heat', name: 'In the crucible', world: `light 700 lux
+cup 34 x 12 x 2 mm graphite 700 C at 0 0 finish matte feed bottom 500 W
+cube 16 mm aluminium 640 C at 0 0 2 finish satin`,
+    text: ['An aluminium cube in a dish of graphite, heated from below.', 'Water climbs up the side of a glass. Molten aluminium does the opposite here: its atoms hold on to each other much more than to the graphite, so the surface bends down where it meets the wall. Cut it open to see the curve.', 'The edge also clings a little to where it is. That is why it can stand higher on one side than on the other.'],
+    acts: [['Cut it open', e => { e.cut(.5); }], ['Look with a heat camera', e => { e.see('heat'); }], ['Gold instead', e => { e.see('light'); e.rewrite(t => t.replace('700 C', '1040 C').replace('500 W', '700 W').replace(/aluminium \d+ C/, 'gold 1040 C')); }], ['Again', e => { e.see('light'); e.cut(0); e.again(); }]] },
   { group: 'Light', name: 'Clear things', world: `light 900 lux
 ball 22 mm silica glass at -30 0
 prism 18 x 26 mm window glass at 0 -2 turn 24

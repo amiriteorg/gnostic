@@ -202,6 +202,7 @@ fn quick(gpu: &Gpu, w: &World, c: &Camera, size: [usize; 2], samples: u32, band:
         memory: 1e6,
         smooth: 0,
         moves: false,
+        stirs: [0.0; 4],
     };
     for _ in 0..samples.div_ceil(16) {
         let mut e = gpu.device.create_command_encoder(&Default::default());
@@ -300,6 +301,7 @@ fn x_rays_fade_by_the_measured_law() {
                 memory: 0.0,
                 smooth: 0,
                 moves: false,
+                stirs: [0.0; 4],
             },
             false,
         );
@@ -317,6 +319,21 @@ fn the_bench_gets_the_light_that_was_asked_for() {
         (0..401).map(|i| 380.0 + i as f64).map(|nm| daylight(nm) * observer(nm)[1] * 1e-3 * LUMENS).sum();
     let lux = room.falls([0.0; 3]) * day;
     assert!((lux / 800.0 - 1.0).abs() < 2e-3, "{lux}");
+}
+/// Seen along the bench, its grain is kilometres away. It once left all bounds there, and single pixels came out
+/// brighter than any lamp.
+#[test]
+fn the_bench_stays_grey_to_the_horizon() {
+    let Some((_one, gpu)) = card() else { return };
+    let w = sharp("light 800 lux\nball 2 mm iron at 0 400");
+    let c = Camera { eye: [0.0, 0.0, 1e-3], target: [0.0, -1.0, 1e-3], wide: 1e-6, lens: 0.0 };
+    let l = quick(&gpu, &w, &c, [128, 80], 64, Band::Light);
+    let day: f64 =
+        (0..401).map(|i| 380.0 + i as f64).map(|nm| daylight(nm) * observer(nm)[1] * 1e-3 * LUMENS).sum();
+    let lamp = Room::of(&w).lamps.iter().map(|l| l.bright).fold(0.0, f64::max) * day;
+    let most = l[128 * 40..].iter().fold(0.0, |a: f64, b| a.max(*b));
+    println!("bench at the horizon: up to {most:.1} cd/m², lamps {lamp:.0} cd/m²");
+    assert!(l.iter().all(|v| (0.0..lamp).contains(v)), "{most} cd/m² against {lamp} from the lamps");
 }
 /// Means over patches of 8 × 8 pixels, both ways.
 fn compare(gpu: &Gpu, name: &str, text: &str, samples: usize) {

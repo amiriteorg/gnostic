@@ -192,3 +192,32 @@ fn things_boil_where_handbooks_say() {
     // From an equation that was fitted at lower temperatures.
     near("gold", m("gold").boils().unwrap(), 3129.0, 0.04);
 }
+
+#[test]
+fn liquid_metals_are_as_the_tables_say() {
+    // Aluminium 100 K above where it melts: 2378 - 31 kg/m³ and 0.914 - 0.035 N/m.
+    let m = Material::find("aluminium").unwrap();
+    let l = m.liquid(m.melts().unwrap() + 100.0).unwrap();
+    assert!((l.density - 2346.9).abs() < 0.1 && (l.tension - 0.879).abs() < 1e-3, "{l:?}");
+    // The same table gives viscosity a second time, as a factor in mPa s before the exponential. The two differ by up to 19 %,
+    // which is about how well such numbers are known.
+    for (id, factor, energy) in [
+        ("silver", 0.4532, 22200.0),
+        ("aluminium", 0.185, 15400.0),
+        ("gold", 1.132, 15900.0),
+        ("copper", 0.3009, 30500.0),
+        ("iron", 0.191, 51500.0),
+        ("nickel", 0.1663, 50200.0),
+    ] {
+        let m = Material::find(id).unwrap();
+        for t in [m.melts().unwrap(), m.melts().unwrap() + 200.0] {
+            let (here, there) = (1e3 * m.liquid(t).unwrap().viscosity, factor * f64::exp(energy / 8.314 / t));
+            println!("{id} at {t:.0} K: {here:.3} mPa s, for {there:.3}");
+            assert!((here / there - 1.0).abs() < 0.2, "{id}");
+        }
+    }
+    for m in Material::all().iter().filter(|m| m.metal && m.melts().is_some()) {
+        let l = m.liquid(m.melts().unwrap()).unwrap_or_else(|| panic!("{} never flows", m.name));
+        assert!(l.density < m.density * 1.2 && l.tension > 0.3 && l.viscosity < 0.02, "{} {l:?}", m.name);
+    }
+}
