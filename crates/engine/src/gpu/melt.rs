@@ -1,5 +1,5 @@
 //! Bodies that melt, on the card: their flow, and how it hangs together with their heat. See `melt.wgsl`.
-use super::{Fetch, Flow, FlowPrograms, Gpu, Heater, Pool, STEPS, Stride, Told, Wade};
+use super::{Fetch, Floats, Flow, FlowPrograms, Gpu, Heater, Pool, STEPS, Stride, Told, Wade};
 use crate::{
     blob::{Basin, Blob, MEETS},
     shape::Solid,
@@ -7,6 +7,7 @@ use crate::{
     world::{Body, Drive, World},
 };
 use bytemuck::{Pod, Zeroable};
+use gnostic_matter::Material;
 
 /// Steps in one picture for a melt that hardly stirs.
 pub const REST: usize = 8;
@@ -122,12 +123,30 @@ pub struct Melt {
     rest: Vec<f32>,
     /// Seconds that the flow is behind.
     pub late: f64,
+    /// Seconds that the slow currents in it are behind.
+    pub idle: f64,
     /// Bodies that move about in it.
     pub swims: Vec<usize>,
     /// Seconds in a step if nothing is in a hurry; how long one was that the news is about; and how fast it was then, in m/s.
     usual: f64,
     asked: f64,
     quick: f64,
+}
+/// What comes next for a melt in which things move.
+#[derive(Clone, Copy, Debug)]
+pub struct Ahead {
+    pub seconds: f64,
+    /// Whether it has to keep up with them.
+    pub lively: bool,
+    /// The longest step for its currents, if there are any.
+    pub stride: Option<f64>,
+}
+/// Currents that warmth sets up while the surface lies still.
+#[derive(Clone, Copy, Debug)]
+pub struct Slow {
+    pub seconds: f64,
+    /// An even number.
+    pub steps: usize,
 }
 /// Where a body is on its way from one place to another.
 fn between(a: &Pose, b: &Pose, f: f64) -> Pose {
@@ -222,6 +241,13 @@ impl Melt {
         let speed = v.map(|v| (v * beat / g.step).clamp(-0.6, 0.6) as f32);
         let speed = vec![[speed[0], speed[1], speed[2], 1.0]; g.cubes()];
         let mut flow = Flow::new(gpu, &p.flow, pool, &blob.phi, &speed, &blob.walls);
+        let warmest = m.boils().unwrap_or(f64::MAX).min(m.hottest().unwrap_or(f64::MAX));
+        let most = m.enthalpy(warmest).map_or(2.0, |j| ((j - start) / latent).max(1.1));
+        let floats = |heat: f64| {
+            let kelvin = m.temperature(start + heat * latent).map_or(0.0, |t| t.0);
+            m.liquid(kelvin).map_or([pool.liquid.density, pool.liquid.viscosity], |l| [l.density, l.viscosity])
+        };
+        flow.floats(gpu, &p.flow, Floats::of([1.0, most], floats));
         if g.cup.is_some() {
             // What stands in it takes up its room, and the melt stands higher for it.
             flow.fill(gpu, kilograms / pool.solid / g.step.powi(3));
@@ -244,6 +270,7 @@ impl Melt {
             still: 0.0,
             rest: vec![],
             late: 0.0,
+            idle: 0.0,
             swims: vec![],
             usual: beat,
             asked: beat,
@@ -308,13 +335,43 @@ impl Melt {
             ],
         );
     }
-    /// Some steps of the flow, with the heat that the heater has worked out in between.
-    pub fn run(&mut self, p: &MeltPrograms, encoder: &mut wgpu::CommandEncoder, steps: usize) {
-        self.fresh = true;
+    /// Some steps of the flow, with the heat that the heater has worked out in between, and then these currents. `lifts` if
+    /// what is warmer is to rise during those steps too.
+    pub fn run(
+        &mut self,
+        gpu: &Gpu,
+        p: &MeltPrograms,
+        encoder: &mut wgpu::CommandEncoder,
+        steps: usize,
+        lifts: bool,
+        slow: Option<Slow>,
+    ) {
+        self.fresh |= steps > 0;
         let all = self.cubes();
         self.pass(encoder, &[(&p.weigh, all)]);
+        if lifts {
+            self.flow.lift(gpu, &p.flow, encoder, steps);
+        }
         self.flow.run(&p.flow, encoder, steps, 1);
+        if let Some(s) = slow {
+            self.flow.drift(gpu, &p.flow, encoder, s.seconds, s.steps);
+        }
         self.pass(encoder, &[(&p.tally, all), (&p.even_out, [1; 3]), (&p.write, all)]);
+    }
+    /// The longest step for its currents, in seconds, while it is between these temperatures. Nothing if they are too weak to
+    /// carry any heat worth mentioning.
+    pub fn stride(&self, m: &Material, kelvin: [f64; 2], size: V) -> Option<f64> {
+        /// Between a warm and a cold wall heat goes by one part in a hundred faster from here on (De Vahl Davis 1983).
+        const WEAK: f64 = 300.0;
+        let [start, latent] = m.fusion()?;
+        let kelvin = kelvin.map(|k| k.max(m.melts().unwrap_or(0.0)));
+        let heats = kelvin.map(|k| m.enthalpy(k).map_or(1.0, |j| ((j - start) / latent).max(1.0)));
+        let (l, mean) = (m.liquid(kelvin[1])?, 0.5 * (kelvin[0] + kelvin[1]));
+        let spreads = m.conductivity(mean)? / (l.density * m.heat_capacity(mean)?);
+        let wide = size.into_iter().fold(f64::MAX, f64::min);
+        let lifts = self.flow.lifts(heats);
+        (lifts * wide.powi(3) * l.density > WEAK * l.viscosity * spreads)
+            .then(|| self.flow.stride(heats, self.quick))
     }
     /// These bodies move about in it from now on. `still` says how deep each cube lies in what never moves.
     pub fn wades(
@@ -338,17 +395,16 @@ impl Melt {
             .min(self.usual)
             .min(1.5 * self.flow.beat)
     }
-    /// Go on for so many seconds while things move in it: `trail` says where they all were after how many seconds, the first
-    /// time at 0. `lively` if it has to keep up with them. Says how many steps that took.
+    /// Go on while things move in it: `trail` says where they all were after how many seconds, the first time at 0. Says how
+    /// many steps that took, and how many of its currents.
     pub fn swim(
         &mut self,
         gpu: &Gpu,
         p: &MeltPrograms,
         encoder: &mut wgpu::CommandEncoder,
         trail: &[(f64, Vec<Pose>)],
-        seconds: f64,
-        lively: bool,
-    ) -> usize {
+        Ahead { seconds, lively, stride }: Ahead,
+    ) -> [usize; 2] {
         let reach: Vec<f64> = self.flow.wade.iter().flat_map(|w| w.reach()).collect();
         let quick = trail.windows(2).flat_map(|t| {
             let time = (t[1].0 - t[0].0).max(1e-9);
@@ -386,9 +442,16 @@ impl Melt {
         self.fresh = true;
         let all = self.cubes();
         self.pass(encoder, &[(&p.weigh, all)]);
+        if stride.is_some() {
+            self.flow.lift(gpu, &p.flow, encoder, steps);
+        }
         self.flow.swim(gpu, &p.flow, encoder, &strides, 1);
+        let slow = self.slow(seconds - steps as f64 * beat, stride.filter(|_| !lively), seconds);
+        if let Some(s) = slow {
+            self.flow.drift(gpu, &p.flow, encoder, s.seconds, s.steps);
+        }
         self.pass(encoder, &[(&p.tally, all), (&p.even_out, [1; 3]), (&p.write, all)]);
-        steps
+        [steps, slow.map_or(0, |s| s.steps)]
     }
     /// Asks how it is.
     pub fn ask(&mut self, encoder: &mut wgpu::CommandEncoder) {
@@ -427,8 +490,26 @@ impl Melt {
             (self.still, self.rest) = (0.0, phi.to_vec());
         }
     }
+    /// Its currents have so many seconds more to go on for, in steps no longer than `stride`, while `gone` seconds go by from
+    /// picture to picture. Not for every picture: a single step would do for several.
+    pub fn slow(&mut self, seconds: f64, stride: Option<f64>, gone: f64) -> Option<Slow> {
+        let Some(stride) = stride else {
+            self.idle = 0.0;
+            return None;
+        };
+        self.idle += seconds;
+        if self.idle <= 0.0 || self.idle < stride.min(2.5 * gone) {
+            return None;
+        }
+        let seconds = std::mem::take(&mut self.idle);
+        Some(Slow { seconds, steps: 2 * (0.5 * seconds / stride).ceil().clamp(1.0, 1e3) as usize })
+    }
     /// What one step costs, in boxes of the heater.
     pub fn work(&self) -> f64 {
         2.0 * self.flow.pool.n.iter().product::<usize>() as f64
+    }
+    /// The same for a step of its currents.
+    pub fn toil(&self) -> f64 {
+        2.8 * self.flow.pool.n.iter().product::<usize>() as f64
     }
 }

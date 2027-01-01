@@ -138,6 +138,58 @@ rod 6 x 90 mm copper at 8 4 3 turn 70 y";
     assert!((gone - lost).abs() < 0.001 * start.iter().sum::<f64>());
 }
 
+/// W/m²/K from a ball or a level rod, `wide` metres across, to water around it: Churchill (1983), and Churchill and Chu
+/// (1975).
+fn still_water(ball: bool, wide: f64, surface: f64, water: f64) -> f64 {
+    let m = gnostic_matter::Material::find("water").unwrap();
+    let film = 0.5 * (surface + water);
+    let l = m.liquid(film).unwrap();
+    let [hot, cold] = [surface, water].map(|t| m.liquid(t).unwrap().density);
+    let (k, rubs) = (m.conductivity(film).unwrap(), l.viscosity / l.density);
+    let spreads = k / (l.density * m.heat_capacity(film).unwrap());
+    let rayleigh = 9.81 * (cold - hot) / l.density * wide.powi(3) / (rubs * spreads);
+    let [least, grows, bends] = if ball { [2.0, 0.589, 0.469] } else { [0.36, 0.518, 0.559] };
+    let slow = (1.0 + (bends * spreads / rubs).powf(9.0 / 16.0)).powf(4.0 / 9.0);
+    (least + grows * rayleigh.powf(0.25) / slow) * k / wide
+}
+/// Nothing but the currents that it sets up itself cools something hot in water.
+#[test]
+fn something_hot_cools_in_water_as_fast_as_it_should() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    for (ball, wide, thing) in
+        [(true, 0.016, "ball 16 mm copper 80 C fixed"), (false, 0.008, "rod 8 x 50 mm copper 80 C fixed")]
+    {
+        let text = format!(
+            "cup 60 x 70 x 1.5 mm silica at 0 0\ndisc 56.8 x 50 mm water 20 C at 0 0 1.6\n{thing} at 0 0 20"
+        );
+        let mut d = Desk::new(gpu.clone(), wgpu::TextureFormat::Rgba8UnormSrgb, &text).unwrap();
+        let (part, start) = (d.world.bodies[2].part.clone(), d.world.bodies[2].kelvin);
+        let ([volume, area], m) = (part.solid.size(), part.material);
+        let (mut should, mut then) = (start, 0.0);
+        watch(&mut d, |d| {
+            let water = d.now[1].mean;
+            let watts = still_water(ball, wide, should, water) * area * (should - water);
+            should -= watts * (d.time - then) / (volume * m.density * m.heat_capacity(should).unwrap());
+            then = d.time;
+            d.time > 5.0
+        });
+        let [water, is_] = [1, 2].map(|i| d.now[i].mean);
+        println!(
+            "after {:.1} s it is at {:.1} °C and should be at {:.1}, the water at {:.1}",
+            d.time,
+            is_ - 273.15,
+            should - 273.15,
+            water - 273.15
+        );
+        let [is_, should] = [is_, should].map(|t| ((start - water) / (t - water)).ln());
+        assert!((is_ / should - 1.0).abs() < 0.15, "{is_:.3}, should be {should:.3}");
+        assert!(d.now[1].most - d.now[1].least > 5.0, "the water is as warm everywhere");
+    }
+}
+
 /// Cubic millimetres that a melt fills, how far its middle is from the middle of the bench, and its size in millimetres.
 fn form(d: &Desk, i: usize) -> Option<(f64, f64, [f64; 3])> {
     let b = d.world.bodies[i].blob.as_ref()?;

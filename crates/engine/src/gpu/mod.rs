@@ -1,4 +1,5 @@
 //! The engine on a graphics card.
+mod drift;
 mod eye;
 mod fetch;
 mod film;
@@ -9,6 +10,7 @@ mod laser;
 mod melt;
 mod wade;
 
+pub use drift::*;
 pub use eye::*;
 pub use fetch::*;
 pub use film::*;

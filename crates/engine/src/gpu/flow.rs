@@ -1,5 +1,5 @@
 //! Melts that flow, on the card: see `flow.wgsl`.
-use super::{Gpu, Stride, Wade, WadePrograms};
+use super::{DriftPrograms, Gpu, Stride, Wade, WadePrograms, drift::Lid};
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::Liquid;
 use std::f64::consts::PI;
@@ -178,9 +178,10 @@ pub(super) const TOLD: usize = 48;
 pub struct FlowPrograms {
     layout: wgpu::BindGroupLayout,
     all: [wgpu::ComputePipeline; 7],
-    press_layout: wgpu::BindGroupLayout,
-    press: [wgpu::ComputePipeline; 2],
+    pub(super) press_layout: wgpu::BindGroupLayout,
+    pub(super) press: [wgpu::ComputePipeline; 2],
     pub wade: WadePrograms,
+    pub(super) drift: DriftPrograms,
 }
 impl FlowPrograms {
     pub fn new(gpu: &Gpu) -> Self {
@@ -191,7 +192,8 @@ impl FlowPrograms {
         let press_layout = gpu.group("urrw", wgpu::ShaderStages::COMPUTE);
         let shader = gpu.shader("press", include_str!("press.wgsl"));
         let press = ["blocks", "between"].map(|n| gpu.program(&press_layout, &shader, n));
-        Self { layout, all, press_layout, press, wade: WadePrograms::new(gpu) }
+        let (wade, drift) = (WadePrograms::new(gpu), DriftPrograms::new(gpu));
+        Self { layout, all, press_layout, press, wade, drift }
     }
 }
 pub struct Flow {
@@ -213,8 +215,10 @@ pub struct Flow {
     pub(super) note: wgpu::Buffer,
     /// What moves about in it.
     pub wade: Option<Wade>,
+    /// The currents that warmth sets up while the surface lies still.
+    pub(super) slow: Option<Lid>,
     /// By how much a step is longer now than those before, which the card has not heard of yet.
-    longer: f64,
+    pub(super) longer: f64,
     /// Whether the steps that come next have to look where things are.
     moves: bool,
     bound: [wgpu::BindGroup; 2],
@@ -277,6 +281,7 @@ impl Flow {
             press,
             note,
             wade: None,
+            slow: None,
             longer: 1.0,
             moves: false,
             bound,

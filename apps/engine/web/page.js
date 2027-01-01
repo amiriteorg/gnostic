@@ -108,7 +108,7 @@ function load(i, text) {
   if (!setCut) { early = i; return head(i); }
   scene = i; chosen = -1; const s = SCENES[i]; cutting = 0; setCut(0, true); engine.cut(NaN); head(i);
   $('#acts').replaceChildren(...(s ? s.acts : []).map(([t, f]) => make('button', { className: 'act', type: 'button', textContent: t, onclick: () => f(api) })));
-  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); if (!text && s.sound) listen(true); const good = reread(true); run(true); if (!text) { if (s.cut) setCut(s.cut); if (s.laser) { shine(...s.laser); engine.fit(); } if (s.tilt) engine.turn(0, s.tilt); if (s.near) engine.zoom(s.near); if (s.sound) use('knock'); else if (tool === 'knock') use('look'); } return good;
+  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); if (!text && s.sound) listen(true); const good = reread(true); run(true); if (!text) { if (s.see) see(s.see); if (s.cut) setCut(s.cut); if (s.laser) { shine(...s.laser); engine.fit(); } if (s.tilt) engine.turn(0, s.tilt); if (s.near) engine.zoom(s.near); if (s.sound) use('knock'); else if (tool === 'knock') use('look'); } return good;
 }
 
 // ---- what is on the bench

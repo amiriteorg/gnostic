@@ -65,6 +65,8 @@ const CLOSE: f64 = 2.5;
 /// A melt that goes farther than this in one picture, in cubes, is followed at its own pace; one that does not gets [`REST`]
 /// steps.
 const STIR: f64 = 0.12;
+/// Steps of slow currents in one picture at most: how fast they are is heard of only some pictures later.
+const AHEAD: f64 = 24.0;
 /// Widths and heights that a picture may have, as a share of the window's.
 const SHARES: [f64; 7] = [1.0, 0.85, 0.7, 0.58, 0.48, 0.4, 0.33];
 /// More pixels than this are not worth their work.
@@ -1035,7 +1037,7 @@ impl Desk {
             if poured.contains(&m.body) {
                 m.pour(&self.melting, &mut e);
             } else {
-                m.run(&self.melting, &mut e, 0);
+                m.run(&self.gpu, &self.melting, &mut e, 0, false, None);
             }
         }
         // How warm the new boxes are.
@@ -1181,6 +1183,12 @@ impl Desk {
         let moves = m.swims.iter().filter(|j| !self.motion.rests(**j));
         moves.map(|j| len(self.motion.speed(*j).0) + self.world.gravity * seconds).fold(0.0, f64::max)
     }
+    /// The longest step for the currents that warmth sets up in a melt, in seconds, if there are any worth following.
+    fn stride(&self, m: &Melt) -> Option<f64> {
+        let (b, now) = (&self.world.bodies[m.body], &self.now[m.body]);
+        let blob = b.blob.as_ref().filter(|_| self.warm && m.told.molten > 0.0 && now.most > now.least)?;
+        m.stride(b.part.material, [now.least, now.most], sub(blob.high, blob.low))
+    }
     /// Which part of the picture the melts take up that are in motion.
     fn stirring(&self) -> [f32; 4] {
         let c = self.camera();
@@ -1278,6 +1286,11 @@ impl Desk {
             if self.melts.iter().zip(&busy).any(|(m, b)| *b && stirs(m, want)) || dips.contains(&true) {
                 want = want.min(1.2 * room / toil);
             }
+            // Nor do currents fall behind: they carry most of the heat in water.
+            let strides: Vec<Option<f64>> = self.melts.iter().map(|m| self.stride(m)).collect();
+            let slow = self.melts.iter().zip(&strides).filter_map(|(m, s)| s.map(|s| (s, m.toil() / s)));
+            let (stride, toil) = slow.fold((f64::MAX, 0.0), |a, b| (a.0.min(b.0), a.1 + b.1));
+            want = want.min(AHEAD * stride).min(room / toil.max(1e-9));
             let one = self.heater.reach(121).min(want).min(2.0);
             let mut gone = 0.0;
             if self.warm {
@@ -1297,7 +1310,19 @@ impl Desk {
                 worked += work;
                 gone += dt;
             }
-            for (m, _) in self.melts.iter_mut().zip(&busy).filter(|b| *b.1 && b.0.swims.is_empty()) {
+            for ((m, busy), stride) in self.melts.iter_mut().zip(&busy).zip(&strides) {
+                if !busy {
+                    if let Some(slow) = m.slow(gone, *stride, gone) {
+                        let mut e = self.gpu.device.create_command_encoder(&Default::default());
+                        m.run(&self.gpu, &self.melting, &mut e, 0, false, Some(slow));
+                        self.gpu.queue.submit([e.finish()]);
+                        worked += slow.steps as f64 * m.toil();
+                    }
+                    continue;
+                }
+                if !m.swims.is_empty() {
+                    continue;
+                }
                 let lively = m.stir() * gone / m.flow.beat > STIR;
                 m.late += gone;
                 let mut steps = (m.late / m.flow.beat) as usize;
@@ -1308,9 +1333,11 @@ impl Desk {
                 let beat = gone / steps.max(1) as f64;
                 m.flow.sink(&self.gpu, m.sinks * beat / m.flow.pool.step, m.drags * beat);
                 let mut e = self.gpu.device.create_command_encoder(&Default::default());
-                m.run(&self.melting, &mut e, steps);
+                let left = gone - steps as f64 * m.flow.beat;
+                let slow = m.slow(left.max(0.0), stride.filter(|_| !lively), gone);
+                m.run(&self.gpu, &self.melting, &mut e, steps, stride.is_some(), slow);
                 self.gpu.queue.submit([e.finish()]);
-                worked += steps as f64 * m.work();
+                worked += steps as f64 * m.work() + slow.map_or(0.0, |s| s.steps as f64 * m.toil());
                 m.still += gone;
                 creep = creep.max(m.creep() * steps as f64 * m.flow.pool.step);
             }
@@ -1364,9 +1391,10 @@ impl Desk {
                 let seconds = if dips[i] { went } else { gone };
                 let lively = dips[i] || m.stir() * gone / m.flow.beat > STIR;
                 let mut e = self.gpu.device.create_command_encoder(&Default::default());
-                let steps = m.swim(&self.gpu, &self.melting, &mut e, &trails[i], seconds, lively);
+                let ahead = Ahead { seconds, lively, stride: strides[i] };
+                let [steps, slow] = m.swim(&self.gpu, &self.melting, &mut e, &trails[i], ahead);
                 self.gpu.queue.submit([e.finish()]);
-                worked += steps as f64 * m.work();
+                worked += steps as f64 * m.work() + slow as f64 * m.toil();
                 m.still += seconds;
                 creep = creep.max(m.creep() * steps as f64 * m.flow.pool.step);
             }
