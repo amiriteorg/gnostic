@@ -477,19 +477,25 @@ pub fn still_air(b: &Body, kelvin: f64, room: f64) -> f64 {
     let (k, nu) = air(film);
     const PR: f64 = 0.71;
     let ra = |l: f64| 9.80665 / film * (kelvin - room).abs() * l.powi(3) * PR / (nu * nu);
-    let [_, area] = b.part.solid.size();
+    let (l, lies) = breadth(b);
+    if lies {
+        // A lying cylinder: Churchill and Chu, Int. J. Heat Mass Transfer 18, 1049 (1975).
+        let f = (1.0 + (0.559f64 / PR).powf(9.0 / 16.0)).powf(8.0 / 27.0);
+        return (0.60 + 0.387 * ra(l).powf(1.0 / 6.0) / f).powi(2) * k / l;
+    }
+    // Any compact body, by the root of its surface: Yovanovich, AIAA 87-1643 (1987).
+    let f = 0.670 / (1.0 + (0.5f64 / PR).powf(9.0 / 16.0)).powf(4.0 / 9.0);
+    (3.5 + f * ra(l).powf(0.25)) * k / l
+}
+/// How wide a body counts in the laws for air, in metres, and whether it is something long that lies across.
+pub fn breadth(b: &Body) -> (f64, bool) {
     if let Some([long, cross]) = b.part.solid.wire {
         let d = (4.0 * cross / PI).sqrt();
         if long > 5.0 * d && b.pose.axes[0][2].abs() < 0.5 {
-            // A lying cylinder: Churchill and Chu, Int. J. Heat Mass Transfer 18, 1049 (1975).
-            let f = (1.0 + (0.559f64 / PR).powf(9.0 / 16.0)).powf(8.0 / 27.0);
-            return (0.60 + 0.387 * ra(d).powf(1.0 / 6.0) / f).powi(2) * k / d;
+            return (d, true);
         }
     }
-    // Any compact body, by the root of its surface: Yovanovich, AIAA 87-1643 (1987).
-    let l = area.sqrt();
-    let f = 0.670 / (1.0 + (0.5f64 / PR).powf(9.0 / 16.0)).powf(4.0 / 9.0);
-    (3.5 + f * ra(l).powf(0.25)) * k / l
+    (b.part.solid.size()[1].sqrt(), false)
 }
 /// How thick a layer of a liquid that stands still would let as much heat through as the skin of one that only warmth stirs,
 /// around a body at `kelvin` in it, in metres: the same laws, with the numbers of the liquid. `None` if it has none.

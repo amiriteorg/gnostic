@@ -15,7 +15,7 @@ fn card() -> (MutexGuard<'static, ()>, Gpu) {
 /// Half an hour on the four processors of a public test machine is too long. These tests run on every other card.
 fn too_slow(gpu: &Gpu) -> bool {
     if gpu.basic() {
-        println!("left out: Windows' software card would take too long");
+        println!("left out: a processor would take too long");
     }
     gpu.basic()
 }

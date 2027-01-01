@@ -14,7 +14,7 @@ fn card() -> (MutexGuard<'static, ()>, Gpu) {
 /// Half an hour on the four processors of a public test machine is too long. These tests run on every other card.
 fn too_slow(gpu: &Gpu) -> bool {
     if gpu.basic() {
-        println!("left out: Windows' software card would take too long");
+        println!("left out: a processor would take too long");
     }
     gpu.basic()
 }
@@ -425,7 +425,7 @@ disc 10 x 1 mm gold fixed at 0 0 1.6";
     );
 
     // A hand on the camera, or the bench would choose the view.
-    d.turn(0.0, 0.0);
+    d.turn(1.0, 0.0);
     (d.target, d.pitch, d.yaw, d.far) = ([0.0, 0.0, 0.01], 1.15, 0.0, 0.4);
     let size = [640u32, 400];
     let all = look(&mut d, size, 60);
@@ -609,7 +609,7 @@ cube 14 mm ice -2 C at -12 -6 65";
     assert!((0.2..1.1).contains(&creeps(&d)), "{} mm lower", creeps(&d));
 
     // A hand on the camera, or the bench would choose the view.
-    d.turn(0.0, 0.0);
+    d.turn(1.0, 0.0);
     // The ice floats where it likes: look from where it is not in front of the ball.
     let [ball, ice] = [2, 3].map(|i| d.world.bodies[i].pose.at);
     let yaw = (ball[0] - ice[0]).atan2(ice[1] - ball[1]);
@@ -710,4 +710,75 @@ fn hot_air_can_be_seen() {
     assert!(at(mid, top + wide / 2) < 3 && light > grey + 30 && dark + 30 < grey);
     d.look_with(Band::Light);
     assert_eq!(seat(&d), before);
+}
+/// Two discs as far from something hot, one above it and one beside it. The air warms the upper one, whatever somebody looks
+/// at; without air both get only what the ball radiates, and stay nearly the same. In a hurry it takes longer to get there:
+/// what counts is how fast it warms the disc from then on.
+#[test]
+fn warm_air_finds_what_is_above_in_every_view() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let text = "ball 20 mm iron 400 C fixed at 0 0 20 skin magnetite finish matte
+disc 24 x 1 mm graphite fixed at 0 0 54
+disc 24 x 1 mm graphite fixed turn 90 y at 24.5 0 18";
+    let run = |text: &str, band: Band, speed: f64| {
+        let mut d = Desk::new(gpu.clone(), wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+        d.look_with(band);
+        d.speed = speed;
+        watch(&mut d, |d| d.time > 5.0);
+        let (began, first) = (d.time, d.now[1].mean);
+        watch(&mut d, |d| d.time > 10.0);
+        let [above, beside] = [1, 2].map(|i| d.now[i].mean - 293.15);
+        let rises = (d.now[1].mean - first) / (d.time - began);
+        println!(
+            "{band:?}, {speed} times as fast: {above:.1} K above and {rises:.2} K more each second, {beside:.1} K beside"
+        );
+        (above, beside, rises)
+    };
+    let air = run(text, Band::Air, 1.0);
+    let heat = run(text, Band::Heat, 2.0);
+    let none = run(&format!("vacuum\n{text}"), Band::Heat, 2.0);
+    assert!(air.0 > 20.0 && air.0 > 8.0 * air.1);
+    assert!((heat.2 / air.2 - 1.0).abs() < 0.12 && heat.0 > 20.0);
+    assert!(none.0 < 5.0 && (none.0 - none.1).abs() < 1.0);
+}
+/// A wall thinner than one cube of the air stands in its way all the same, wherever it lies between the cubes; and however
+/// fast it follows the air, nothing ever gets warmer than what is hot, or faster than warm air can rise.
+#[test]
+fn thin_walls_stop_the_air() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    for (thick, z) in [(0.2, 54.0), (0.2, 53.3), (0.5, 53.0), (0.5, 54.6)] {
+        let text = format!(
+            "ball 20 mm iron 400 C fixed at 0 0 20 skin magnetite finish matte
+disc 24 x {thick} mm graphite fixed at 0 0 {z}"
+        );
+        let mut d = Desk::new(gpu.clone(), wgpu::TextureFormat::Rgba8UnormSrgb, &text).unwrap();
+        d.look_with(Band::Heat);
+        d.speed = 4.0;
+        let (mut warm, mut fast) = (0f32, 0f32);
+        for k in 1..=10 {
+            watch(&mut d, |d| d.time > 0.8 * k as f64);
+            let (v, b) = d.air().unwrap().all(&gpu).unwrap();
+            warm = b.iter().copied().fold(warm, f32::max);
+            fast =
+                v.iter().flatten().fold(fast, |a, b| if b.is_finite() { a.max(b.abs()) } else { f32::MAX });
+        }
+        let a = d.air().unwrap();
+        let (v, _) = a.all(&gpu).unwrap();
+        let [nx, ny, nz] = a.n;
+        // Straight through the middle of the disc: on one of the faces close to it nothing goes up.
+        let (x, y) = (nx / 2, ny / 2);
+        let up = |z: usize| v[x + (nx + 1) * (y + (ny + 1) * z)][2];
+        let near = (1e-3 * (z + 0.5 * thick) - a.lo[2]) / a.step;
+        let closed = (0..=nz).filter(|k| (*k as f64 - near).abs() < 1.1 && up(*k) == 0.0).count();
+        println!("{thick} mm at {z} mm: up to {warm:.3} lighter, {fast:.2} m/s, {closed} closed");
+        let hot = 1.0 - 293.15 / 673.15;
+        assert!(warm < hot + 0.08 && fast < 1.0 && closed == 1, "{thick} mm at {z} mm");
+        assert!(d.now[1].most < 673.0 && d.now[1].least > 300.0);
+    }
 }

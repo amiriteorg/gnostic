@@ -153,9 +153,17 @@ function tell(all = false) {
   pin();
 }
 const clock = s => s < 60 ? `${s.toFixed(1)} s` : s < 3600 ? `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s` : `${(s / 3600).toFixed(1)} h`;
+// Above the place, or below it where the controls are in the way; and never beyond the edge of the picture.
 function pin() {
+  label(); const e = $('#pin'); if (e.hidden) return;
+  const top = ($('#legend').hidden ? $(lasing ? '#swing' : '#see') : $('#legend')).getBoundingClientRect().bottom - view.getBoundingClientRect().top;
+  const note = e.lastElementChild, x = now.probe.x * view.clientWidth, wide = note.offsetWidth, room = view.clientWidth - wide - 8;
+  e.classList.toggle('low', now.probe.y * view.clientHeight < top + note.offsetHeight + 20);
+  note.style.left = `${Math.max(8, Math.min(room, x + 16 > room ? x - 16 - wide : x + 16)) - x}px`;
+}
+function label() {
   const p = now.probe, e = $('#pin'); e.hidden = !p || p.x == null; if (e.hidden) return; const w = view.clientWidth, h = view.clientHeight;
-  e.style.transform = `translate(${p.x * w}px,${p.y * h}px)`; e.style.opacity = p.free ? 1 : .35; e.className = p.x * w > w - 270 ? 'left' : ''; e.querySelector('b').textContent = degrees(p.kelvin);
+  e.style.transform = `translate(${p.x * w}px,${p.y * h}px)`; e.style.opacity = p.free ? 1 : .35; e.querySelector('b').textContent = degrees(p.kelvin);
   if (now.band === 'laser') { e.querySelector('b').textContent = p.swings > 1e-10 ? size(p.swings) : 'Still'; e.querySelector('span').textContent = p.swings > 1e-10 ? `${p.name}. So far this place swings to each side.` : `${p.name}. This place does not swing.`; return; }
   const film = p.oxide > 0 && (p.oxide < 1000 ? `${p.oxide < 10 ? few.format(p.oxide) : whole.format(p.oxide)} nanometres` : `${few.format(p.oxide / 1000)} micrometres`);
   const bits = [`${p.skin ? `${p.material} under ${p.skin.toLowerCase()}` : p.flakes ? `${p.material} with flakes of nickel in a film` : film ? `${p.material} under ${film} of oxide` : p.material}${p.phase && p.phase.toLowerCase() !== p.material.toLowerCase() ? `, ${p.phase}` : ''}.`];

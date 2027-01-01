@@ -54,7 +54,7 @@ fn holds(d: &Desk, i: usize) -> f64 {
 fn ice_melts_away_in_a_glass_of_water() {
     let (_one, gpu) = card();
     if gpu.basic() {
-        println!("left out: Windows' software card would take too long");
+        println!("left out: a processor would take too long");
         return;
     }
     let text = "cup 60 x 60 x 1.5 mm silica at 0 0
@@ -68,8 +68,18 @@ cube 8 mm ice -2 C at 4 3 46";
     let all = mass(&d, 1) + mass(&d, 2);
     watch(&mut d, 0.04, |d| d.time > 3.0);
     let level = d.motion().baths[0].level;
-    let start: f64 = (0..3).map(|i| holds(&d, i)).sum();
+    // What it holds now, by every picture of a second: in some the ice has just got a new form, and what is said about its
+    // heat is still about the old one.
     let (mut lost, mut then, mut next) = (0.0, d.time, 0.0);
+    let mut starts = vec![];
+    watch(&mut d, 0.04, |d| {
+        lost += (d.time - then) * d.now.iter().map(|n| n.gives.iter().sum::<f64>()).sum::<f64>();
+        then = d.time;
+        starts.push((0..3).map(|i| holds(d, i)).sum::<f64>() + lost);
+        d.time > 4.0
+    });
+    starts.sort_by(f64::total_cmp);
+    let start = starts[starts.len() / 2];
     d.speed = 20.0;
     watch(&mut d, 0.04, |d| {
         lost += (d.time - then) * d.now.iter().map(|n| n.gives.iter().sum::<f64>()).sum::<f64>();
@@ -131,7 +141,7 @@ fn melts(m: &gnostic_matter::Material, wide: f64, water: f64) -> f64 {
 fn a_ball_of_ice_melts_as_fast_as_it_should() {
     let (_one, gpu) = card();
     if gpu.basic() {
-        println!("left out: Windows' software card would take too long");
+        println!("left out: a processor would take too long");
         return;
     }
     for warm in [20.0, 40.0] {

@@ -205,7 +205,7 @@ impl Heater {
         let content = gpu.filled("content", &content, U::STORAGE | U::COPY_SRC);
         let state = gpu.filled("state", &state, U::STORAGE | U::COPY_SRC);
         let change = gpu.room("change", 8 * n, U::STORAGE | U::COPY_SRC);
-        let began = gpu.room("began", 4 * n, U::STORAGE | U::COPY_SRC);
+        let began = gpu.room("began", 8 * n, U::STORAGE | U::COPY_SRC);
         let cells = gpu.filled("cells", &cells, U::STORAGE | U::COPY_SRC);
         let laws = gpu.filled("laws", &laws, U::STORAGE);
         let stages = gpu.room("stages", APART * ROOM, U::UNIFORM);
@@ -249,6 +249,16 @@ impl Heater {
     pub(super) fn contents(&self) -> [&wgpu::Buffer; 2] {
         [&self.content, &self.rest[2]]
     }
+    /// What the air brings to every box, in the second of two numbers: J/kg/s.
+    pub(super) fn aired(&self) -> &wgpu::Buffer {
+        &self.rest[1]
+    }
+    /// No air brings anything any more.
+    pub(crate) fn calm(&self, gpu: &Gpu) {
+        let mut e = gpu.device.create_command_encoder(&Default::default());
+        e.clear_buffer(self.aired(), 0, None);
+        gpu.queue.submit([e.finish()]);
+    }
     /// A body gets new boxes, which the card fills by itself, and this much heat from below. Says which is the first. What it
     /// shared with others has to be found again.
     pub(super) fn melt(&mut self, gpu: &Gpu, body: usize, grid: Grid, watts: f64) -> u32 {
@@ -265,7 +275,7 @@ impl Heater {
         let [change, began, cells, stages, content] = &self.rest;
         let rest = [
             longer(change, "change", 8),
-            longer(began, "began", 4),
+            longer(began, "began", 8),
             longer(cells, "cells", size_of::<Cell>() as u64),
             stages.clone(),
             longer(content, "content", 4),

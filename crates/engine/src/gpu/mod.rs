@@ -138,10 +138,9 @@ impl Gpu {
         self.device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries })
     }
-    /// Whether this is the card that Windows makes up where there is none. It is right, but takes minutes for seconds.
+    /// Whether the processor draws because there is no graphics card. It is right, but takes minutes for seconds.
     pub fn basic(&self) -> bool {
-        let is = self.adapter.get_info();
-        is.backend == wgpu::Backend::Dx12 && is.device_type == wgpu::DeviceType::Cpu
+        self.adapter.get_info().device_type == wgpu::DeviceType::Cpu
     }
     pub(crate) fn bind(
         &self,

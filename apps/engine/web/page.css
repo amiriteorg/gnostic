@@ -82,7 +82,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:0;trans
 #pin{position:absolute;left:0;top:0;pointer-events:none;transition:opacity .2s}
 #pin i{position:absolute;width:9px;height:9px;margin:-4.5px;background:var(--amber);box-shadow:0 0 0 2px var(--bg)}
 #pin div{position:absolute;left:16px;bottom:12px;width:max-content;max-width:250px;padding:8px 13px;background:var(--ink);color:var(--bg);font-size:14.5px;line-height:1.35;font-variant-numeric:tabular-nums}
-#pin.left div{left:auto;right:16px}
+#pin.low div{bottom:auto;top:12px}
 #pin b{display:block;font-weight:600;font-size:17px}#pin span{opacity:.86}
 #load{position:absolute;inset:0;z-index:2;display:grid;place-content:center;background:var(--bg);text-align:center;padding:24px;transition:opacity .5s}
 #load button{justify-self:center;margin-top:8px;padding:8px 16px;min-height:40px;border:1px solid var(--acc);font-weight:500}#load.gone{opacity:0;pointer-events:none}#load p{max-width:46ch;margin:0 auto 10px;font:13px/1.5 var(--data);color:var(--dim);text-wrap:balance}#load img{display:block;width:min(900px,56vw);height:auto;margin:0 auto 26px}

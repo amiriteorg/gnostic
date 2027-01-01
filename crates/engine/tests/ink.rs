@@ -48,7 +48,7 @@ disc 60.8 x 60 mm water 20 C at 0 0 1.6";
 fn a_heavy_drop_falls_as_fast_as_it_should() {
     let (_one, gpu) = card();
     if gpu.basic() {
-        println!("left out: Windows' software card would take too long");
+        println!("left out: a processor would take too long");
         return;
     }
     let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, GLASS).unwrap();
@@ -77,7 +77,7 @@ fn a_heavy_drop_falls_as_fast_as_it_should() {
 fn dyed_ice_leaves_its_dye_in_the_water() {
     let (_one, gpu) = card();
     if gpu.basic() {
-        println!("left out: Windows' software card would take too long");
+        println!("left out: a processor would take too long");
         return;
     }
     let text = "cup 60 x 60 x 1.5 mm silica at 0 0

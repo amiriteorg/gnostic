@@ -71,6 +71,47 @@ struct Carry {
     /// What lies in it or on it and comes along.
     load: Vec<usize>,
 }
+/// A card only says that it is done when it is asked. A window that waits for its screen asks too late, and would take every
+/// card for a slow one; so somebody else asks as long as there is work. In a browser the answers come by themselves.
+#[cfg(not(target_arch = "wasm32"))]
+struct Ear {
+    ends: Arc<std::sync::atomic::AtomicBool>,
+    by: Option<std::thread::JoinHandle<()>>,
+}
+#[cfg(not(target_arch = "wasm32"))]
+impl Ear {
+    fn new(device: &wgpu::Device, busy: &Arc<AtomicU32>) -> Self {
+        use std::{thread, time::Duration};
+        let ends = Arc::<std::sync::atomic::AtomicBool>::default();
+        let (device, busy, end) = (device.clone(), busy.clone(), ends.clone());
+        let by = thread::spawn(move || {
+            while !end.load(Relaxed) {
+                if busy.load(Relaxed) == 0 {
+                    thread::park_timeout(Duration::from_millis(50));
+                } else {
+                    let _ = device.poll(wgpu::PollType::Poll);
+                    thread::sleep(Duration::from_micros(400));
+                }
+            }
+        });
+        Self { ends, by: Some(by) }
+    }
+    fn wake(&self) {
+        if let Some(by) = &self.by {
+            by.thread().unpark();
+        }
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
+impl std::ops::Drop for Ear {
+    fn drop(&mut self) {
+        self.ends.store(true, Relaxed);
+        self.wake();
+        if let Some(by) = self.by.take() {
+            let _ = by.join();
+        }
+    }
+}
 /// Milliseconds of each picture in which the processor may work out motion, and the share of a picture that takes longer.
 const NIMBLE: f64 = 7.0;
 const PART: f64 = 0.65;
@@ -82,6 +123,9 @@ const AHEAD: f64 = 24.0;
 const SHARES: [f64; 7] = [1.0, 0.85, 0.7, 0.58, 0.48, 0.4, 0.33];
 /// More pixels than this are not worth their work.
 const MOST: f64 = 2.6e6;
+/// Share of a picture's time for the air when nobody looks at it: most of it until it has got from one thing to the other, for
+/// so many of its own seconds, and little from then on.
+const BREATHES: [(f64, f64); 3] = [(0.6, 0.9), (1.5, 0.45), (f64::MAX, 0.12)];
 
 pub struct Desk {
     pub gpu: Gpu,
@@ -115,8 +159,13 @@ pub struct Desk {
     heat: HeatPrograms,
     heater: Heater,
     eye: Eye,
-    /// The air, while somebody looks at it, and what works it out, made when it is first wanted.
+    /// The air, where it carries warmth from one thing to another or somebody looks at it, and what works it out, made when it
+    /// is first wanted.
     air: Option<Air>,
+    /// What it may still cost, in boxes; whether something has moved since it was last heard of; and when that was.
+    breath: f64,
+    stirred: bool,
+    aired: f64,
     airing: OnceLock<AirPrograms>,
     fetch: Fetch,
     state: Vec<[f32; 4]>,
@@ -168,6 +217,8 @@ pub struct Desk {
     shown: f64,
     /// Pictures that the card is still working on, and the microseconds that the last one took.
     busy: Arc<AtomicU32>,
+    #[cfg(not(target_arch = "wasm32"))]
+    ear: Ear,
     took: Arc<AtomicU32>,
     /// When the card was done with the last one.
     ended: Arc<Mutex<Option<Instant>>>,
@@ -245,6 +296,7 @@ impl Desk {
     pub fn with(gpu: Gpu, laws: Laws, text: &str) -> Result<Self, String> {
         let world = World::read(text)?;
         let Laws { heat, eye, glow: glows, melt: melting, thaw: thawing } = laws;
+        let busy = Arc::default();
         let heater = Heater::with(&gpu, &heat, &world, &boxes(&world));
         let eye = Eye::with(&gpu, eye, &world, &heater);
         let fetch = Fetch::new(&gpu, heater.state.size());
@@ -296,7 +348,9 @@ impl Desk {
             section: None,
             torch: None,
             last: None,
-            busy: Arc::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            ear: Ear::new(&gpu.device, &busy),
+            busy,
             took: Arc::default(),
             ended: Arc::default(),
             price: Price::new([9.0, 0.6, 1.0]),
@@ -324,12 +378,16 @@ impl Desk {
             heater,
             eye,
             air: None,
+            breath: 0.0,
+            stirred: false,
+            aired: 0.0,
             airing: OnceLock::new(),
             fetch,
             world,
         };
         me.forget();
         me.fit();
+        me.breathe(true);
         me.expect_ink();
         Ok(me)
     }
@@ -402,7 +460,7 @@ impl Desk {
         self.glow = Glow::new(&self.gpu, &self.glows, &self.world, &self.heater, &self.eye);
         self.forget();
         self.seat = None;
-        self.breathe();
+        self.breathe(true);
         self.arrange();
         self.expect_ink();
         Ok(())
@@ -411,6 +469,13 @@ impl Desk {
     pub fn cover(&mut self, low: f64, high: f64) {
         self.covered = [low.clamp(0.0, 0.4), high.clamp(0.0, 0.4)];
         if self.fitted.is_some() {
+            self.fit();
+        }
+    }
+    /// The picture is this large. Whoever has not turned or moved anything gets everything into it again.
+    pub fn resize(&mut self, window: [u32; 2]) {
+        self.window = window;
+        if self.fitted.is_some_and(|w| w != window) {
             self.fit();
         }
     }
@@ -528,15 +593,15 @@ impl Desk {
         let other = (self.band == Band::Air) != (band == Band::Air);
         self.band = band;
         if other {
-            self.breathe();
+            self.breathe(false);
             let Self { target, far, yaw, pitch, fitted, .. } = *self;
             // The camera that sees air stands elsewhere; whoever comes back finds the eye where it was.
-            if let (Some(s), false) = (self.seat.take(), self.air.is_some()) {
+            if let (Some(s), false) = (self.seat.take(), band == Band::Air) {
                 (self.target, self.far, self.yaw, self.pitch, self.fitted) =
                     (s.target, s.far, s.yaw, s.pitch, s.fitted);
             } else {
                 self.fit();
-                self.seat = self.air.is_some().then_some(Seat { target, far, yaw, pitch, fitted });
+                self.seat = (band == Band::Air).then_some(Seat { target, far, yaw, pitch, fitted });
             }
         }
         if band == Band::Laser {
@@ -556,13 +621,34 @@ impl Desk {
         self.arrange();
         self.eye.forget();
     }
-    /// The air is still when somebody begins to look at it.
-    fn breathe(&mut self) {
-        self.air = (self.band == Band::Air).then(|| {
+    /// Whether warm or cold air may come from one thing to another.
+    fn airs(&self) -> bool {
+        let far = |k: f64| (k - self.world.room).abs() > 3.0;
+        self.world.air
+            && self.world.gravity > 0.1
+            && self.world.bodies.len() > 1
+            && self.now.iter().any(|n| far(n.least) || far(n.most))
+    }
+    /// How finely the air can be cut here: a step must not take too much of a picture's time.
+    fn cubes(&self) -> f64 {
+        let most = 0.3 * self.patience / self.price.cost[1] * 1e6;
+        (most / Air::TOIL).clamp(3e4, Air::CUBES)
+    }
+    /// The air goes on as long as it matters, whatever somebody looks at. It is still at first, or when it has to begin anew.
+    fn breathe(&mut self, anew: bool) {
+        let looks = self.band == Band::Air;
+        if !looks && !self.airs() {
+            if self.air.take().is_some() {
+                self.heater.calm(&self.gpu);
+            }
+            return;
+        }
+        if anew || self.air.is_none() {
             let programs = self.airing.get_or_init(|| AirPrograms::new(&self.gpu));
-            Air::new(&self.gpu, programs, &self.world, &self.heater)
-        });
-        if self.air.is_some() {
+            self.air = Some(Air::with(&self.gpu, programs, &self.world, &self.heater, self.cubes()));
+            (self.breath, self.stirred, self.aired) = (0.0, true, self.time);
+        }
+        if looks {
             self.eye.breathe(&self.gpu, self.air.as_ref());
             self.eye.keen = self.keen();
         }
@@ -578,7 +664,7 @@ impl Desk {
             .flat_map(|(b, n)| if n.most > 0.0 { [n.least, n.most] } else { [b.kelvin; 2] });
         (0.4 / all.map(|t| (1.0 - room / t).abs()).fold(1e-3, f64::max)).clamp(0.5, 6.0)
     }
-    /// The air that somebody looks at.
+    /// The air, where there is any that matters.
     pub fn air(&self) -> Option<&Air> {
         self.air.as_ref()
     }
@@ -596,6 +682,9 @@ impl Desk {
         Camera { eye, target: self.target, wide: 0.30, lens: 0.0016 * self.far }
     }
     pub fn turn(&mut self, dx: f64, dy: f64) {
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
         self.yaw -= dx;
         self.fitted = None;
         let dy = if self.band == Band::Air { 0.0 } else { dy };
@@ -1102,6 +1191,7 @@ impl Desk {
             }
             n.gives[0] -= self.taken[i];
             n.gives[1] -= touch[i][0];
+            n.gives[1] += self.air.as_ref().map_or(0.0, |a| a.takes[i]);
             n.gives[2] = touch[i][1];
             n.gives[3] -= touch[i][2];
             n.mean /= all;
@@ -1784,10 +1874,7 @@ impl Desk {
         self.reform();
         self.soften();
         self.thaw();
-        self.window = window;
-        if self.fitted.is_some_and(|w| w != window) {
-            self.fit();
-        }
+        self.resize(window);
         // What the last picture cost, split by what was asked of the card.
         let took = self.took.swap(0, Relaxed) as f64 * 1e-3;
         if took > 0.0 {
@@ -1812,12 +1899,20 @@ impl Desk {
             m.still = 0.0;
         }
         let inks = |m: &Melt| m.ink.as_ref().is_some_and(Ink::stirs);
-        let flows = self.melts.iter().any(|m| self.flowing(m) || inks(m)) || self.air.is_some();
+        let airy = self.band == Band::Air;
+        let flows = self.melts.iter().any(|m| self.flowing(m) || inks(m)) || airy;
+        if self.air.is_none() && self.airs() {
+            self.breathe(true);
+        }
         // What goes too far takes the air with it.
+        // So does a card that turns out to be much slower than was thought, and so do numbers that have run away.
+        let slow = |a: &Air| a.age > 0.2 && a.toil() > 2.5 * Air::TOIL * self.cubes();
         if self.air.as_ref().is_some_and(|a| {
-            self.world.bodies.iter().any(|b| b.blob.is_none() && !b.ghost && !a.holds(b.pose.at))
+            slow(a)
+                || a.lost()
+                || self.world.bodies.iter().any(|b| b.blob.is_none() && !b.ghost && !a.holds(b.pose.at))
         }) {
-            self.breathe();
+            self.breathe(true);
         }
         if let Some(a) = &mut self.air {
             a.hear();
@@ -1848,7 +1943,7 @@ impl Desk {
             let slow = self.melts.iter().zip(&strides).filter_map(|(m, s)| s.map(|s| (s, m.toil() / s)));
             let (stride, toil) = slow.fold((f64::MAX, 0.0), |a, b| (a.0.min(b.0), a.1 + b.1));
             want = want.min(AHEAD * stride).min(room / toil.max(1e-9));
-            if let Some(a) = &self.air {
+            if let Some(a) = self.air.as_ref().filter(|_| airy) {
                 want = want.min(8.0 * a.stride()).min((room * a.stride() / a.toil()).max(a.stride()));
             }
             let one = self.heater.reach(121).min(want).min(2.0);
@@ -1975,20 +2070,36 @@ impl Desk {
         }
         let [inks, work] = self.tint(&flowed);
         worked += work;
-        let airy = self.air.is_some();
+        let feeds = self.airs();
         if let Some(a) = self.air.as_mut().filter(|_| self.time > before) {
-            let goes = self.moved || flowed.iter().any(|f| *f > 0.0);
+            self.stirred |= self.moved || flowed.iter().any(|f| *f > 0.0);
+            // Who does not look at it gets it a little later: what is warm changes more slowly than the air.
+            let allowed = (!airy).then(|| {
+                let share = BREATHES.iter().find(|(until, _)| a.age < *until).map_or(0.0, |s| s.1);
+                let more = share * self.patience / self.price.cost[1] * 1e6;
+                self.breath = (self.breath + more).min(2.0 * a.toil().max(more));
+                self.breath
+            });
             let around = Around {
                 world: &self.world,
                 heater: &self.heater,
                 glow: &self.glow,
                 eye: &self.eye,
-                moves: goes.then(|| (0..self.world.bodies.len()).map(|i| self.motion.goes(i)).collect()),
+                moves: self
+                    .stirred
+                    .then(|| (0..self.world.bodies.len()).map(|i| self.motion.goes(i)).collect()),
+                span: self.time - self.aired,
+                feeds,
             };
             let mut e = self.gpu.device.create_command_encoder(&Default::default());
-            worked += a.run(&self.gpu, &mut e, self.time - before, &around);
-            self.gpu.queue.submit([e.finish()]);
-            a.ask();
+            let work = a.run(&self.gpu, &mut e, self.time - before, allowed, &around);
+            if work > 0.0 {
+                self.gpu.queue.submit([e.finish()]);
+                a.ask();
+                worked += work;
+                self.breath -= work;
+                (self.stirred, self.aired) = (false, self.time);
+            }
         }
         // Where nothing moves and nothing cools time still goes on: what hangs there can be knocked on.
         if self.running && real > 0.0 && !moves {
@@ -2110,6 +2221,8 @@ impl Desk {
             let from = before.map_or(began, |b| b.max(began));
             took.store((now.duration_since(from).as_secs_f64() * 1e6) as u32, Relaxed);
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        self.ear.wake();
         (self.moved, self.swung) = (false, false);
         self.done = !alive && self.eye.held() > 1500.0 && self.calm > 1.0 && self.eye.films.sharp();
         true

@@ -115,7 +115,8 @@ impl Engine {
         wasm_bindgen_futures::JsFuture::from(js_sys::Promise::resolve(&kept))
             .await
             .map_err(|e| format!("{e:?}"))?;
-        let desk = Desk::with(gpu, laws, &text)?;
+        let mut desk = Desk::with(gpu, laws, &text)?;
+        desk.resize(size);
         Ok(Self { desk, surface, config, probe: None, trouble })
     }
     /// What went wrong on the graphics card since this was asked last.
@@ -137,6 +138,7 @@ impl Engine {
     pub fn size(&mut self, w: u32, h: u32) {
         (self.config.width, self.config.height) = (w.max(1), h.max(1));
         self.surface.configure(&self.desk.gpu.device, &self.config);
+        self.desk.resize([self.config.width, self.config.height]);
         self.desk.done = false;
     }
     /// The next picture, if the card is ready and something would change.
