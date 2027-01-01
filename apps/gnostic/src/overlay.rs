@@ -1,6 +1,6 @@
 //! Marks drawn over the specimen: selection, bookmarks, measurements, the tracked minimum and the scale.
 use crate::session::{Mark, Session};
-use crate::style::{AMBER, DIM, TEXT, medium, regular};
+use crate::style::{AMBER, DIM, PALE, PLATE, TEXT, diamond, figures, medium, regular};
 use egui::{Align2, Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 use gnostic_navigation::scale_bar;
 use gnostic_observe::srgb8;
@@ -57,7 +57,8 @@ pub fn draw(session: &Session, painter: &Painter, area: Rect, free: Rect) {
         let x = area.left() + area.width() * d as f32;
         painter.vline(x, area.y_range(), Stroke::new(1.0, Color32::from_white_alpha(150)));
         let y = area.center().y;
-        painter.circle(pos2(x, y), 11.0, Color32::from_black_alpha(190), Stroke::new(1.0, TEXT));
+        let handle = Rect::from_center_size(pos2(x, y), vec2(22.0, 22.0));
+        painter.rect(handle, 0.0, PLATE, Stroke::new(1.0, TEXT), egui::StrokeKind::Inside);
         for side in [-1.0, 1.0] {
             let tip = pos2(x + side * 6.5, y);
             painter.line_segment([tip, tip + vec2(-side * 3.0, -3.0)], Stroke::new(1.2, TEXT));
@@ -84,8 +85,9 @@ impl Pen<'_> {
         self.area.contains(p)
     }
     fn dot(&self, at: Pos2) {
-        self.p.circle(at, 5.0, AMBER, Stroke::new(1.5, Color32::from_black_alpha(200)));
-        self.p.circle_stroke(at, 9.0, Stroke::new(1.5, AMBER));
+        self.p.add(diamond(at, 11.0, Color32::TRANSPARENT, Stroke::new(3.5, Color32::from_black_alpha(160))));
+        self.p.add(diamond(at, 11.0, Color32::TRANSPARENT, Stroke::new(1.5, AMBER)));
+        self.p.add(diamond(at, 6.0, AMBER, Stroke::new(1.5, Color32::from_black_alpha(200))));
     }
     /// Text on a dark plate, so it reads over bright rings. Keeps itself on screen.
     fn label(&self, at: Pos2, align: Align2, lines: &[(String, Color32)]) -> Rect {
@@ -93,7 +95,7 @@ impl Pen<'_> {
             .iter()
             .enumerate()
             .map(|(i, (t, c))| {
-                let font = if i == 0 { medium(14.0) } else { regular(13.0) };
+                let font = if i == 0 { medium(13.5) } else { regular(12.5) };
                 self.p.layout_no_wrap(t.clone(), font, *c)
             })
             .collect();
@@ -105,7 +107,7 @@ impl Pen<'_> {
             (keep.left() - r.left()).max(0.0) + (keep.right() - r.right()).min(0.0),
             (keep.top() - r.top()).max(0.0) + (keep.bottom() - r.bottom()).min(0.0),
         ));
-        self.p.rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(12, 11, 9, 215));
+        self.p.rect_filled(r, 0.0, PLATE);
         let mut y = r.top() + pad.y;
         for g in galleys {
             let h = g.size().y;
@@ -186,8 +188,9 @@ impl Pen<'_> {
                 self.p.add(Shape::line(self.circle(r), Stroke::new(1.0, AMBER.gamma_multiply(0.7))));
             }
             if self.shown(at) {
-                self.p.circle_stroke(at, 7.0, Stroke::new(3.5, Color32::from_black_alpha(160)));
-                self.p.circle_stroke(at, 7.0, Stroke::new(1.5, AMBER));
+                let shade = Stroke::new(3.5, Color32::from_black_alpha(160));
+                self.p.add(diamond(at, 9.0, Color32::TRANSPARENT, shade));
+                self.p.add(diamond(at, 9.0, Color32::TRANSPARENT, Stroke::new(1.5, AMBER)));
                 let title = on.map_or("Point on the plate".into(), ring_name);
                 let detail = format!("{} from centre, gap {}", radius(r, sel.blur), nm(s.film().gap(r)));
                 self.label(at + vec2(16.0, 0.0), Align2::LEFT_CENTER, &[(title, TEXT), (detail, DIM)]);
@@ -207,7 +210,14 @@ impl Pen<'_> {
             let x = self.area.left() + 20.0;
             let name = |y: f32, text: &str| {
                 if self.area.shrink(70.0).y_range().contains(y) {
-                    self.p.text(pos2(x, y), Align2::LEFT_CENTER, text, regular(13.0), DIM);
+                    crate::style::plate(
+                        self.p,
+                        pos2(x + 6.0, y),
+                        Align2::LEFT_CENTER,
+                        text.into(),
+                        regular(12.5),
+                        DIM,
+                    );
                 }
             };
             name(lens.y - 16.0, "Lens, glass");
@@ -287,7 +297,7 @@ impl Pen<'_> {
             let line = [foot, pos2(foot.x, top.y.min(foot.y - 4.0))];
             self.p.extend(Shape::dashed_line(&line, Stroke::new(1.5, AMBER), 5.0, 4.0));
             let at = pos2(foot.x, foot.y + 16.0);
-            self.label(at, Align2::CENTER_TOP, &[(format!("{} minimum", ring_name(order)), AMBER)]);
+            self.label(at, Align2::CENTER_TOP, &[(format!("{} minimum", ring_name(order)), PALE)]);
         } else {
             let left = step < 0.0;
             let (x, align, arrow) = if left {
@@ -298,7 +308,7 @@ impl Pen<'_> {
             let text = format!("{arrow}{} minimum", ring_name(order));
             let far = format!("{} away", show::length(step.abs(), 3));
             let y = self.area.center().y + 0.16 * self.area.height();
-            self.label(pos2(x, y), align, &[(text, AMBER), (far, DIM)]);
+            self.label(pos2(x, y), align, &[(text, PALE), (far, DIM)]);
         }
     }
 }
@@ -323,29 +333,38 @@ pub fn scale_and_key(session: &Session, p: &Painter, corner: Pos2) {
         _ => "on the plane through the centre",
     };
     let line = Stroke::new(1.5, TEXT);
-    let y = corner.y - 22.0;
-    p.hline(corner.x..=corner.x + width, y, line);
-    for x in [corner.x, corner.x + width] {
-        p.vline(x, y - 5.0..=y, line);
-    }
-    p.text(pos2(corner.x, y - 8.0), Align2::LEFT_BOTTOM, show::length(bar, 2), medium(14.0), TEXT);
+    let long = p.layout_no_wrap(show::length(bar, 2), figures(12.5), TEXT);
     let field = format!("Field {} wide, {plane}", show::length(v.field, 3));
-    p.text(pos2(corner.x, corner.y), Align2::LEFT_BOTTOM, field, regular(13.0), DIM);
+    let field = p.layout_no_wrap(field, regular(12.5), DIM);
+    let wide = field.size().x.max(width + 12.0 + long.size().x) + 20.0;
+    let back = Rect::from_min_max(corner - vec2(0.0, 48.0), corner + vec2(wide, 0.0));
+    p.rect_filled(back, 0.0, PLATE);
+    let (x, y) = (corner.x + 10.0, back.top() + 14.0);
+    p.hline(x..=x + width, y, line);
+    for x in [x, x + width] {
+        p.vline(x, y - 4.0..=y + 4.0, line);
+    }
+    p.galley(pos2(x + width + 12.0, y - 0.5 * long.size().y), long, TEXT);
+    p.galley(pos2(x, back.bottom() - 6.0 - field.size().y), field, DIM);
     if session.mode == Mode::Field {
         let (w, h) = (180.0, 10.0);
-        let r = Rect::from_min_size(pos2(corner.x, y - 74.0), vec2(w, h));
         let map = FIELD_MAP;
+        let name = p.layout_no_wrap(map.quantity.into(), regular(12.5), TEXT);
+        let size = vec2(name.size().x.max(w) + 20.0, 64.0);
+        let back = Rect::from_min_size(back.min - vec2(0.0, 72.0), size);
+        p.rect_filled(back, 0.0, PLATE);
+        let r = Rect::from_min_size(back.min + vec2(10.0, 27.0), vec2(w, h));
         for i in 0..90 {
             let t = (i as f64 + 0.5) / 90.0;
             let [cr, cg, cb] = srgb8(map.colour(map.range[0] + t * (map.range[1] - map.range[0])));
             let cell = Rect::from_min_size(r.min + vec2(i as f32 * w / 90.0, 0.0), vec2(w / 90.0 + 0.5, h));
             p.rect_filled(cell, 0.0, Color32::from_rgb(cr, cg, cb));
         }
-        p.text(r.left_top() - vec2(0.0, 5.0), Align2::LEFT_BOTTOM, map.quantity, regular(13.0), TEXT);
+        p.galley(back.min + vec2(10.0, 6.0), name, TEXT);
         for t in [0.0, 1.0 / map.range[1], 1.0] {
             let value = show::number(t * map.range[1], 3);
             let align = if t == 1.0 { Align2::RIGHT_TOP } else { Align2::LEFT_TOP };
-            p.text(pos2(r.left() + t as f32 * w, r.bottom() + 3.0), align, value, regular(13.0), DIM);
+            p.text(pos2(r.left() + t as f32 * w, r.bottom() + 4.0), align, value, figures(12.0), DIM);
         }
     }
 }

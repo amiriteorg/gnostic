@@ -1594,13 +1594,31 @@
   ],
   "items": [
     {
-      "name": "IBM Plex Sans",
+      "name": "Cormorant Garamond 4.002",
       "licence": "OFL-1.1",
-      "use_": "embedded in the interface, unmodified",
+      "use_": "titles of the interface, embedded unmodified; github.com/CatharsisFonts/Cormorant at v4.002",
       "files": [
-        "assets/fonts/IBMPlexSans-Regular.ttf",
-        "assets/fonts/IBMPlexSans-Medium.ttf",
-        "assets/fonts/OFL.txt"
+        "assets/fonts/CormorantGaramond-Regular.ttf",
+        "assets/fonts/CormorantGaramond-OFL.txt"
+      ]
+    },
+    {
+      "name": "Inter 4.1",
+      "licence": "OFL-1.1",
+      "use_": "text of the interface, embedded unmodified; github.com/rsms/inter, release v4.1",
+      "files": [
+        "assets/fonts/Inter-Regular.ttf",
+        "assets/fonts/Inter-Medium.ttf",
+        "assets/fonts/Inter-OFL.txt"
+      ]
+    },
+    {
+      "name": "DM Mono 1.000",
+      "licence": "OFL-1.1",
+      "use_": "figures in the interface, embedded unmodified; github.com/googlefonts/dm-mono at 57fadabf",
+      "files": [
+        "assets/fonts/DMMono-Regular.ttf",
+        "assets/fonts/DMMono-OFL.txt"
       ]
     },
     {

@@ -1,4 +1,4 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/lockup-reverse.svg"><img src="assets/lockup-accent.svg" width="345" alt="Gnostic"></picture>
 
 # Gnostic, the instrument
 
@@ -38,10 +38,10 @@ It has been run on macOS with Apple Silicon and on Windows with an NVIDIA card. 
 - `bench/` holds a report for every claim, with the numbers, the pictures and what is still open.
 - `docs/` holds the guide and the three work orders the instrument is built from.
 
-`tools/pass.sh` runs every check and records the result. In the [last full run](bench/pass/20261231T0436Z-9b0ed0f9fa5a/TABLE.md) all 622 measured values kept their limits and all 187 unit tests passed.
+`tools/pass.sh` runs every check and records the result. In the [last full run](bench/pass/20270101T0011Z-6c7202c567fc/TABLE.md) all 622 measured values kept their limits and all 191 unit tests passed.
 
 ## License
 
-[MIT](LICENSE), copyright Apostate Research. IBM Plex Sans in `assets/fonts/` is under the SIL Open Font License, included beside it. The outside programs used for comparison are not part of this repository.
+[MIT](LICENSE), copyright Apostate Research. Cormorant Garamond, Inter and DM Mono in `assets/fonts/` are under the SIL Open Font License, included beside each. The outside programs used for comparison are not part of this repository.
 
 Created in [T3 Code](https://t3.codes).

@@ -1,5 +1,5 @@
 //! Curves of recorded values with a playhead. One axis each, thin lines, names at the line ends.
-use crate::style::{AMBER, DIM, PANEL, RULE, TEXT, medium, regular};
+use crate::style::{AMBER, DIM, EDGE, PALE, PANEL, RULE, TEXT, diamond, figures, medium, regular, square};
 use egui::{Align2, Color32, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 /// Told apart by people with any kind of colour vision on the panel's background, checked by calculation.
@@ -60,7 +60,7 @@ impl Chart<'_> {
         let (rect, r) = ui.allocate_exact_size(vec2(wide, self.height), Sense::click_and_drag());
         let p = ui.painter().clone();
         let title = format!("{}, {}", self.title, self.unit);
-        p.text(rect.left_top(), Align2::LEFT_TOP, title, medium(14.0), TEXT);
+        p.text(rect.left_top(), Align2::LEFT_TOP, title, medium(13.0), TEXT);
         let (mut low, mut high) = (f64::MAX, f64::MIN);
         for v in lines.iter().flat_map(|l| &l.points) {
             (low, high) = (low.min(v.1), high.max(v.1));
@@ -86,15 +86,18 @@ impl Chart<'_> {
         let x = |v: f64| plot.left() + ((v - from) / (to - from)) as f32 * plot.width();
         let y = |v: f64| plot.bottom() - ((v - low) / (high - low)) as f32 * plot.height();
         for v in &marks {
-            p.hline(plot.x_range(), y(*v), Stroke::new(1.0, Color32::from_rgb(0x2a, 0x27, 0x22)));
-            p.text(pos2(plot.left() - 7.0, y(*v)), Align2::RIGHT_CENTER, label(*v), regular(12.0), DIM);
+            p.hline(plot.x_range(), y(*v), Stroke::new(1.0, RULE));
+            p.text(pos2(plot.left() - 7.0, y(*v)), Align2::RIGHT_CENTER, label(*v), figures(11.5), DIM);
         }
         for v in ticks(from, to) {
-            p.text(pos2(x(v), plot.bottom() + 4.0), Align2::CENTER_TOP, (self.place)(v), regular(12.0), DIM);
+            p.text(pos2(x(v), plot.bottom() + 4.0), Align2::CENTER_TOP, (self.place)(v), figures(11.5), DIM);
         }
         if let Some([a, b]) = self.repeat {
             let part = Rect::from_x_y_ranges(x(a)..=x(b), plot.y_range());
-            p.rect_filled(part, 0.0, Color32::from_rgba_unmultiplied(255, 178, 36, 22));
+            p.rect_filled(part, 0.0, AMBER.gamma_multiply(0.14));
+            for end in [part.left(), part.right()] {
+                p.vline(end, plot.y_range(), Stroke::new(1.0, AMBER.gamma_multiply(0.7)));
+            }
         }
         let mut ends: Vec<(f32, &Line)> = vec![];
         for l in lines {
@@ -118,23 +121,27 @@ impl Chart<'_> {
             let here = want.min(room).max(above + 15.0);
             above = here;
             let side = pos2(plot.right() + 6.0, here);
-            p.circle_filled(side + vec2(2.0, 0.0), 3.0, l.colour);
+            if !l.name.is_empty() {
+                p.add(square(side + vec2(2.0, 0.0), 6.0, l.colour));
+            }
             p.text(side + vec2(9.0, 0.0), Align2::LEFT_CENTER, l.name, regular(12.5), TEXT);
         }
         for d in self.dots {
-            p.circle(pos2(x(*d), plot.bottom()), 3.5, PANEL, Stroke::new(1.5, DIM));
+            p.add(diamond(pos2(x(*d), plot.bottom()), 5.0, PANEL, Stroke::new(1.5, DIM)));
         }
         if let Some(t) = self.playhead {
-            p.vline(x(t), plot.y_range(), Stroke::new(1.5, AMBER));
+            p.vline(x(t), plot.y_range(), Stroke::new(1.5, PALE));
+            p.add(diamond(pos2(x(t), plot.top()), 5.0, AMBER, Stroke::NONE));
         }
         let back = |q: Pos2| from + ((q.x - plot.left()) / plot.width()).clamp(0.0, 1.0) as f64 * (to - from);
         if let Some(q) = r.hover_pos().filter(|q| plot.expand(6.0).contains(*q)) {
             let t = back(q);
-            p.vline(x(t), plot.y_range(), Stroke::new(1.0, RULE));
+            p.vline(x(t), plot.y_range(), Stroke::new(1.0, EDGE));
             let mut rows = vec![(None, (self.place)(t))];
             for l in lines {
                 if let Some(v) = at(&l.points, t) {
-                    p.circle(pos2(x(t), y(v)), 4.0, l.colour, Stroke::new(2.0, PANEL));
+                    p.add(square(pos2(x(t), y(v)), 11.0, PANEL));
+                    p.add(square(pos2(x(t), y(v)), 7.0, l.colour));
                     rows.push((Some(l.colour), format!("{v:.digits$} {}  {}", self.unit, l.name)));
                 }
             }
@@ -185,16 +192,16 @@ fn thin(points: &[(f64, f64)], to: impl Fn(&(f64, f64)) -> Pos2, plot: Rect) -> 
 }
 fn tip(ui: &Ui, id: &str, at: Pos2, inside: Rect, rows: &[(Option<Color32>, String)]) {
     let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, Id::unique(id)));
-    let laid: Vec<_> = rows.iter().map(|r| p.layout_no_wrap(r.1.clone(), regular(12.5), TEXT)).collect();
+    let laid: Vec<_> = rows.iter().map(|r| p.layout_no_wrap(r.1.clone(), figures(12.0), TEXT)).collect();
     let wide = laid.iter().map(|g| g.size().x).fold(0.0, f32::max) + 30.0;
     let size = vec2(wide, 17.0 * laid.len() as f32 + 12.0);
     let left = if at.x + size.x + 12.0 > inside.right() { at.x - size.x - 10.0 } else { at.x + 10.0 };
     let r = Rect::from_min_size(pos2(left, at.y), size);
-    p.rect(r, 4.0, Color32::from_rgb(0x1d, 0x1a, 0x16), Stroke::new(1.0, RULE), egui::StrokeKind::Outside);
+    p.rect(r, 0.0, PANEL, Stroke::new(1.0, EDGE), egui::StrokeKind::Outside);
     for (k, (g, row)) in laid.into_iter().zip(rows).enumerate() {
         let y = r.top() + 6.0 + 17.0 * k as f32;
         if let Some(c) = row.0 {
-            p.circle_filled(pos2(r.left() + 11.0, y + 8.0), 3.5, c);
+            p.add(square(pos2(r.left() + 11.0, y + 8.0), 7.0, c));
         }
         p.galley(pos2(r.left() + if row.0.is_some() { 21.0 } else { 9.0 }, y), g, TEXT);
     }

@@ -1,0 +1,2 @@
+    Checking gnostic v0.1.0 (<workspace>/apps/gnostic)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 2.11s

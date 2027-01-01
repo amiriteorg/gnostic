@@ -4,6 +4,7 @@ pub mod app;
 pub mod desk;
 pub mod gpu_check;
 mod host;
+mod mark;
 mod overlay;
 pub mod session;
 mod style;

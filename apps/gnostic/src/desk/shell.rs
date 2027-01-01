@@ -6,7 +6,7 @@ use super::{
     paint::{self, Painter},
     ui::{self, Ask, Controls},
 };
-use crate::style;
+use crate::{mark, style};
 use gnostic_reference::Camera;
 use gnostic_render::{Gpu, State};
 use std::{
@@ -400,7 +400,7 @@ enum Card {
 }
 /// The desk and what draws it.
 type Ready = (Desk, ManuallyDrop<Painter>);
-const TITLE: &str = "gnostic";
+const TITLE: &str = "Gnostic";
 const NO_CARD: &str = "the graphics card could not be opened";
 const NO_RUN: &str = "the run could not be read";
 const NO_DESK: &str = "the run could not be brought to the graphics card";
@@ -426,9 +426,11 @@ struct Front {
 impl Front {
     fn new(event_loop: &ActiveEventLoop, wake: &EventLoopProxy<()>, size: Size, aside: bool) -> Done<Self> {
         let look = Window::default_attributes().with_title(TITLE).with_active(!aside);
-        let look = look.with_inner_size(size);
+        let look = mark::sign(look.with_inner_size(size));
         let window =
             Arc::new(event_loop.create_window(look).map_err(|e| format!("no window could be opened: {e}"))?);
+        #[cfg(target_os = "macos")]
+        mark::dock();
         let began = Instant::now();
         let handle = Box::new(event_loop.owned_display_handle());
         let card = Card::Sought(beside(rouse(wake), NO_CARD, move || {
@@ -479,7 +481,7 @@ impl Front {
     fn speak(&self) {
         match self.card {
             Card::There(..) => self.window.request_redraw(),
-            _ => self.window.set_title("gnostic: opening the graphics card"),
+            _ => self.window.set_title("Gnostic: opening the graphics card"),
         }
     }
     fn frame(&mut self) {

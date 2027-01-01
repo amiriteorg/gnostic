@@ -33,6 +33,8 @@ serde_json = { workspace = true }
 wgpu = { workspace = true }
 web-time = { workspace = true }
 winit = { workspace = true }
+# Draws the mark from its vector file. The text of the interface goes through it too.
+vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 gnostic-board = { workspace = true }
@@ -45,10 +47,15 @@ gnostic-workers = { workspace = true }
 env_logger = { version = "0.11", default-features = false }
 pollster = { workspace = true }
 
+# For the icon in the Dock.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }
+
 # For the examples that ask the system when it got an input and when it showed a picture.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 block2 = "0.6"
-objc2 = "0.6"
 
 [target.'cfg(windows)'.dev-dependencies]
 windows = { version = "0.62", features = [

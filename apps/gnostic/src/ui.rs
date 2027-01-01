@@ -1,10 +1,13 @@
 //! Controls and gestures. Reads the session, returns `Command`s, and holds only what is open on screen.
 use crate::overlay::{self, change, nm, percent, radius, ring_name};
 use crate::session::{Command, Reading, Session};
-use crate::style::{AMBER, DIM, PANEL, RULE, TEXT, medium, regular};
+use crate::style::{
+    self, DIM, EDGE, MARK, Mark, PALE, PANEL, PLATE, Slide, TEXT, WARN, figures, lockup, medium, regular,
+    tick,
+};
 use egui::{
-    Align2, Area, Button, Color32, DragValue, Frame, Id, Key, Label, Margin, Order, PointerButton, Pos2,
-    Rect, Response, RichText, Sense, Slider, Stroke, Ui, pos2, vec2,
+    Align2, Area, Button, DragValue, Frame, Id, Key, Label, Margin, Order, PointerButton, Pos2, Rect,
+    Response, RichText, Sense, Stroke, Ui, pos2, vec2,
 };
 use gnostic_rings::{
     ASSUMPTIONS, Action,
@@ -176,26 +179,38 @@ impl Controls {
 
     /// Mode, evidence, state and time. Always visible. Returns where it ends.
     fn header(&mut self, ui: &Ui, session: &mut Session, area: Rect, narrow: bool, edge: f32) -> f32 {
-        let modes =
-            Area::new(Id::unique("modes")).order(Order::Middle).fixed_pos(area.min + vec2(edge - 6.0, 10.0));
+        // The mark, and the three views beside it or below it.
+        let corner = area.min + vec2(edge, 10.0);
+        let sign = Rect::from_min_size(corner, vec2(182.0, MARK + 16.0));
+        ui.painter().rect_filled(sign, 0.0, PLATE);
+        lockup(ui, corner + vec2(8.0, 8.0));
+        let at = if narrow { sign.left_bottom() } else { sign.right_top() };
+        let modes = Area::new(Id::unique("modes")).order(Order::Middle).fixed_pos(at);
+        let room = Margin::symmetric(8, if narrow { 0 } else { 12 });
         let shown = modes.show(ui.ctx(), |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                ui.spacing_mut().button_padding.x = 6.0;
-                for (mode, key) in [(Mode::Instrument, "1"), (Mode::Section, "2"), (Mode::Field, "3")] {
-                    let on = session.mode == mode;
-                    let r = self.word(ui, mode.label(), on).on_hover_text(match mode {
-                        Mode::Instrument => format!("What an ideal sensor would see from above. Key {key}"),
-                        Mode::Section => format!("Cut through the glass at the selected point. Key {key}"),
-                        Mode::Field => format!("Light between the surfaces, painted as data. Key {key}"),
-                    });
-                    if r.clicked() {
-                        session.apply(Command::Look(mode));
+            Frame::new().fill(PLATE).inner_margin(room).show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = 26.0;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 18.0;
+                    for (mode, key) in [(Mode::Instrument, "1"), (Mode::Section, "2"), (Mode::Field, "3")] {
+                        let on = session.mode == mode;
+                        let r = self.word(ui, mode.label(), on).on_hover_text(match mode {
+                            Mode::Instrument => {
+                                format!("What an ideal sensor would see from above. Key {key}")
+                            }
+                            Mode::Section => {
+                                format!("Cut through the glass at the selected point. Key {key}")
+                            }
+                            Mode::Field => format!("Light between the surfaces, painted as data. Key {key}"),
+                        });
+                        if r.clicked() {
+                            session.apply(Command::Look(mode));
+                        }
                     }
-                }
+                })
             });
         });
-        let mut y = shown.response.rect.bottom() + 2.0;
+        let mut y = shown.response.rect.bottom() + 6.0;
         let p = ui.painter();
         let state = session.state();
         let trying = session.is_trying();
@@ -206,29 +221,28 @@ impl Controls {
         } else {
             format!("Run {run}. Static state, no time axis.")
         };
-        let width = if narrow { area.width() - 2.0 * edge } else { 330.0f32.min(0.45 * area.width()) };
+        let width = if narrow { area.width() - 2.0 * edge - 16.0 } else { 330.0f32.min(0.45 * area.width()) };
         let put = |y: f32, text: String, font, colour| {
             let g = p.layout(text, font, colour, width);
-            let backing = Rect::from_min_size(pos2(area.left() + edge, y), g.size()).expand2(vec2(5.0, 2.0));
-            p.rect_filled(backing, 3.0, Color32::from_rgba_unmultiplied(12, 11, 9, 170));
-            let h = g.size().y;
-            p.galley(pos2(area.left() + edge, y), g, colour);
-            y + h
+            let back = Rect::from_min_size(pos2(area.left() + edge, y), g.size() + vec2(16.0, 6.0));
+            p.rect_filled(back, 0.0, PLATE);
+            p.galley(back.min + vec2(8.0, 3.0), g, colour);
+            back.bottom()
         };
         if narrow {
-            y = put(y, format!("{facts}. {time}"), regular(13.0), TEXT) + 3.0;
+            y = put(y, format!("{facts}. {time}"), regular(12.5), TEXT) + 3.0;
         }
-        y = put(y, evidence(session), regular(13.0), DIM);
+        y = put(y, evidence(session), regular(12.5), DIM);
         if !narrow {
-            let right = pos2(area.right() - edge, area.top() + 17.0);
-            let a = p.layout_no_wrap(facts, medium(14.0), TEXT);
-            let b = p.layout_no_wrap(time, regular(13.0), if trying { AMBER } else { DIM });
+            let right = pos2(area.right() - edge - 8.0, area.top() + 16.0);
+            let a = p.layout_no_wrap(facts, figures(13.0), TEXT);
+            let b = p.layout_no_wrap(time, regular(12.5), if trying { PALE } else { DIM });
             let w = a.size().x.max(b.size().x);
             let r = Rect::from_min_max(
-                pos2(right.x - w - 5.0, right.y - 2.0),
-                right + vec2(5.0, a.size().y + b.size().y + 4.0),
+                pos2(right.x - w - 8.0, right.y - 6.0),
+                right + vec2(8.0, a.size().y + b.size().y + 8.0),
             );
-            p.rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(12, 11, 9, 170));
+            p.rect_filled(r, 0.0, PLATE);
             p.galley(right - vec2(a.size().x, 0.0), a.clone(), TEXT);
             p.galley(right + vec2(-b.size().x, a.size().y + 2.0), b, TEXT);
         }
@@ -244,10 +258,10 @@ impl Controls {
             None => return,
         };
         let p = ui.painter();
-        let g = p.layout(text, medium(14.0), TEXT, area.width() - 40.0);
+        let g = p.layout(text, medium(13.5), TEXT, area.width() - 40.0);
         let y = if area.width() < 720.0 { floor - 78.0 } else { area.bottom() - 74.0 };
         let r = Align2::CENTER_BOTTOM.anchor_size(pos2(area.center().x, y), g.size());
-        p.rect(r.expand2(vec2(12.0, 7.0)), 4.0, PANEL, Stroke::new(1.0, RULE), egui::StrokeKind::Outside);
+        p.rect(r.expand2(vec2(12.0, 8.0)), 0.0, PANEL, Stroke::new(1.0, EDGE), egui::StrokeKind::Inside);
         p.galley(r.min, g, TEXT);
     }
 
@@ -255,19 +269,21 @@ impl Controls {
         let (align, at) = if narrow {
             (Align2::CENTER_BOTTOM, pos2(area.center().x, area.bottom() - 6.0))
         } else {
-            (Align2::RIGHT_BOTTOM, area.max - vec2(edge - 8.0, 12.0))
+            (Align2::RIGHT_BOTTOM, area.max - vec2(edge, 12.0))
         };
         let row = Area::new(Id::unique("tools")).order(Order::Middle).pivot(align).fixed_pos(at).show(
             ui.ctx(),
             |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    ui.spacing_mut().button_padding.x = if narrow { 6.0 } else { 9.0 };
-                    for (tool, name) in TOOLS {
-                        if self.word(ui, name, self.open == Some(tool)).clicked() {
-                            self.open = (self.open != Some(tool)).then_some(tool);
+                Frame::new().fill(PLATE).inner_margin(Margin::symmetric(14, 5)).show(ui, |ui| {
+                    ui.spacing_mut().interact_size.y = 26.0;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = if narrow { 12.0 } else { 18.0 };
+                        for (tool, name) in TOOLS {
+                            if self.word(ui, name, self.open == Some(tool)).clicked() {
+                                self.open = (self.open != Some(tool)).then_some(tool);
+                            }
                         }
-                    }
+                    })
                 });
             },
         );
@@ -279,11 +295,8 @@ impl Controls {
         let panel =
             Area::new(Id::unique("panel")).order(Order::Foreground).pivot(align).fixed_pos(pos2(x, bottom));
         panel.show(ui.ctx(), |ui| {
-            let frame = Frame::new()
-                .fill(PANEL)
-                .stroke(Stroke::new(1.0, RULE))
-                .corner_radius(6)
-                .inner_margin(Margin::same(16));
+            let frame =
+                Frame::new().fill(PANEL).stroke(Stroke::new(1.0, EDGE)).inner_margin(Margin::same(16));
             frame.show(ui, |ui| {
                 ui.set_width(width);
                 let tallest = (bottom - area.top() - 60.0).max(160.0);
@@ -315,7 +328,7 @@ impl Controls {
                 [112.0, 34.0],
                 Label::new(
                     RichText::new(current.map_or("No ring yet".into(), ring_name))
-                        .font(medium(17.0))
+                        .font(medium(15.0))
                         .color(TEXT),
                 ),
             );
@@ -347,7 +360,7 @@ impl Controls {
         for (i, m) in s.marks.iter().enumerate() {
             ui.horizontal(|ui| {
                 let [x, y, _] = m.bookmark.point.at;
-                ui.label(RichText::new(&m.bookmark.name).font(medium(14.0)).color(AMBER));
+                ui.label(RichText::new(&m.bookmark.name).font(medium(13.5)).color(PALE));
                 ui.label(RichText::new(format!("fixed at {}", radius(x.hypot(y), m.blur))).color(TEXT));
                 if self.small(ui, "Go").clicked() {
                     wanted = Some(Command::GoTo(i));
@@ -364,7 +377,7 @@ impl Controls {
         ui.separator();
         let mut on = s.tracked.is_some();
         let text = format!("Track {}", ring_name(order).to_lowercase());
-        let r = ui.checkbox(&mut on, RichText::new(text).color(TEXT));
+        let r = tick(ui, &mut on, &text);
         self.note("Track", &r);
         if r.changed() {
             s.apply(Command::Track(on));
@@ -410,14 +423,17 @@ impl Controls {
         let mut v = (now * 1e10).round() / 10.0;
         let mut last = None;
         ui.horizontal(|ui| {
-            let typed =
-                DragValue::new(&mut v).speed(step).suffix(" nm").max_decimals(1).update_while_editing(false);
+            let typed = DragValue::new(&mut v)
+                .speed(step)
+                .suffix(RichText::new(" nm").font(figures(13.0)))
+                .max_decimals(1)
+                .update_while_editing(false);
             let r = ui.add_sized([110.0, 34.0], typed);
             self.note("Value", &r);
             last = Some(r);
         });
         ui.spacing_mut().slider_width = ui.available_width() - 4.0;
-        let slider = ui.add(Slider::new(&mut v, range).show_value(false).step_by(step));
+        let slider = Slide { range, logarithmic: false, step, unit: None }.show(ui, &mut v);
         self.note("Slider", &slider);
         for r in [last.expect("drawn above"), slider] {
             if r.dragged() && r.changed() {
@@ -462,7 +478,7 @@ impl Controls {
 
     fn compare(&mut self, ui: &mut Ui, s: &mut Session, narrow: bool) {
         let mut on = s.divider.is_some();
-        let r = ui.checkbox(&mut on, RichText::new("Split the view, before and after").color(TEXT));
+        let r = tick(ui, &mut on, "Split the view, before and after");
         self.note("Split", &r);
         if r.changed() {
             s.apply(Command::Compare(on));
@@ -473,10 +489,11 @@ impl Controls {
         egui::Grid::new("runs").num_columns(6).spacing(vec2(if narrow { 9.0 } else { 16.0 }, 4.0)).show(
             ui,
             |ui| {
+                ui.spacing_mut().interact_size.y = 22.0;
                 let name = mark.as_ref().map_or("A".into(), |m| m.bookmark.name.clone());
                 let ring = order.map_or("Ring".into(), |m| format!("Ring {m}"));
                 for h in ["Run", "Lift", "Light", &format!("Gap at {name}"), "Reflects", &ring] {
-                    ui.label(RichText::new(h).size(13.0).color(DIM));
+                    ui.label(RichText::new(h).size(12.5).color(DIM));
                 }
                 ui.end_row();
                 for (i, run) in s.history.runs().iter().enumerate() {
@@ -500,7 +517,7 @@ impl Controls {
                         },
                     ];
                     for c in cells {
-                        ui.label(RichText::new(c).size(13.0).color(if shown { TEXT } else { DIM }));
+                        ui.label(RichText::new(c).font(figures(12.0)).color(if shown { TEXT } else { DIM }));
                     }
                     ui.end_row();
                 }
@@ -534,7 +551,7 @@ impl Controls {
         });
         match &self.receipt_note {
             Some(Ok(t)) => _ = ui.label(RichText::new(t).color(TEXT)),
-            Some(Err(t)) => _ = ui.label(RichText::new(t).color(Color32::from_rgb(0xff, 0x8a, 0x70))),
+            Some(Err(t)) => _ = ui.label(RichText::new(t).color(WARN)),
             None => {}
         }
     }
@@ -591,43 +608,32 @@ impl Controls {
 
     fn note(&mut self, name: &str, r: &Response) {
         self.places.push((name.to_owned(), r.rect));
-        if r.has_focus() {
-            let p = r.ctx.layer_painter(r.layer_id);
-            p.rect_stroke(r.rect.expand(1.0), 4.0, Stroke::new(1.5, AMBER), egui::StrokeKind::Outside);
-        }
     }
     /// A bare word that acts as a switch.
     fn word(&mut self, ui: &mut Ui, text: &str, on: bool) -> Response {
-        let look = RichText::new(text).font(if on { medium(14.0) } else { regular(14.0) });
-        let look = if on { look.color(TEXT) } else { look.color(DIM) };
-        let back = if on {
-            Color32::from_rgb(0x2c, 0x27, 0x20)
-        } else {
-            Color32::from_rgba_unmultiplied(12, 11, 9, 170)
-        };
-        let r = ui.add(Button::new(look).fill(back).stroke(Stroke::NONE));
+        let r = style::word(ui, text, medium(13.5), on, Mark::Below);
         self.note(text, &r);
         r
     }
     fn button(&mut self, ui: &mut Ui, text: &str) -> Response {
-        let r = ui.add(Button::new(RichText::new(text).font(medium(14.0)).color(TEXT)));
+        let r = ui.add(Button::new(RichText::new(text).font(medium(13.5))));
         self.note(text, &r);
         r
     }
     fn small(&mut self, ui: &mut Ui, text: &str) -> Response {
-        let r = ui.add(Button::new(RichText::new(text).size(13.0).color(TEXT)).min_size(vec2(0.0, 30.0)));
+        let r = ui.add(Button::new(RichText::new(text).font(regular(12.5))).min_size(vec2(0.0, 30.0)));
         self.note(text, &r);
         r
     }
     fn key(&mut self, ui: &mut Ui, text: &str, says: &str) -> Response {
-        let r = ui.add_sized([38.0, 34.0], Button::new(RichText::new(text).font(medium(17.0)).color(TEXT)));
+        let r = ui.add_sized([38.0, 34.0], Button::new(RichText::new(text).font(medium(17.0))));
         self.note(says, &r);
         r.on_hover_text(says)
     }
 }
 
 fn title(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(medium(15.0)).color(TEXT));
+    ui.label(RichText::new(text).font(style::title(23.0)).color(TEXT));
 }
 fn count(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
@@ -645,7 +651,7 @@ fn facts(ui: &mut Ui, rows: &[(&str, String)]) {
             ui.horizontal(|ui| {
                 ui.label(*name);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(value).color(TEXT));
+                    ui.label(RichText::new(value).font(figures(12.5)).color(TEXT));
                 });
             });
         }
@@ -746,11 +752,7 @@ fn inspector(ui: &Ui, s: &Session, at: Pos2, reading: Result<Reading, String>, a
     let corner = at + vec2(if left { -18.0 } else { 18.0 }, 0.0);
     let popup = Area::new(Id::unique("inspector")).order(Order::Tooltip).pivot(pivot).fixed_pos(corner);
     popup.interactable(false).show(ui.ctx(), |ui| {
-        let frame = Frame::new()
-            .fill(PANEL)
-            .stroke(Stroke::new(1.0, AMBER))
-            .corner_radius(6)
-            .inner_margin(Margin::same(14));
+        let frame = Frame::new().fill(PANEL).stroke(Stroke::new(1.0, PALE)).inner_margin(Margin::same(14));
         frame.show(ui, |ui| {
             ui.set_width(300.0f32.min(area.width() - 80.0));
             ui.spacing_mut().item_spacing.y = 5.0;

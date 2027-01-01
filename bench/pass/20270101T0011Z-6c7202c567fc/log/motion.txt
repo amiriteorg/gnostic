@@ -1,0 +1,52 @@
+pass  E05 clock of the graphics card frames without marks of their own                          0.000000 , limit 0.000000
+pass  E05 Chip and capacitors in motion luminance in motion over that at rest                      0.998041 , expected 1.000000 within 0.020000
+pass  E05 Chip and capacitors in motion flicker of blocks while the eye creeps, RMS                0.005543 , limit 0.020000
+pass  E05 Chip and capacitors in motion luminance while the eye turns over that at rest from the same place 1.001906 , expected 1.000000 within 0.020000
+pass  E05 Chip and capacitors in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 1.300689 L*, limit 5.000000
+pass  E05 Chip and capacitors in motion largest change of a block from frame to frame after the eye stopped 1.075034 L*, limit 5.000000
+pass  E05 Edge connector in motion luminance in motion over that at rest                      1.002023 , expected 1.000000 within 0.020000
+pass  E05 Edge connector in motion flicker of blocks while the eye creeps, RMS                0.003604 , limit 0.020000
+pass  E05 Edge connector in motion luminance while the eye turns over that at rest from the same place 1.008899 , expected 1.000000 within 0.020000
+pass  E05 Edge connector in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 1.423505 L*, limit 5.000000
+pass  E05 Edge connector in motion largest change of a block from frame to frame after the eye stopped 0.716907 L*, limit 5.000000
+pass  E05 Supply pad in motion luminance in motion over that at rest                      1.002770 , expected 1.000000 within 0.020000
+pass  E05 Supply pad in motion flicker of blocks while the eye creeps, RMS                0.003958 , limit 0.020000
+pass  E05 Supply pad in motion luminance while the eye turns over that at rest from the same place 1.005109 , expected 1.000000 within 0.020000
+pass  E05 Supply pad in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 1.330709 L*, limit 5.000000
+pass  E05 Supply pad in motion largest change of a block from frame to frame after the eye stopped 0.467986 L*, limit 5.000000
+pass  E05 Via in motion luminance in motion over that at rest                      1.001468 , expected 1.000000 within 0.020000
+pass  E05 Via in motion flicker of blocks while the eye creeps, RMS                0.003465 , limit 0.020000
+pass  E05 Via in motion luminance while the eye turns over that at rest from the same place 0.999575 , expected 1.000000 within 0.020000
+pass  E05 Via in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 1.520567 L*, limit 5.000000
+pass  E05 Via in motion largest change of a block from frame to frame after the eye stopped 1.068658 L*, limit 5.000000
+pass  E05 Board in motion luminance in motion over that at rest                      0.999840 , expected 1.000000 within 0.020000
+pass  E05 Board in motion flicker of blocks while the eye creeps, RMS                0.001765 , limit 0.020000
+pass  E05 Board in motion luminance while the eye turns over that at rest from the same place 0.990068 , expected 1.000000 within 0.020000
+pass  E05 Board in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 1.148129 L*, limit 5.000000
+pass  E05 Board in motion largest change of a block from frame to frame after the eye stopped 1.110756 L*, limit 5.000000
+pass  E05 Return plane from below in motion luminance in motion over that at rest                      0.998705 , expected 1.000000 within 0.020000
+pass  E05 Return plane from below in motion flicker of blocks while the eye creeps, RMS                0.001454 , limit 0.020000
+pass  E05 Return plane from below in motion luminance while the eye turns over that at rest from the same place 0.988482 , expected 1.000000 within 0.020000
+pass  E05 Return plane from below in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 1.174509 L*, limit 5.000000
+pass  E05 Return plane from below in motion largest change of a block from frame to frame after the eye stopped 0.916703 L*, limit 5.000000
+pass  E05 Package contact in motion luminance in motion over that at rest                      0.997028 , expected 1.000000 within 0.020000
+pass  E05 Package contact in motion flicker of blocks while the eye creeps, RMS                0.014914 , limit 0.020000
+pass  E05 Package contact in motion luminance while the eye turns over that at rest from the same place 0.995866 , expected 1.000000 within 0.020000
+pass  E05 Package contact in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 1.311423 L*, limit 5.000000
+pass  E05 Package contact in motion largest change of a block from frame to frame after the eye stopped 1.420141 L*, limit 5.000000
+pass  E05 Memory array in motion luminance in motion over that at rest                      1.000147 , expected 1.000000 within 0.020000
+pass  E05 Memory array in motion flicker of blocks while the eye creeps, RMS                0.001256 , limit 0.020000
+pass  E05 Memory array in motion luminance while the eye turns over that at rest from the same place 1.001737 , expected 1.000000 within 0.020000
+pass  E05 Memory array in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 0.408885 L*, limit 5.000000
+pass  E05 Memory array in motion largest change of a block from frame to frame after the eye stopped 0.524988 L*, limit 5.000000
+pass  E05 Memory array, 0.25 mm of it in motion luminance in motion over that at rest                      0.988075 , expected 1.000000 within 0.020000
+pass  E05 Memory array, 0.25 mm of it in motion flicker of blocks while the eye creeps, RMS                0.003592 , limit 0.020000
+pass  E05 Memory array, 0.25 mm of it in motion luminance while the eye turns over that at rest from the same place 0.994317 , expected 1.000000 within 0.020000
+pass  E05 Memory array, 0.25 mm of it in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 3.033263 L*, limit 5.000000
+pass  E05 Memory array, 0.25 mm of it in motion largest change of a block from frame to frame after the eye stopped 0.294008 L*, limit 5.000000
+pass  E05 Memory cell in motion luminance in motion over that at rest                      0.995304 , expected 1.000000 within 0.020000
+pass  E05 Memory cell in motion flicker of blocks while the eye creeps, RMS                0.007741 , limit 0.020000
+pass  E05 Memory cell in motion luminance while the eye turns over that at rest from the same place 1.008037 , expected 1.000000 within 0.020000
+pass  E05 Memory cell in motion specks and stripes in even areas while the eye turns, all but 1 in 1000 0.510005 L*, limit 5.000000
+pass  E05 Memory cell in motion largest change of a block from frame to frame after the eye stopped 1.843229 L*, limit 5.000000
+51 of 51 gates passed. Source 6c7202c5

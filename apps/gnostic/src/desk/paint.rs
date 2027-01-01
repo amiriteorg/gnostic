@@ -17,7 +17,7 @@ const AT_REST: f32 = 1.4;
 const PAGES: usize = 768;
 
 /// Where a window shows no picture yet.
-const NOTHING: wgpu::Color = wgpu::Color { r: 0.047, g: 0.043, b: 0.035, a: 1.0 };
+const NOTHING: wgpu::Color = wgpu::Color::BLACK;
 
 /// What is not there yet, for the window to say.
 #[derive(Clone, Debug, PartialEq)]

@@ -311,7 +311,7 @@ impl ApplicationHandler<Event> for App {
         if self.window.is_some() {
             return;
         }
-        let attributes = Window::default_attributes().with_title("gnostic");
+        let attributes = Window::default_attributes().with_title("Gnostic");
         #[cfg(target_arch = "wasm32")]
         let attributes = {
             use wasm_bindgen::JsCast;
@@ -320,7 +320,10 @@ impl ApplicationHandler<Event> for App {
             attributes.with_canvas(canvas.and_then(|c| c.dyn_into().ok()))
         };
         #[cfg(not(target_arch = "wasm32"))]
-        let attributes = attributes.with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0));
+        let attributes =
+            crate::mark::sign(attributes.with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0)));
+        #[cfg(target_os = "macos")]
+        crate::mark::dock();
         let window = match event_loop.create_window(attributes) {
             Ok(w) => Arc::new(w),
             Err(e) => {

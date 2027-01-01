@@ -1,0 +1,9 @@
+lowest at the pads: ngspice 0.925864 V after 9.501 ns, program 0.925864 V after 9.500 ns
+half the planes against the inductances around the pads: 1.0604 GHz, 48.78 swings in one cycle
+pass  lowest pad voltage off by, uV                                      0.0244, limit 2.0
+pass  pad voltage, largest difference over the cycle, uV                 1.7428, limit 100.0
+pass  die voltage, largest difference over the cycle, uV                 2.8721, limit 100.0
+pass  cell voltage, largest difference over the cycle, uV                3.5286, limit 100.0
+pass  ngspice ends where it began: volts off by, uV                      0.6764, limit 5.0
+pass  and amperes off by, mA                                             0.0018, limit 0.05
+6 of 6 gates passed

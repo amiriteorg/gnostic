@@ -5,10 +5,13 @@ use super::{
     paint::{PARTS, Waits, charge, heat},
     signal::{self, Row},
 };
-use crate::style::{AMBER, DIM, PANEL, RAISED, RULE, TEXT, medium, regular};
+use crate::style::{
+    self, AMBER, DIM, EDGE, MARK, Mark, PANEL, PLATE, RULE, Slide, TEXT, WARN, figures, lockup, medium,
+    regular, title,
+};
 use egui::{
     Align2, Area, Button, Color32, Frame, Id, Key, Label, Margin, Order, Rect, Response, RichText, Sense,
-    Slider, Stroke, Ui, UiBuilder, pos2, vec2,
+    Stroke, Ui, UiBuilder, pos2, vec2,
 };
 use gnostic_board::{
     dress::{note, note_electrons},
@@ -199,9 +202,15 @@ pub struct Controls {
     dragged: bool,
 }
 
-const BACK: Color32 = Color32::from_rgba_unmultiplied_const(12, 11, 9, 190);
-/// From the time bar to the upper edge of the scale bar above it.
-const SCALE: f32 = 42.0;
+/// From the edge of the window to what stands beside it.
+const SIDE: f32 = 14.0;
+/// From the time bar to what stands above it.
+const GAP: f32 = 10.0;
+/// Height of the scale bar.
+const SCALE: f32 = 26.0;
+/// Where the plate at the top left begins, and how much room it leaves around what is on it.
+const CORNER: egui::Vec2 = vec2(SIDE, 10.0);
+const ROOM: egui::Vec2 = vec2(14.0, 12.0);
 
 impl Controls {
     pub fn show(&mut self, ui: &mut Ui, d: &mut Desk, samples: u32) {
@@ -222,13 +231,13 @@ impl Controls {
         let bar = self.time(ui, d, area);
         let head = self.head(ui, d, area);
         self.stops(ui, d, area, bar);
-        self.tools(ui, d, area, [head, bar]);
+        let tools = self.tools(ui, d, area, [head, bar]);
         if blank {
             return self.wait(ui, area, bar);
         }
-        let scale = scale_bar(ui, d, pos2(area.left() + 20.0, bar - 14.0));
+        let scale = scale_bar(ui, d, pos2(area.left() + SIDE, bar - GAP));
         self.places.push(("Scale bar".into(), scale));
-        self.notice(ui, d, area, bar);
+        self.notice(ui, d, area, [scale, tools]);
     }
     fn note(&mut self, name: &str, r: &Response) {
         // What is scrolled out of sight cannot be pressed.
@@ -237,13 +246,12 @@ impl Controls {
         }
     }
     fn word(&mut self, ui: &mut Ui, text: &str, on: bool) -> Response {
-        let colour = if on { AMBER } else { TEXT };
-        let r = ui.add(Button::new(RichText::new(text).font(medium(14.0)).color(colour)).frame(false));
+        let r = style::word(ui, text, medium(13.5), on, Mark::Below);
         self.note(text, &r);
         r
     }
     fn button(&mut self, ui: &mut Ui, text: &str) -> Response {
-        let r = ui.add(Button::new(RichText::new(text).font(medium(14.0))));
+        let r = ui.add(Button::new(RichText::new(text).font(medium(13.5))));
         self.note(text, &r);
         r
     }
@@ -341,16 +349,16 @@ impl Controls {
     /// Run, observation and evidence, always there. Returns where it ends.
     fn head(&mut self, ui: &Ui, d: &mut Desk, area: Rect) -> f32 {
         let s = status(d);
-        let at = pos2(area.right() - 14.0, area.top() + 10.0);
+        let at = pos2(area.right() - SIDE, area.top() + CORNER.y);
         let head = Area::new(Id::unique("head")).order(Order::Middle).pivot(Align2::RIGHT_TOP).fixed_pos(at);
         let shown = head.show(ui.ctx(), |ui| {
-            Frame::new().fill(BACK).corner_radius(4).inner_margin(Margin::symmetric(9, 6)).show(ui, |ui| {
+            Frame::new().fill(PLATE).inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
                 ui.set_max_width(430.0);
                 ui.spacing_mut().item_spacing.y = 3.0;
                 ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                    ui.spacing_mut().interact_size.y = 24.0;
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 14.0;
-                        ui.spacing_mut().interact_size.y = 24.0;
+                        ui.spacing_mut().item_spacing.x = 18.0;
                         for (look, name, tip) in LOOKS.iter().rev() {
                             let r = self.word(ui, name, d.look == *look).on_hover_text(*tip);
                             if r.clicked() {
@@ -363,40 +371,54 @@ impl Controls {
                     });
                     if d.runs.len() > 1 {
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 14.0;
-                            ui.spacing_mut().interact_size.y = 24.0;
+                            ui.spacing_mut().item_spacing.x = 18.0;
                             for k in (0..d.runs.len()).rev() {
                                 let text = format!("{}, {}", d.runs[k].name, cooling(d.runs[k].film()));
-                                if self.word(ui, &text, d.shown == k).clicked() {
+                                let r = style::word(ui, &text, figures(12.5), d.shown == k, Mark::Below);
+                                self.note(&text, &r);
+                                if r.clicked() {
                                     d.shown = k;
                                 }
                             }
                         });
                     } else {
-                        ui.label(RichText::new(format!("Run {}", s.run)).font(regular(13.0)).color(TEXT));
+                        ui.add_space(2.0);
+                        ui.label(RichText::new(format!("Run {}", s.run)).font(figures(12.5)).color(TEXT));
                     }
+                    ui.add_space(2.0);
                     for text in [&s.observation, &s.source, &s.evidence] {
-                        ui.label(RichText::new(text).font(regular(12.5)).color(DIM));
+                        ui.label(RichText::new(text).font(regular(12.0)).color(DIM));
                     }
                 });
             });
         });
         // Below the panel, however many lines it has.
-        legend(ui, d, area, shown.response.rect.bottom() + 6.0);
+        legend(ui, d, area, shown.response.rect.bottom() + 8.0);
         self.places.push(("Header".into(), shown.response.rect));
         shown.response.rect.bottom()
     }
+    /// The mark, the nine stops, the places that were kept, and the card of what is picked.
     fn stops(&mut self, ui: &Ui, d: &mut Desk, area: Rect, bar: f32) {
-        let at = area.min + vec2(14.0, 10.0);
-        Area::new(Id::unique("stops")).order(Order::Middle).fixed_pos(at).show(ui.ctx(), |ui| {
-            Frame::new().fill(BACK).corner_radius(4).inner_margin(Margin::symmetric(4, 6)).show(ui, |ui| {
-                ui.set_width(270.0);
+        // A low window has less air, so that the card keeps its room.
+        let low = area.height() < 720.0;
+        let (high, air) = if low { (23.0, 8.0) } else { (27.0, 12.0) };
+        let place = Area::new(Id::unique("stops")).order(Order::Middle).fixed_pos(area.min + CORNER);
+        place.show(ui.ctx(), |ui| {
+            let room = Margin { left: ROOM.x as i8, right: ROOM.x as i8, top: ROOM.y as i8, bottom: 8 };
+            Frame::new().fill(PLATE).inner_margin(room).show(ui, |ui| {
+                ui.set_width(WIDE);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                ui.spacing_mut().button_padding = vec2(6.0, 3.0);
-                ui.spacing_mut().interact_size.y = 25.0;
+                ui.spacing_mut().button_padding = vec2(10.0, 3.0);
+                ui.spacing_mut().interact_size.y = high;
+                let (sign, _) = ui.allocate_exact_size(vec2(WIDE, MARK), Sense::hover());
+                lockup(ui, sign.min);
+                ui.add_space(air);
                 let names: Vec<&str> = d.stops().iter().map(|a| a.name).collect();
                 for (k, name) in names.into_iter().enumerate() {
-                    if self.word(ui, name, d.stop == Some(k)).clicked() {
+                    let r = style::word(ui, name, medium(13.5), d.stop == Some(k), Mark::Beside(WIDE));
+                    ui.painter().hline(r.rect.x_range(), r.rect.top(), Stroke::new(1.0, RULE));
+                    self.note(name, &r);
+                    if r.clicked() {
                         d.go(k);
                         if k > 0 {
                             d.pick_stop(k);
@@ -405,45 +427,53 @@ impl Controls {
                 }
                 for k in 0..d.bookmarks.len() {
                     let name = d.bookmarks[k].name.clone();
-                    let r =
-                        ui.add(Button::new(RichText::new(&name).font(regular(13.0)).color(DIM)).frame(false));
+                    let r = style::word(ui, &name, regular(12.0), false, Mark::Beside(WIDE));
+                    ui.painter().hline(r.rect.x_range(), r.rect.top(), Stroke::new(1.0, RULE));
                     self.note(&name, &r);
                     if r.clicked() {
                         d.recall(k);
                     }
                 }
                 if d.picked.is_some() {
-                    ui.add_space(6.0);
+                    ui.add_space(0.5 * air);
+                    // As the line around the part in the picture.
+                    let (line, _) = ui.allocate_exact_size(vec2(WIDE, 2.0), Sense::hover());
+                    ui.painter().rect_filled(line, 0.0, AMBER);
                     // Down to the scale bar and no further, less the margin of the frame.
-                    let left = (bar - SCALE - 8.0 - 6.0 - ui.next_widget_position().y).max(80.0);
-                    let room = egui::ScrollArea::vertical().max_height(left).min_scrolled_height(left);
-                    let shown = room.show(ui, |ui| self.card(ui, d));
-                    self.places.push(("Card".into(), shown.inner_rect));
+                    let end = bar - GAP - SCALE - 8.0 - 8.0;
+                    let left = (end - ui.next_widget_position().y).max(80.0);
+                    let shown = scrolled(ui, left, |ui| self.card(ui, d, if low { 6.0 } else { 10.0 }));
+                    self.places.push(("Card".into(), shown));
                 }
             });
         });
     }
     /// What was picked, what is known about it at the playhead, and last why it looks the way it does.
-    fn card(&mut self, ui: &mut Ui, d: &mut Desk) {
+    fn card(&mut self, ui: &mut Ui, d: &mut Desk, air: f32) {
         let Some(p) = d.picked else { return };
         let Some(e) = d.stage.entity(p.entity).cloned() else { return };
-        let frame =
-            Frame::new().stroke(Stroke::new(1.0, AMBER)).corner_radius(4).inner_margin(Margin::same(10));
         let small = |ui: &mut Ui, text: String, size: f32| {
             ui.add(Label::new(RichText::new(text).font(regular(size)).color(DIM)).wrap());
         };
-        frame.show(ui, |ui| {
-            ui.set_width(238.0);
+        ui.scope(|ui| {
+            ui.set_width(WIDE);
             ui.spacing_mut().item_spacing.y = 5.0;
-            let title = match p.cell {
-                Some([row, column]) => format!("{}, row {row}, column {column}", sentence(&e.name)),
+            ui.add_space(air - 5.0);
+            let (name, which) = match p.cell {
+                Some([row, column]) => (sentence(&e.name), Some(format!("row {row}, column {column}"))),
                 None if d.whole_array(p) => {
                     let n = d.stage.array.die.count;
-                    format!("Memory array, {} rows by {} columns", n[0], n[1])
+                    ("Memory array".into(), Some(format!("{} rows by {} columns", n[0], n[1])))
                 }
-                None => sentence(&e.name),
+                None => (sentence(&e.name), None),
             };
-            ui.add(Label::new(RichText::new(title).font(medium(15.0)).color(TEXT)).wrap());
+            // Words as a title, the marks of a part and what counts it as figures.
+            let mark = name.contains(|c: char| c.is_ascii_digit());
+            let font = if mark { figures(15.0) } else { title(23.0) };
+            ui.add(Label::new(RichText::new(name).font(font).color(TEXT)).wrap());
+            if let Some(which) = which {
+                ui.add(Label::new(RichText::new(which).font(figures(12.5)).color(TEXT)).wrap());
+            }
             let mut what = format!("{}. Shape from the {}.", sentence(e.kind), e.origin);
             if p.on_cut {
                 what += " Seen on the cut face.";
@@ -452,7 +482,7 @@ impl Controls {
             // Where a bit is, it comes before everything else.
             let bit = d.net() == Some(READ);
             if !bit {
-                small(ui, what.clone(), 12.5);
+                small(ui, what.clone(), 12.0);
             }
             rows(ui, &first);
             if bit && self.button(ui, "Go to the middle of the bit").clicked() {
@@ -468,24 +498,24 @@ impl Controls {
                             d.look = Look::Net;
                         }
                     }
-                    None => small(ui, format!("Net {net}"), 12.5),
+                    None => small(ui, format!("Net {net}"), 12.0),
                 }
             }
             rows(ui, &more);
             if bit {
-                small(ui, what, 12.5);
+                small(ui, what, 12.0);
             }
             // From here on only the look.
             if let Some(why) = seen_as(d, e.kind, &e.name, p.on_cut) {
-                small(ui, why.into(), 12.5);
+                small(ui, why.into(), 12.0);
             }
             if d.look == Look::Plain {
                 let extra = if d.by_electrons() { note_electrons(e.kind) } else { note(e.kind, &e.name) };
                 if let Some(extra) = extra {
-                    small(ui, format!("For the eye only: {extra}. No solver reads it."), 12.5);
+                    small(ui, format!("For the eye only: {extra}. No solver reads it."), 12.0);
                 }
                 if let Some(text) = surface(d, &p) {
-                    small(ui, text, 12.0);
+                    small(ui, text, 11.5);
                 }
             }
         });
@@ -494,11 +524,13 @@ impl Controls {
     /// The bar along the bottom. Returns its upper edge.
     fn time(&mut self, ui: &mut Ui, d: &mut Desk, area: Rect) -> f32 {
         let bar = Rect::from_min_max(pos2(area.left(), area.bottom() - BAR), area.max);
-        ui.painter().rect_filled(bar, 0.0, Color32::from_rgba_unmultiplied(12, 11, 9, 225));
+        ui.painter().rect_filled(bar, 0.0, Color32::from_black_alpha(235));
+        ui.painter().hline(bar.x_range(), bar.top(), Stroke::new(1.0, RULE));
         let inside = bar.shrink2(vec2(14.0, 8.0));
         ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
+                ui.spacing_mut().interact_size.y = 26.0;
                 let r = icon(ui, if d.clock.playing { Icon::Pause } else { Icon::Play });
                 self.note("Play", &r);
                 if r.on_hover_text("Play or pause. Space").clicked() {
@@ -530,28 +562,29 @@ impl Controls {
                     }
                 }
                 ui.add_space(8.0);
-                ui.label(RichText::new("Read at").color(DIM));
+                ui.label(RichText::new("Read at").font(regular(13.0)).color(DIM));
                 for k in 0..d.run().moments().len() {
                     let name = format!("{:.0} s", d.run().moments()[k].seconds);
-                    if self.word(ui, &name, d.clock.moment == k).clicked() {
+                    let r = style::word(ui, &name, figures(13.0), d.clock.moment == k, Mark::Below);
+                    self.note(&name, &r);
+                    if r.clicked() {
                         d.choose_moment(k);
                     }
                 }
                 ui.add_space(10.0);
-                ui.label(RichText::new(d.instant()).font(medium(14.0)).color(TEXT));
+                ui.label(RichText::new(d.instant()).font(figures(13.0)).color(TEXT));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().slider_width = 90.0;
-                    let mut rate = d.clock.rate;
-                    let slider = Slider::new(&mut rate, 0.01..=2.0).logarithmic(true).show_value(false);
-                    let r = ui.add(slider).on_hover_text("Speed, from a hundredth to double");
+                    let speed = Slide { range: 0.01..=2.0, logarithmic: true, step: 0.0, unit: None };
+                    let r =
+                        speed.show(ui, &mut d.clock.rate).on_hover_text("Speed, from a hundredth to double");
                     self.note("Speed", &r);
-                    d.clock.rate = rate;
                     let wide = ui.available_width();
                     let text = pace(d.clock.ratio());
                     let short = text.split(',').next().unwrap_or("").to_string();
                     let text = if wide > 380.0 { text } else { short };
                     if wide > 170.0 {
-                        ui.label(RichText::new(text).font(regular(13.0)).color(DIM));
+                        ui.label(RichText::new(text).font(regular(12.5)).color(DIM));
                     }
                 });
             });
@@ -560,15 +593,16 @@ impl Controls {
     }
 
     /// The row of tools, and the panel of the open one between the header and the time bar.
-    fn tools(&mut self, ui: &Ui, d: &mut Desk, area: Rect, [head, bar]: [f32; 2]) {
-        let at = pos2(area.right() - 14.0, bar - 10.0);
+    /// Returns where the row is.
+    fn tools(&mut self, ui: &Ui, d: &mut Desk, area: Rect, [head, bar]: [f32; 2]) -> Rect {
+        let at = pos2(area.right() - SIDE, bar - GAP);
         let row =
             Area::new(Id::unique("tools")).order(Order::Middle).pivot(Align2::RIGHT_BOTTOM).fixed_pos(at);
         let row = row.show(ui.ctx(), |ui| {
-            Frame::new().fill(BACK).corner_radius(4).inner_margin(Margin::symmetric(4, 2)).show(ui, |ui| {
+            Frame::new().fill(PLATE).inner_margin(Margin::symmetric(14, 5)).show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = 26.0;
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 16.0;
-                    ui.add_space(4.0);
+                    ui.spacing_mut().item_spacing.x = 18.0;
                     for (tool, name) in TOOLS {
                         let r = self.word(ui, name, self.open == Some(tool));
                         // Some tools share their name with a look.
@@ -577,12 +611,12 @@ impl Controls {
                             self.open = (self.open != Some(tool)).then_some(tool);
                         }
                     }
-                    ui.add_space(4.0);
                 });
             });
         });
-        let Some(tool) = self.open else { return };
-        let bottom = row.response.rect.top() - 8.0;
+        let row = row.response.rect;
+        let Some(tool) = self.open else { return row };
+        let bottom = row.top() - 8.0;
         let width = if matches!(tool, Tool::Read | Tool::Cooling) { 470.0 } else { 380.0f32 };
         let width = width.min(area.width() - 60.0);
         let panel = Area::new(Id::unique("panel"))
@@ -591,17 +625,14 @@ impl Controls {
             .pivot(Align2::RIGHT_BOTTOM)
             .fixed_pos(pos2(at.x, bottom));
         let shown = panel.show(ui.ctx(), |ui| {
-            let frame = Frame::new()
-                .fill(PANEL)
-                .stroke(Stroke::new(1.0, RULE))
-                .corner_radius(6)
-                .inner_margin(Margin::same(16));
+            let frame =
+                Frame::new().fill(PANEL).stroke(Stroke::new(1.0, EDGE)).inner_margin(Margin::same(16));
             frame.show(ui, |ui| {
                 ui.set_width(width);
                 // Less the frame's own margins.
                 let tallest = (bottom - head - 8.0 - 34.0).max(120.0);
                 ui.set_max_height(tallest);
-                egui::ScrollArea::vertical().max_height(tallest).show(ui, |ui| match tool {
+                scrolled(ui, tallest, |ui| match tool {
                     Tool::Read => self.reads(ui, d),
                     Tool::Heat => self.heat(ui, d),
                     Tool::Cooling => self.cooling(ui, d),
@@ -613,7 +644,8 @@ impl Controls {
             });
         });
         self.places.push(("Open panel".into(), shown.response.rect));
-        self.places.push(("Toolbar".into(), row.response.rect));
+        self.places.push(("Toolbar".into(), row));
+        row
     }
 
     fn reads(&mut self, ui: &mut Ui, d: &mut Desk) {
@@ -752,7 +784,8 @@ impl Controls {
         let first = d.runs[0].film();
         let mut film = self.film.unwrap_or(if first < 25.0 { 25.0 } else { 10.0 });
         ui.spacing_mut().slider_width = 250.0;
-        let r = ui.add(Slider::new(&mut film, 5.0..=100.0).logarithmic(true).step_by(1.0).suffix(" W/m²K"));
+        let slide = Slide { range: 5.0..=100.0, logarithmic: true, step: 1.0, unit: Some((" W/m²K", 0)) };
+        let r = ui.horizontal(|ui| slide.show(ui, &mut film)).inner;
         self.note("Film", &r);
         self.film = Some(film);
         para(
@@ -774,7 +807,7 @@ impl Controls {
                 ),
             );
             for line in job.says.iter().rev().take(3).rev() {
-                ui.label(RichText::new(line).font(regular(12.0)).color(DIM));
+                ui.label(RichText::new(line).font(figures(11.5)).color(DIM));
             }
             ui.ctx().request_repaint_after_secs(0.1);
         } else if ui
@@ -788,7 +821,7 @@ impl Controls {
         ui.add_space(8.0);
         let k = d.clock.moment.min(c.rows.len() - 1);
         let (a, b) = (&c.rows[k].a, &c.rows[k].b);
-        head(ui, &format!("The read at {:.0} s in both runs", a.seconds));
+        head(ui, "The same read in both runs");
         let lost = |m: &gnostic_experiments::timeline::Moment| 1000.0 - m.pad_least_v * 1e3;
         let rows = [
             ("Lowest voltage at the pad, below 1 V", lost(a), lost(b), "mV", 2),
@@ -801,20 +834,21 @@ impl Controls {
         egui::Grid::new("compare").num_columns(4).spacing(vec2(14.0, 6.0)).min_row_height(18.0).show(
             ui,
             |ui| {
-                ui.label("");
+                ui.label(
+                    RichText::new(format!("Read at {:.0} s", a.seconds)).font(figures(12.0)).color(TEXT),
+                );
                 for r in &d.runs {
-                    ui.label(RichText::new(&r.name).font(medium(13.0)).color(TEXT));
+                    ui.label(RichText::new(&r.name).font(figures(12.0)).color(TEXT));
                 }
-                ui.label(RichText::new("Change").font(medium(13.0)).color(TEXT));
+                ui.label(RichText::new("Change").font(figures(12.0)).color(TEXT));
                 ui.end_row();
                 for (name, a, b, unit, digits) in rows {
-                    ui.label(RichText::new(name).font(regular(13.0)).color(DIM));
+                    ui.label(RichText::new(name).font(regular(12.5)).color(DIM));
+                    let value = |t: String| RichText::new(t).font(figures(12.0)).color(TEXT);
                     for v in [a, b] {
-                        ui.label(
-                            RichText::new(format!("{v:.digits$} {unit}")).font(regular(13.0)).color(TEXT),
-                        );
+                        ui.label(value(format!("{v:.digits$} {unit}")));
                     }
-                    ui.label(RichText::new(format!("{:+.digits$}", b - a)).font(regular(13.0)).color(TEXT));
+                    ui.label(value(format!("{:+.digits$}", b - a)));
                     ui.end_row();
                 }
             },
@@ -832,10 +866,9 @@ impl Controls {
             lamp.turn = (lamp.turn + full).rem_euclid(2.0 * full) - full;
             let mut set = |ui: &mut Ui, text: &str, v: &mut f64, range, k: f64, unit| {
                 let mut shown = *v * k;
-                let r = ui.horizontal(|ui| {
-                    ui.add_sized([70.0, 20.0], Label::new(RichText::new(text).color(DIM)));
-                    ui.add(Slider::new(&mut shown, range).suffix(unit).fixed_decimals((k == 1.0) as usize))
-                });
+                let unit = Some((unit, (k == 1.0) as usize));
+                let slide = Slide { range, logarithmic: false, step: 0.0, unit };
+                let r = beside(ui, text, slide, &mut shown);
                 self.places.push((format!("{name} {text}"), r.inner.rect));
                 if r.inner.changed() {
                     *v = shown / k;
@@ -845,14 +878,10 @@ impl Controls {
             set(ui, "Height", &mut lamp.height, -85.0..=85.0, 180.0 / full, "°");
             set(ui, "Strength", &mut lamp.power, 0.0..=60.0, 1.0, "");
         }
-        ui.horizontal(|ui| {
-            ui.add_sized([70.0, 20.0], Label::new(RichText::new("Room").color(DIM)));
-            ui.add(Slider::new(&mut d.studio.glow, 0.0..=1.5));
-        });
-        ui.horizontal(|ui| {
-            ui.add_sized([70.0, 20.0], Label::new(RichText::new("Exposure").color(DIM)));
-            ui.add(Slider::new(&mut d.exposure, 0.25..=4.0).logarithmic(true));
-        });
+        ui.add_space(4.0);
+        let slide = |range, logarithmic| Slide { range, logarithmic, step: 0.0, unit: Some(("", 2)) };
+        beside(ui, "Room", slide(0.0..=1.5, false), &mut d.studio.glow);
+        beside(ui, "Exposure", slide(0.25..=4.0, true), &mut d.exposure);
         para(ui, "The lamps change the picture and nothing else. No value of the run depends on them.");
     }
     fn section(&mut self, ui: &mut Ui, d: &mut Desk) {
@@ -885,7 +914,7 @@ impl Controls {
                 if self.button(ui, "Shallower").clicked() {
                     d.move_cut(step);
                 }
-                ui.label(RichText::new(format!("by {}", metres(step))).color(DIM));
+                ui.label(RichText::new(format!("by {}", metres(step))).font(figures(12.5)).color(DIM));
             });
         }
         para(
@@ -909,7 +938,7 @@ impl Controls {
         });
         match &self.said {
             Some(Ok(path)) => para(ui, &format!("Saved {path}, and a file with the details beside it.")),
-            Some(Err(t)) => _ = ui.label(RichText::new(t).color(AMBER)),
+            Some(Err(t)) => _ = ui.label(RichText::new(format!("Not exported: {t}")).color(WARN)),
             None => {}
         }
     }
@@ -940,7 +969,7 @@ impl Controls {
         }
         instead(ui, area, bar, title, marks, lines);
     }
-    fn notice(&self, ui: &Ui, d: &Desk, area: Rect, bar: f32) {
+    fn notice(&self, ui: &Ui, d: &Desk, area: Rect, [scale, tools]: [Rect; 2]) {
         let hint = d.picked.is_none() && d.stop == Some(0) && self.open.is_none() && !d.flying();
         let text = match (&d.notice, &self.waits) {
             (Some(n), _) => n.clone(),
@@ -949,18 +978,42 @@ impl Controls {
             _ => return,
         };
         let p = ui.painter();
-        let g = p.layout(text, medium(14.0), TEXT, 460.0);
-        let r = Align2::CENTER_BOTTOM.anchor_size(pos2(area.center().x - 60.0, bar - 22.0), g.size());
-        p.rect(r.expand2(vec2(12.0, 7.0)), 4.0, PANEL, Stroke::new(1.0, RULE), egui::StrokeKind::Outside);
+        let g = p.layout(text, medium(13.5), TEXT, 460.0);
+        let around = vec2(12.0, 8.0);
+        // Between the scale and the tools, or above them if that is too narrow.
+        let free = tools.left() - scale.right() - 2.0 * GAP;
+        let fits = free >= g.size().x + 2.0 * around.x;
+        let x = if fits { 0.5 * (scale.right() + tools.left()) } else { area.center().x };
+        let y = if fits { scale.bottom() } else { tools.top() - GAP };
+        let r = Align2::CENTER_BOTTOM.anchor_size(pos2(x, y - around.y), g.size());
+        p.rect(r.expand2(around), 0.0, PANEL, Stroke::new(1.0, EDGE), egui::StrokeKind::Inside);
         p.galley(r.min, g, TEXT);
     }
 }
 
 /// Height of the bar along the bottom.
 const BAR: f32 = 52.0;
+/// Width of the list of stops and of the card below it.
+const WIDE: f32 = 250.0;
+/// Scrolls what is higher than `tallest`. The bar stands in the margin of the plate, beside the content and never on it.
+fn scrolled<R>(ui: &mut Ui, tallest: f32, content: impl FnOnce(&mut Ui) -> R) -> Rect {
+    let wide = ui.available_width();
+    let beside = Margin { right: -(ui.spacing().scroll.bar_width as i8), ..Margin::ZERO };
+    let room = egui::ScrollArea::vertical().max_height(tallest).min_scrolled_height(tallest);
+    let room = room.auto_shrink([false, true]);
+    let shown = Frame::new().outer_margin(beside).show(ui, |ui| {
+        room.show(ui, |ui| {
+            ui.set_max_width(wide);
+            content(ui)
+        })
+    });
+    shown.inner.inner_rect
+}
 /// What the window says before there is a run to show.
 pub fn reads(ui: &Ui) {
     let area = ui.max_rect();
+    // Where it will stay.
+    lockup(ui, area.min + CORNER + ROOM);
     let line = "Its log is checked and its curves are unpacked.";
     instead(ui, area, area.bottom() - BAR, "Reading the run", None, vec![line.into()]);
 }
@@ -968,7 +1021,7 @@ pub fn reads(ui: &Ui) {
 fn instead(ui: &Ui, area: Rect, bar: f32, title: &str, marks: Option<(usize, usize)>, lines: Vec<String>) {
     let p = ui.painter();
     let wide = 440f32.min(area.width() - 40.0);
-    let title = p.layout(title.into(), medium(20.0), TEXT, wide);
+    let title = p.layout(title.into(), style::title(36.0), TEXT, wide);
     let lines = lines.into_iter().zip([TEXT, DIM]).map(|(t, c)| p.layout(t, regular(14.0), c, wide));
     let lines: Vec<_> = lines.collect();
     let high = title.size().y + lines.iter().map(|g| 12.0 + g.size().y).sum::<f32>();
@@ -983,9 +1036,9 @@ fn instead(ui: &Ui, area: Rect, bar: f32, title: &str, marks: Option<(usize, usi
         for k in 0..of {
             let r = Rect::from_min_size(at + vec2(16.0 * k as f32, 0.0), vec2(11.0, 11.0));
             if k < ready {
-                p.rect_filled(r, 2.0, AMBER);
+                p.rect_filled(r, 0.0, AMBER);
             } else {
-                p.rect_stroke(r, 2.0, Stroke::new(1.0, DIM), egui::StrokeKind::Inside);
+                p.rect_stroke(r, 0.0, Stroke::new(1.0, DIM), egui::StrokeKind::Inside);
             }
         }
         at.y += 26.0;
@@ -1049,18 +1102,25 @@ pub fn sentence(s: &str) -> String {
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
 fn head(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(medium(15.0)).color(TEXT));
+    ui.label(RichText::new(text).font(title(23.0)).color(TEXT));
+}
+fn beside(ui: &mut Ui, name: &str, slide: Slide, value: &mut f64) -> egui::InnerResponse<Response> {
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(vec2(66.0, 26.0), Sense::hover());
+        ui.painter().text(r.left_center(), Align2::LEFT_CENTER, name, regular(12.5), DIM);
+        slide.show(ui, value)
+    })
 }
 fn para(ui: &mut Ui, text: &str) {
-    ui.add(Label::new(RichText::new(text).font(regular(13.0)).color(DIM)).wrap());
+    ui.add(Label::new(RichText::new(text).font(regular(12.5)).color(DIM)).wrap());
 }
 fn row(ui: &mut Ui, name: &str, value: &str) {
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 18.0;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(name).font(regular(13.0)).color(DIM));
+            ui.label(RichText::new(name).font(regular(12.5)).color(DIM));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(value).font(regular(13.0)).color(TEXT));
+                ui.label(RichText::new(value).font(figures(12.5)).color(TEXT));
             });
         });
     });
@@ -1139,13 +1199,13 @@ fn rows(ui: &mut Ui, all: &[Row]) {
     for (name, value, source) in all {
         ui.add_space(2.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(*name).font(regular(13.0)).color(DIM));
+            ui.label(RichText::new(*name).font(regular(12.5)).color(DIM));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(value).font(medium(14.0)).color(TEXT));
+                ui.label(RichText::new(value).font(figures(13.5)).color(TEXT));
             });
         });
         if !source.is_empty() {
-            ui.add(Label::new(RichText::new(source).font(regular(12.0)).color(DIM)).wrap());
+            ui.add(Label::new(RichText::new(source).font(regular(11.5)).color(DIM)).wrap());
         }
     }
 }
@@ -1196,28 +1256,24 @@ fn about(ui: &mut Ui, d: &Desk) {
 fn legend(ui: &Ui, d: &Desk, area: Rect, top: f32) {
     let p = ui.painter();
     let wide = 190.0;
-    let at = pos2(area.right() - 14.0 - wide - 14.0, top);
+    let at = pos2(area.right() - SIDE - wide - 20.0, top);
     match d.look {
         Look::Plain | Look::Net => return,
         Look::Parts => {
-            p.rect_filled(
-                Rect::from_min_size(at, vec2(wide + 14.0, 32.0 + 20.0 * PARTS.len() as f32)),
-                4.0,
-                BACK,
-            );
-            p.text(at + vec2(7.0, 6.0), Align2::LEFT_TOP, "Added colour", regular(12.5), DIM);
+            let high = 36.0 + 20.0 * PARTS.len() as f32;
+            p.rect_filled(Rect::from_min_size(at, vec2(wide + 20.0, high)), 0.0, PLATE);
+            p.text(at + vec2(10.0, 8.0), Align2::LEFT_TOP, "Added colour", regular(12.0), DIM);
             for (k, (name, colour)) in PARTS.iter().enumerate() {
-                let y = 28.0 + 20.0 * k as f32;
-                p.rect_filled(Rect::from_min_size(at + vec2(7.0, y + 2.0), vec2(12.0, 12.0)), 2.0, *colour);
-                p.text(at + vec2(27.0, y), Align2::LEFT_TOP, *name, regular(12.5), TEXT);
+                let y = 38.0 + 20.0 * k as f32;
+                p.add(style::square(at + vec2(16.0, y), 12.0, *colour));
+                p.text(at + vec2(30.0, y), Align2::LEFT_CENTER, *name, regular(12.5), TEXT);
             }
             return;
         }
         Look::Heat | Look::Cells => {}
     }
-    let r = Rect::from_min_size(at, vec2(wide + 14.0, 50.0));
-    p.rect_filled(r, 4.0, BACK);
-    let strip = Rect::from_min_size(at + vec2(7.0, 9.0), vec2(wide, 9.0));
+    p.rect_filled(Rect::from_min_size(at, vec2(wide + 20.0, 48.0)), 0.0, PLATE);
+    let strip = Rect::from_min_size(at + vec2(10.0, 10.0), vec2(wide, 9.0));
     let n = 48;
     for k in 0..n {
         let t = k as f64 / (n - 1) as f64;
@@ -1240,9 +1296,10 @@ fn legend(ui: &Ui, d: &Desk, area: Rect, top: f32) {
         (strip.center().x, Align2::CENTER_TOP, m),
         (strip.right(), Align2::RIGHT_TOP, b),
     ] {
-        p.text(pos2(x, strip.bottom() + 6.0), align, text, regular(12.5), TEXT);
+        p.text(pos2(x, strip.bottom() + 5.0), align, text, figures(12.0), TEXT);
     }
 }
+/// A length in the picture with its size, on a plate that begins at `at`, its lower left corner.
 fn scale_bar(ui: &Ui, d: &Desk, at: egui::Pos2) -> Rect {
     let point = d.orbit.pixel(d.width) * ui.ctx().pixels_per_point() as f64;
     let most = 150.0 * point;
@@ -1250,14 +1307,16 @@ fn scale_bar(ui: &Ui, d: &Desk, at: egui::Pos2) -> Rect {
     let long = ten * [5.0, 2.0, 1.0].into_iter().find(|m| m * ten <= most).unwrap_or(1.0);
     let wide = (long / point) as f32;
     let p = ui.painter();
-    let g = p.layout_no_wrap(format!("{} at the focus", metres(long)), regular(13.0), TEXT);
-    let back = Rect::from_min_max(at + vec2(-8.0, -28.0), at + vec2(wide.max(g.size().x) + 10.0, 5.0));
-    p.rect_filled(back, 4.0, BACK);
-    p.galley(at + vec2(0.0, -24.0), g, TEXT);
+    let g = p.layout_no_wrap(format!("{} at the focus", metres(long)), figures(12.5), TEXT);
+    let size = vec2(wide + g.size().x + 32.0, SCALE);
+    let back = Rect::from_min_size(pos2(at.x, at.y - SCALE), size);
+    p.rect_filled(back, 0.0, PLATE);
+    let (x, y) = (back.left() + 10.0, back.center().y);
     let s = Stroke::new(1.5, TEXT);
-    p.hline(at.x..=at.x + wide, at.y - 2.0, s);
-    p.vline(at.x, at.y - 5.0..=at.y + 1.0, s);
-    p.vline(at.x + wide, at.y - 5.0..=at.y + 1.0, s);
+    p.hline(x..=x + wide, y, s);
+    p.vline(x, y - 4.0..=y + 4.0, s);
+    p.vline(x + wide, y - 4.0..=y + 4.0, s);
+    p.galley(pos2(x + wide + 12.0, y - 0.5 * g.size().y), g, TEXT);
     back
 }
 /// The strip that every exported picture carries.
@@ -1276,18 +1335,19 @@ fn caption(ui: &Ui, d: &Desk, area: Rect, samples: u32) {
             if samples < 2 { "in motion, smoothed".into() } else { format!("{samples} samples per pixel") }
         ),
     ];
-    let bar = Rect::from_min_max(pos2(area.left(), area.bottom() - 46.0), area.max);
-    p.rect_filled(bar, 0.0, Color32::from_rgba_unmultiplied(12, 11, 9, 235));
-    for (k, t) in lines.iter().enumerate() {
-        p.text(
-            bar.min + vec2(14.0, 6.0 + 17.0 * k as f32),
-            Align2::LEFT_TOP,
-            t,
-            regular(12.5),
-            if k == 0 { TEXT } else { DIM },
-        );
+    let wide = area.width() - 2.0 * SIDE;
+    let lines = lines.into_iter().zip([TEXT, DIM]).map(|(t, c)| p.layout(t, regular(12.0), c, wide));
+    let lines: Vec<_> = lines.collect();
+    let high = lines.iter().map(|g| g.size().y + 3.0).sum::<f32>() + 13.0;
+    let bar = Rect::from_min_max(pos2(area.left(), area.bottom() - high), area.max);
+    p.rect_filled(bar, 0.0, Color32::from_black_alpha(235));
+    let mut at = bar.min + vec2(SIDE, 8.0);
+    for g in lines {
+        let step = g.size().y + 3.0;
+        p.galley(at, g, TEXT);
+        at.y += step;
     }
-    scale_bar(ui, d, pos2(area.left() + 20.0, bar.top() - 14.0));
+    scale_bar(ui, d, pos2(area.left() + SIDE, bar.top() - GAP));
     legend(ui, d, area, area.top() + 150.0);
 }
 
@@ -1301,8 +1361,14 @@ enum Icon {
 fn icon(ui: &mut Ui, what: Icon) -> Response {
     let (r, response) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
     let p = ui.painter();
-    let on = response.hovered();
-    p.rect_filled(r, 4.0, if on { Color32::from_rgb(0x36, 0x30, 0x28) } else { RAISED });
+    // Amber while the time runs, and while a button is held.
+    let on = matches!(what, Icon::Pause) || response.is_pointer_button_down_on();
+    let (fill, edge, ink) = match (on, response.hovered() || response.has_focus()) {
+        (true, _) => (AMBER, AMBER, Color32::BLACK),
+        (false, true) => (Color32::from_gray(0x2b), TEXT, TEXT),
+        (false, false) => (PANEL, EDGE, TEXT),
+    };
+    p.rect(r, 0.0, fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
     let c = r.center();
     let triangle = |x: f32, dir: f32, size: f32| {
         let q = vec![
@@ -1310,19 +1376,19 @@ fn icon(ui: &mut Ui, what: Icon) -> Response {
             pos2(x + dir * size, c.y),
             pos2(x - dir * size * 0.5, c.y + size),
         ];
-        egui::Shape::convex_polygon(q, TEXT, Stroke::NONE)
+        egui::Shape::convex_polygon(q, ink, Stroke::NONE)
     };
     let slab = |x: f32| Rect::from_center_size(pos2(x, c.y), vec2(3.0, 13.0));
     match what {
         Icon::Play => _ = p.add(triangle(c.x - 1.0, 1.0, 7.0)),
-        Icon::Pause => [c.x - 3.5, c.x + 3.5].iter().for_each(|x| _ = p.rect_filled(slab(*x), 0.0, TEXT)),
+        Icon::Pause => [c.x - 3.5, c.x + 3.5].iter().for_each(|x| _ = p.rect_filled(slab(*x), 0.0, ink)),
         Icon::Next => {
             p.add(triangle(c.x - 1.0, 1.0, 5.5));
-            p.rect_filled(slab(c.x + 6.5), 0.0, TEXT);
+            p.rect_filled(slab(c.x + 6.5), 0.0, ink);
         }
         Icon::Back => {
             p.add(triangle(c.x + 1.0, -1.0, 5.5));
-            p.rect_filled(slab(c.x - 6.5), 0.0, TEXT);
+            p.rect_filled(slab(c.x - 6.5), 0.0, ink);
         }
     }
     response

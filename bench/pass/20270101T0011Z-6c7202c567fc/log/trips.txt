@@ -1,0 +1,29 @@
+pass  E06 traversal  drift of the picked point, back outside                    4.3558e-5 px, limit 0.500000
+pass  E06 traversal  drift of the picked point, at the nearest place            4.3558e-5 px, limit 0.500000
+pass  E06 traversal  bookmark against the view it was made from                 0.000000 px, limit 0.000000
+pass  E06 traversal  trips that ended on another part                           0 , expected 0
+pass  E06 traversal  trips where the part under the pointer changed on the way in 0 , expected 0
+pass  E06 traversal  trips that did not reach the registered cell               0 , expected 0
+pass  E06 traversal  times a value of the run changed                           0 , expected 0
+pass  E06 traversal  trips with a brick that is not the state's own             0 , expected 0
+pass  E06 traversal  trips on which the eye went inside the plated hole         50.000000 , at least 50.000000
+pass  E06 traversal  growth of the process from trip 10 to trip 100             -98.390625 MB, limit 64.000000
+pass  E06 traversal  the run on disk is still the same                          yes
+pass  E06 traversal  requests given up when the eye left                        11.000000 , at least 1.000000
+pass  E06 traversal  given up bricks that were kept                             0 , expected 0
+pass  E06 traversal  the same bricks come when the eye returns                  yes
+pass  E06 traversal  bricks evicted under a budget of 512 KiB                   8459.000000 , at least 1.000000
+pass  E06 traversal  most bytes held under that budget                          512.000000 KiB, limit 528.000000
+pass  E06 traversal  frames without any state to show                           0 , expected 0
+pass  E06 traversal  evicted bricks come back the same                          yes
+pass  E06 traversal  values after eviction                                      yes
+pass  E06 traversal  a view written down and read again                         yes
+pass  E06 traversal  resize: drift of the focus from the middle                 0.000000 px, limit 0.500000
+pass  E06 traversal  resize: pixels out of square                               2.2204e-16 , limit 1.0000e-9
+pass  E06 traversal  resize: sizes that lost the picture or the cell            0 , expected 0
+pass  E06 traversal  changes of level that were looked at                       3.000000 , at least 3.000000
+pass  E06 traversal  jump of luminance where the level of detail changes        5.5621e-5 , limit 0.020000
+pass  E06 traversal  the same in the worst of all blocks of 20x20 pixels        2.9206e-4 , limit 0.020000
+pass  E06 traversal  control: the worst block when levels do not blend          0.058548 , at least 0.020000
+pass  E06 traversal  the picture says that voltage is painted on                yes
+28 of 28 gates passed. Source 6c7202c5

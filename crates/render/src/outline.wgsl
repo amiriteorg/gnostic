@@ -135,5 +135,5 @@ fn outline(in: Tile) -> @location(0) vec4f {
     if any(vec2u(floor(p)) / 8u != in.tile) { return vec4f(0.0); }
     // As wide on the screen whatever the size of the picture.
     let scale = show.size.x / show.out.x;
-    return vec4f(1.0, 0.698, 0.141, line_at(p, 1.7 * scale, scale));
+    return vec4f(1.0, 0.675, 0.0, line_at(p, 1.7 * scale, scale));
 }
