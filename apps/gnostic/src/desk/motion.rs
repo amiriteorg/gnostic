@@ -58,6 +58,8 @@ pub struct Row {
     /// From frame to frame: the spread of a block's luminance, over all blocks and in the worst.
     pub flicker: f64,
     pub flicker_block: f64,
+    /// Largest change of a block's lightness from one of these frames to the next.
+    pub crept: f64,
     /// While the eye turns at the speed of a hand: luminance over that at rest from the same place, and the RMS
     /// difference of the blocks.
     pub turning: f64,
@@ -66,9 +68,40 @@ pub struct Row {
     /// L*, less what it does at rest. All but one place in a thousand stay below. Stripes and specks show here. The
     /// worst of [`THROWS`].
     pub specks: f64,
+    /// Largest change of a block's lightness from half-way through such a turn to its end, the least of [`THROWS`].
+    pub moved: f64,
     /// After it stopped: largest change of a block's lightness between one frame and the next, on the scale L* from 0
     /// to 100, on which a step of 1 is about the least that an eye can tell.
     pub stopping: f64,
+    /// As `moved`, in the turn just before that stop.
+    pub before: f64,
+    /// Turns and stops that this took: two if the first one showed nothing.
+    pub tries: u32,
+}
+/// What a turn and the stop after it changed in the picture: `before` and `stopping` of a [`Row`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stop {
+    before: f64,
+    after: f64,
+}
+impl Stop {
+    /// Why this says nothing. Every new picture has new noise, so without any change there was none.
+    fn still(self) -> Option<&'static str> {
+        match self {
+            Self { before: 0.0, .. } => Some("the picture never changed while the eye was moving"),
+            Self { after: 0.0, .. } => Some("the picture never changed after the eye stopped"),
+            _ => None,
+        }
+    }
+    /// On a busy machine the first picture at rest can take longer than the check looks. So there is one more try, but
+    /// only if nothing was measured, never because of what was.
+    fn or(self, again: impl FnOnce() -> Done<Self>) -> Done<(Self, u32)> {
+        if self.still().is_none() { Ok((self, 1)) } else { Ok((again()?, 2)) }
+    }
+}
+/// Largest change of a block's lightness between two pictures.
+fn change(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(a, b)| (lightness(*a) - lightness(*b)).abs()).fold(0.0, f64::max)
 }
 fn lightness(y: f64) -> f64 {
     if y > 0.008856 { 116.0 * y.cbrt() - 16.0 } else { 903.3 * y }
@@ -102,7 +135,7 @@ fn marks(h: &mut Film) -> Done<Option<Gate>> {
     h.desk.go(BOARD);
     h.desk.land();
     let all = h.stream(TIMED, CREEP)?;
-    let missing = all.done.len().saturating_sub(all.laps.len());
+    let missing = TIMED.saturating_sub(all.laps.len().min(all.done.len()));
     let twice = all.laps.windows(2).filter(|w| w[1].began <= w[0].began).count();
     // Both lists begin with the first frame, so without gaps they belong together.
     let pairs = all.laps.iter().zip(&all.done).filter(|_| missing == 0);
@@ -128,6 +161,33 @@ pub fn verify(h: &mut Film, out: &Path, only: Option<usize>) -> Done<(Vec<Row>, 
     let grid: Vec<[usize; 2]> = (0..(high as usize - CAPTION) / FINE)
         .flat_map(|y| (0..w as usize / FINE).map(move |x| [x, y]))
         .collect();
+    let blocks = |h: &mut Film| Ok::<_, String>(luminance(&h.picture()?, w as usize, BLOCK, &all));
+    // The eye turns at the speed of a hand. What changed in the second half of that?
+    let turn = |h: &mut Film, from: f64| -> Done<f64> {
+        let mut half = vec![];
+        for k in 1..=2 * FRAMES {
+            h.desk().orbit.turn = from + k as f64 * TURN;
+            h.step(vec![])?;
+            if k == FRAMES {
+                half = blocks(h)?;
+            }
+        }
+        Ok(change(&half, &blocks(h)?))
+    };
+    // It stays where it is. The largest change from one frame to the next?
+    let stay = |h: &mut Film, file: &str| -> Done<f64> {
+        let (mut last, mut most) = (blocks(h)?, 0f64);
+        for n in 0..2 * FRAMES {
+            h.step(vec![])?;
+            let now = blocks(h)?;
+            most = most.max(change(&last, &now));
+            last = now;
+            if n == 8 {
+                h.save(&out.join(format!("stopped-{file}.png")))?;
+            }
+        }
+        Ok(most)
+    };
     let (mut rows, mut gates) = (vec![], vec![]);
     // The smallest that the window typically gets to on this machine; see bench/E05/window.
     h.painter().held = Some(4);
@@ -151,35 +211,23 @@ pub fn verify(h: &mut Film, out: &Path, only: Option<usize>) -> Done<(Vec<Row>, 
         for _ in 0..FRAMES {
             h.desk().orbit.turn += CREEP;
             h.step(vec![])?;
-            seen.push(luminance(&h.picture()?, w as usize, BLOCK, &all));
+            seen.push(blocks(h)?);
         }
         let (drawn, cost) = (h.painter().drawn, h.painter().view.cost());
         h.settle(REST)?;
-        let rest = luminance(&h.picture()?, w as usize, BLOCK, &all);
+        let rest = blocks(h)?;
         // The same from an eye that turns.
         let from = h.desk().orbit.turn;
-        let (mut last, mut small) = (vec![], vec![]);
+        let (mut moved, mut before, mut small) = (f64::MAX, 0.0, vec![]);
         for _ in 0..THROWS {
-            for k in 1..=2 * FRAMES {
-                h.desk().orbit.turn = from + k as f64 * TURN;
-                h.step(vec![])?;
-            }
-            let rgb = h.picture()?;
-            last = luminance(&rgb, w as usize, BLOCK, &all);
-            small.push(luminance(&rgb, w as usize, FINE, &grid));
+            before = turn(h, from)?;
+            moved = before.min(moved);
+            small.push(luminance(&h.picture()?, w as usize, FINE, &grid));
         }
         h.save(&out.join(format!("motion-{file}.png")))?;
-        let (turned, mut stopping) = (last.clone(), 0f64);
-        for n in 0..2 * FRAMES {
-            h.step(vec![])?;
-            let now = luminance(&h.picture()?, w as usize, BLOCK, &all);
-            let change = now.iter().zip(&last).map(|(a, b)| (lightness(*a) - lightness(*b)).abs());
-            stopping = change.fold(stopping, f64::max);
-            last = now;
-            if n == 8 {
-                h.save(&out.join(format!("stopped-{file}.png")))?;
-            }
-        }
+        let turned = blocks(h)?;
+        let stop = Stop { before, after: stay(h, file)? };
+        let (stop, tries) = stop.or(|| Ok(Stop { before: turn(h, from)?, after: stay(h, file)? }))?;
         for n in AT_REST {
             h.settle(n)?;
             h.save(&out.join(format!("after-{n}-{file}.png")))?;
@@ -205,16 +253,25 @@ pub fn verify(h: &mut Film, out: &Path, only: Option<usize>) -> Done<(Vec<Row>, 
             block: most(&mut mean.iter().zip(&rest).map(|(m, r)| (m / r - 1.0).abs())),
             flicker: (spread.iter().map(|s| s * s).sum::<f64>() / spread.len() as f64).sqrt(),
             flicker_block: most(&mut spread.iter().copied()),
+            crept: most(&mut seen.windows(2).map(|s| change(&s[0], &s[1]))),
             turning: sum(&turned) / sum(&there),
             turning_blocks: (off / all.len() as f64).sqrt() / (sum(&there) / all.len() as f64),
             specks: most(&mut small.iter().map(|s| specks(s, &small_there, w as usize / FINE))),
-            stopping,
+            moved,
+            stopping: stop.after,
+            before: stop.before,
+            tries,
         });
         h.controls().bare = false;
     }
     h.painter().held = None;
     gates.extend(marks(h)?);
-    for r in &rows {
+    gates.extend(judge(&rows));
+    Ok((rows, gates))
+}
+fn judge(rows: &[Row]) -> Vec<Gate> {
+    let mut gates = vec![];
+    for r in rows {
         let case = format!("E05 {} in motion", r.stop);
         let basis = format!(
             "{} frames, blocks of {BLOCK}x{BLOCK} pixels; drawn at {}x{}",
@@ -265,6 +322,83 @@ pub fn verify(h: &mut Film, out: &Path, only: Option<usize>) -> Done<(Vec<Row>, 
             r.stopping,
             &basis,
         ));
+        // What a picture that stood still would have got the best value for, in the order above.
+        let crept = (r.crept == 0.0).then_some("the picture never changed while the eye crept");
+        let turned = (r.moved == 0.0).then_some("the picture never changed while the eye turned");
+        let even = (r.specks == 0.0).then_some("no area is even");
+        let stop = Stop { before: r.before, after: r.stopping }.still();
+        let first = gates.len() - 5;
+        for (g, still) in gates[first..].iter_mut().zip([crept, crept, turned, turned.or(even), stop]) {
+            if r.tries > 1 && g.name.ends_with("the eye stopped") {
+                g.basis += "; second try, as nothing changed in the first";
+            }
+            if let Some(why) = still {
+                // Not a number never passes.
+                (g.actual, g.basis) = (f64::NAN, format!("not measured: {why}; {}", g.basis));
+            }
+        }
     }
-    Ok((rows, gates))
+    gates
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn row() -> Row {
+        let zero = [0; 2];
+        Row {
+            stop: "Via".into(),
+            drawn: zero,
+            cost: [0.0; 2],
+            whole: 1.0,
+            block: 0.0,
+            flicker: 0.003,
+            flicker_block: 0.0,
+            crept: 0.4,
+            turning: 1.0,
+            turning_blocks: 0.0,
+            specks: 1.5,
+            moved: 20.0,
+            stopping: 1.07,
+            before: 20.0,
+            tries: 1,
+        }
+    }
+    /// Which of the five gates hold.
+    fn held(r: Row) -> String {
+        judge(&[r]).iter().map(|g| if g.passed() { '+' } else { '-' }).collect()
+    }
+    #[test]
+    fn a_picture_that_stands_still_passes_nothing() {
+        assert_eq!(held(row()), "+++++");
+        let still = Row { crept: 0.0, specks: 0.0, moved: 0.0, stopping: 0.0, before: 0.0, ..row() };
+        for g in judge(std::slice::from_ref(&still)) {
+            assert!(g.actual.is_nan() && g.basis.starts_with("not measured: the picture never"), "{g:?}");
+        }
+        assert_eq!(held(still), "-----");
+        // Seen on a busy machine: all was well until the eye stopped, and then nothing new came.
+        assert_eq!(held(Row { stopping: 0.0, tries: 2, ..row() }), "++++-");
+        assert_eq!(held(Row { before: 0.0, tries: 2, ..row() }), "++++-");
+        assert_eq!(held(Row { crept: 0.0, ..row() }), "--+++");
+        assert_eq!(held(Row { moved: 0.0, ..row() }), "++--+");
+        assert_eq!(held(Row { specks: 0.0, ..row() }), "+++-+");
+        // The limit is where it was.
+        assert_eq!(
+            held(Row { stopping: 5.0, ..row() }) + &held(Row { stopping: 5.01, ..row() }),
+            "+++++++++-"
+        );
+    }
+    #[test]
+    fn only_what_was_not_measured_is_tried_again() {
+        let (good, bad) = (Stop { before: 20.0, after: 1.07 }, Stop { before: 20.0, after: 9.0 });
+        let still = Stop { before: 20.0, after: 0.0 };
+        assert_eq!(good.or(|| Err("again".into())), Ok((good, 1)));
+        assert_eq!(bad.or(|| Err("again".into())), Ok((bad, 1)));
+        assert_eq!(still.or(|| Ok(good)), Ok((good, 2)));
+        assert_eq!(Stop { before: 0.0, ..good }.or(|| Ok(bad)), Ok((bad, 2)));
+        assert_eq!(still.or(|| Ok(still)), Ok((still, 2)));
+        let said = judge(&[Row { tries: 2, ..row() }]);
+        assert!(said[4].passed() && said[4].basis.contains("second try"), "{said:?}");
+        assert!(said[..4].iter().all(|g| !g.basis.contains("second try")));
+    }
 }

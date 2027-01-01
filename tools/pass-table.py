@@ -85,7 +85,9 @@ for case, ticket in TICKET.items():
         good = holds(g)
         wrong += not good
         num = lambda v: f"{v:.6g}" if isinstance(v, (int, float)) else str(v)
-        md.append(f"| {g['name']} | {num(g['actual'])} {g['unit']} | {num(g['expected'])} | {rule} | {'ok' if good else 'FAILED'} |")
+        # Not a number is written as null: nothing was measured.
+        found = "not measured" if g["actual"] is None else f"{num(g['actual'])} {g['unit']}"
+        md.append(f"| {g['name']} | {found} | {num(g['expected'])} | {rule} | {'ok' if good else 'FAILED'} |")
     md.append("")
 md.append(f"Worked out again from value and rule by this script: {total - wrong} of {total} gates hold.\n")
 (out / "TABLE.md").write_text("\n".join(md))

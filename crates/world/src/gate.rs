@@ -89,6 +89,7 @@ impl fmt::Display for Gate {
             if v != 0.0 && !(1e-3..1e5).contains(&v.abs()) { format!("{v:.4e}") } else { format!("{v:.6}") }
         };
         match self.rule {
+            _ if a.is_nan() => write!(f, "not measured"),
             _ if self.unit == "yes" => write!(f, "{}", if a == 1.0 { "yes" } else { "no" }),
             Rule::Within(0.0) => write!(f, "{a} {u}, expected {e}"),
             Rule::Within(l) => write!(f, "{} {u}, expected {} within {}", n(a), n(e), n(l)),
