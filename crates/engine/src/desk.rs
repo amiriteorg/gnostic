@@ -4,7 +4,7 @@ use crate::{
     blob::{Basin, Blob},
     choir::{News, Swing},
     gpu::*,
-    heat::{FLAME, Grid, Torch, simple_step},
+    heat::{FLAME, Grid, LIT, Torch, simple_step},
     motion::{BENCH, Bump, Motion, Pull},
     shape::Solid,
     share::{Piece, Shared, Watch, conductance, squeezed},
@@ -14,7 +14,7 @@ use crate::{
 };
 use gnostic_matter::Material;
 use std::sync::{
-    Arc, Mutex,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicU32, Ordering::Relaxed},
 };
 use web_time::Instant;
@@ -36,6 +36,15 @@ pub struct Now {
     pub glow: f64,
     /// Share that its surface sends out of the heat that a black one would.
     pub shine: f64,
+}
+/// Where the eye is, and what window it has been fitted to.
+#[derive(Clone, Copy)]
+struct Seat {
+    target: V,
+    far: f64,
+    yaw: f64,
+    pitch: f64,
+    fitted: Option<[u32; 2]>,
 }
 /// A place on a body that somebody pointed at.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,6 +115,9 @@ pub struct Desk {
     heat: HeatPrograms,
     heater: Heater,
     eye: Eye,
+    /// The air, while somebody looks at it, and what works it out, made when it is first wanted.
+    air: Option<Air>,
+    airing: OnceLock<AirPrograms>,
     fetch: Fetch,
     state: Vec<[f32; 4]>,
     /// What bodies radiate at each other, and what they share where they lie close together.
@@ -178,6 +190,8 @@ pub struct Desk {
     grip: Option<(usize, V, f64)>,
     /// The window that everything was made to fit into, until somebody looks another way.
     fitted: Option<[u32; 2]>,
+    /// Where the eye was before it looked at the air.
+    seat: Option<Seat>,
     /// Shares of its height that something else covers, at the lower and at the upper end.
     covered: [f64; 2],
     /// Nothing changes any more and the picture is as good as it gets.
@@ -297,6 +311,7 @@ impl Desk {
             swung: false,
             grip: None,
             fitted: None,
+            seat: None,
             covered: [0.05; 2],
             done: false,
             gpu,
@@ -308,6 +323,8 @@ impl Desk {
             heat,
             heater,
             eye,
+            air: None,
+            airing: OnceLock::new(),
             fetch,
             world,
         };
@@ -384,6 +401,8 @@ impl Desk {
         self.eye.turn_to(&self.gpu, &self.world, &self.heater);
         self.glow = Glow::new(&self.gpu, &self.glows, &self.world, &self.heater, &self.eye);
         self.forget();
+        self.seat = None;
+        self.breathe();
         self.arrange();
         self.expect_ink();
         Ok(())
@@ -399,6 +418,9 @@ impl Desk {
     pub fn fit(&mut self) {
         let (mid, r) = self.world.extent();
         (self.target, self.far, self.yaw, self.pitch) = (mid, 3.9 * r, -0.36, 0.40);
+        if self.band == Band::Air {
+            self.yaw = 0.0;
+        }
         self.done = false;
         self.fitted = Some(self.window);
         // What must be seen: the corners of every body, and where it lands if it falls.
@@ -428,6 +450,26 @@ impl Desk {
         if all.is_empty() || self.window[0] == 0 {
             return;
         }
+        if self.band == Band::Air {
+            // And what rises from it.
+            let [lo, hi] = Air::space(&self.world);
+            let [x, y] = [0, 1].map(|k| 0.5 * (lo[k] + hi[k]));
+            // Cold air sinks, and nothing of it needs to be looked for high up.
+            let room = self.world.room;
+            let rises = self.world.bare || self.world.bodies.iter().any(|b| b.kelvin > room + 1.0);
+            // How much of the picture there is above what has to be in it: the air must not end there.
+            let [low, high] = self.covered;
+            let free = 0.8 * (1.0 - low - high);
+            let over = (1.0 - low + high - free) / (2.0 * free);
+            let part = if rises { 0.88 / (1.0 + over) } else { 0.45 };
+            all.push([x, y, lo[2] + part * (hi[2] - lo[2])]);
+            if self.world.bodies.iter().any(|b| b.kelvin < room - 1.0) {
+                all.push([x, y, lo[2]]);
+            }
+            if self.world.bare {
+                all.push([x, y, hi[2] - part * (hi[2] - lo[2])]);
+            }
+        }
         let tall = self.window[1] as f64 / self.window[0] as f64;
         for _ in 0..6 {
             let c = self.camera();
@@ -438,7 +480,7 @@ impl Desk {
             let mut ends = [f64::MAX, f64::MIN, f64::MAX, f64::MIN];
             for p in &all {
                 let q = sub(*p, c.eye);
-                let z = dot(q, into).max(0.1 * self.far);
+                let z = self.depth(dot(q, into)).max(0.1 * self.far);
                 for (k, v) in
                     [dot(q, right) / z / c.wide, dot(q, up) / z / c.wide / tall].into_iter().enumerate()
                 {
@@ -456,7 +498,9 @@ impl Desk {
     }
     fn arrange(&mut self) {
         let kev = if let Band::Xray(k) = self.band { k } else { 80.0 };
-        self.eye.place(&self.gpu, &self.world, &self.heater, self.section, kev);
+        // Nobody sees into things against the light.
+        let section = self.section.filter(|_| self.band != Band::Air);
+        self.eye.place(&self.gpu, &self.world, &self.heater, section, kev);
         self.done = false;
     }
     /// What swings now, for the laser.
@@ -481,7 +525,20 @@ impl Desk {
     }
     pub fn look_with(&mut self, band: Band) {
         let again = matches!((self.band, band), (Band::Xray(a), Band::Xray(b)) if a != b);
+        let other = (self.band == Band::Air) != (band == Band::Air);
         self.band = band;
+        if other {
+            self.breathe();
+            let Self { target, far, yaw, pitch, fitted, .. } = *self;
+            // The camera that sees air stands elsewhere; whoever comes back finds the eye where it was.
+            if let (Some(s), false) = (self.seat.take(), self.air.is_some()) {
+                (self.target, self.far, self.yaw, self.pitch, self.fitted) =
+                    (s.target, s.far, s.yaw, s.pitch, s.fitted);
+            } else {
+                self.fit();
+                self.seat = self.air.is_some().then_some(Seat { target, far, yaw, pitch, fitted });
+            }
+        }
         if band == Band::Laser {
             self.eye.warm_up(&self.gpu);
         }
@@ -499,9 +556,41 @@ impl Desk {
         self.arrange();
         self.eye.forget();
     }
+    /// The air is still when somebody begins to look at it.
+    fn breathe(&mut self) {
+        self.air = (self.band == Band::Air).then(|| {
+            let programs = self.airing.get_or_init(|| AirPrograms::new(&self.gpu));
+            Air::new(&self.gpu, programs, &self.world, &self.heater)
+        });
+        if self.air.is_some() {
+            self.eye.breathe(&self.gpu, self.air.as_ref());
+            self.eye.keen = self.keen();
+        }
+    }
+    /// How finely the blade has to stand for the hottest or coldest thing to show well: whoever photographs air sets it so.
+    fn keen(&self) -> f64 {
+        let room = self.world.room;
+        let all = self
+            .world
+            .bodies
+            .iter()
+            .zip(&self.now)
+            .flat_map(|(b, n)| if n.most > 0.0 { [n.least, n.most] } else { [b.kelvin; 2] });
+        (0.4 / all.map(|t| (1.0 - room / t).abs()).fold(1e-3, f64::max)).clamp(0.5, 6.0)
+    }
+    /// The air that somebody looks at.
+    pub fn air(&self) -> Option<&Air> {
+        self.air.as_ref()
+    }
+    /// How much smaller a picture shows something at this distance from the eye. Level light shows everything as large as in
+    /// the middle.
+    fn depth(&self, z: f64) -> f64 {
+        if self.band == Band::Air { self.far } else { z }
+    }
     pub fn camera(&self) -> Camera {
         let (s, c) = self.yaw.sin_cos();
-        let (z, flat) = self.pitch.sin_cos();
+        // The light that shows the air runs level, whatever the eye did before.
+        let (z, flat) = if self.band == Band::Air { (0.0, 1.0) } else { self.pitch.sin_cos() };
         // A lens of f/8 as on a small camera: near and far things are a little soft.
         let eye = mad(self.target, [s * flat, -c * flat, z], self.far);
         Camera { eye, target: self.target, wide: 0.30, lens: 0.0016 * self.far }
@@ -509,6 +598,7 @@ impl Desk {
     pub fn turn(&mut self, dx: f64, dy: f64) {
         self.yaw -= dx;
         self.fitted = None;
+        let dy = if self.band == Band::Air { 0.0 } else { dy };
         self.pitch = (self.pitch + dy).clamp(if self.world.bare { -1.5 } else { 0.03 }, 1.5);
         self.done = false;
     }
@@ -538,13 +628,11 @@ impl Desk {
         let right = unit(cross(into, [0.0, 0.0, 1.0]));
         let up = cross(right, into);
         let tall = self.window[1] as f64 / self.window[0].max(1) as f64;
-        (
-            c.eye,
-            unit(add(
-                into,
-                add(mul(right, c.wide * (2.0 * x - 1.0)), mul(up, c.wide * tall * (1.0 - 2.0 * y))),
-            )),
-        )
+        let aside = add(mul(right, c.wide * (2.0 * x - 1.0)), mul(up, c.wide * tall * (1.0 - 2.0 * y)));
+        if self.band == Band::Air {
+            return (mad(c.eye, aside, self.far), into);
+        }
+        (c.eye, unit(add(into, aside)))
     }
     pub fn pick(&self, x: f64, y: f64) -> Option<Spot> {
         let (o, d) = self.ray(x, y);
@@ -568,7 +656,7 @@ impl Desk {
         let clear = match self.band {
             Band::Light => self.eye.clear()[0],
             Band::Heat => self.eye.clear()[1],
-            Band::Xray(_) | Band::Laser => 0,
+            Band::Xray(_) | Band::Laser | Band::Air => 0,
         };
         let through =
             |i: usize| clear >> (i + 1) & 1 == 1 && (self.world.bodies[i].blob.is_some() || self.fast[i]);
@@ -709,8 +797,11 @@ impl Desk {
         let q = sub(p, c.eye);
         let z = dot(q, into);
         let tall = self.window[1] as f64 / self.window[0].max(1) as f64;
-        let free = point_at(&self.world, c.eye, unit(q), self.section).is_none_or(|h| h.2 > len(q) * 0.998);
+        let level = self.band == Band::Air;
+        let (from, way, far) = if level { (mad(p, into, -z), into, z) } else { (c.eye, unit(q), len(q)) };
+        let free = point_at(&self.world, from, way, self.section).is_none_or(|h| h.2 > far * 0.998);
         (z > 0.0).then(|| {
+            let z = self.depth(z);
             (0.5 + 0.5 * dot(q, right) / z / c.wide, 0.5 - 0.5 * dot(q, up) / z / c.wide / tall, free)
         })
     }
@@ -973,7 +1064,8 @@ impl Desk {
             let melt = b.part.material.melts().unwrap_or(f64::MAX);
             let mut n = Now { least: f64::MAX, ..Default::default() };
             let (mut all, mut bare) = (0.0, 0.0);
-            for (c, s) in f.grid.boxes.iter().zip(&self.state[f.first as usize..]) {
+            let torch = self.torch.as_ref().filter(|t| t.body == i).map(|t| (t, f.grid.lit(t)));
+            for (at, (c, s)) in f.grid.boxes.iter().zip(&self.state[f.first as usize..]).enumerate() {
                 // What flows may have left a box since its form was heard of.
                 if c.fill <= 0.0 || s[0] <= 0.0 {
                     continue;
@@ -984,10 +1076,15 @@ impl Desk {
                 n.mean += c.fill * t;
                 if c.bare > 0.0 {
                     let nm = s[2] as f64;
-                    let [all, glow, air] =
-                        [f.law.loss_under(nm, t), f.law.glow_under(nm, t), f.law.warmth(t)];
                     let way = 0.5 * c.fill * f.grid.volume() / c.bare;
-                    let part = c.bare * f.law.cooler(|t| f.law.loss_under(nm, t), t, way);
+                    let loss = |t: f64| f.law.loss_under(nm, t);
+                    let (t, part) = match &torch {
+                        Some((torch, lit)) if lit[at] > LIT => {
+                            (f.law.under(loss, |t| lit[at] * torch.fading(t), t, way), c.bare)
+                        }
+                        _ => (t, c.bare * f.law.cooler(loss, t, way)),
+                    };
+                    let [all, glow, air] = [loss(t), f.law.glow_under(nm, t), f.law.warmth(t)];
                     n.gives[0] += part * glow;
                     n.gives[1] += part * air;
                     n.gives[3] += part * (all - glow - air);
@@ -1026,7 +1123,8 @@ impl Desk {
         }
         let glows = self.now.iter().any(|n| n.most > 750.0);
         self.flicker = if glows && light > 0.0 { turned / light / passed } else { 0.0 };
-        // The scale follows slowly, so that colours keep their meaning.
+        // The blade and the scale follow slowly, so that greys and colours keep their meaning.
+        self.eye.keen += (self.keen() - self.eye.keen) * (1.0 - (-2.0 * passed).exp());
         let ends = self.colours();
         let wide = ends[1] - ends[0];
         for ((end, to), out) in self.scale.iter_mut().zip(ends).zip([-1.0, 1.0]) {
@@ -1672,7 +1770,7 @@ impl Desk {
             Band::Heat => {
                 self.drift.iter().map(|d| d / (self.scale[1] - self.scale[0]) * 3.0).fold(0.0, f64::max)
             }
-            Band::Xray(_) | Band::Laser => 0.0,
+            Band::Xray(_) | Band::Laser | Band::Air => 0.0,
         }
     }
     /// The next picture. Returns `false` when the one on the screen may stay.
@@ -1714,7 +1812,16 @@ impl Desk {
             m.still = 0.0;
         }
         let inks = |m: &Melt| m.ink.as_ref().is_some_and(Ink::stirs);
-        let flows = self.melts.iter().any(|m| self.flowing(m) || inks(m));
+        let flows = self.melts.iter().any(|m| self.flowing(m) || inks(m)) || self.air.is_some();
+        // What goes too far takes the air with it.
+        if self.air.as_ref().is_some_and(|a| {
+            self.world.bodies.iter().any(|b| b.blob.is_none() && !b.ghost && !a.holds(b.pose.at))
+        }) {
+            self.breathe();
+        }
+        if let Some(a) = &mut self.air {
+            a.hear();
+        }
         // Seconds that each of them has flowed on.
         let mut flowed = vec![0.0; self.melts.len()];
         if self.running && real > 0.0 && (self.warm || moves || flows) {
@@ -1741,6 +1848,9 @@ impl Desk {
             let slow = self.melts.iter().zip(&strides).filter_map(|(m, s)| s.map(|s| (s, m.toil() / s)));
             let (stride, toil) = slow.fold((f64::MAX, 0.0), |a, b| (a.0.min(b.0), a.1 + b.1));
             want = want.min(AHEAD * stride).min(room / toil.max(1e-9));
+            if let Some(a) = &self.air {
+                want = want.min(8.0 * a.stride()).min((room * a.stride() / a.toil()).max(a.stride()));
+            }
             let one = self.heater.reach(121).min(want).min(2.0);
             let mut gone = 0.0;
             if self.warm {
@@ -1865,6 +1975,21 @@ impl Desk {
         }
         let [inks, work] = self.tint(&flowed);
         worked += work;
+        let airy = self.air.is_some();
+        if let Some(a) = self.air.as_mut().filter(|_| self.time > before) {
+            let goes = self.moved || flowed.iter().any(|f| *f > 0.0);
+            let around = Around {
+                world: &self.world,
+                heater: &self.heater,
+                glow: &self.glow,
+                eye: &self.eye,
+                moves: goes.then(|| (0..self.world.bodies.len()).map(|i| self.motion.goes(i)).collect()),
+            };
+            let mut e = self.gpu.device.create_command_encoder(&Default::default());
+            worked += a.run(&self.gpu, &mut e, self.time - before, &around);
+            self.gpu.queue.submit([e.finish()]);
+            a.ask();
+        }
         // Where nothing moves and nothing cools time still goes on: what hangs there can be knocked on.
         if self.running && real > 0.0 && !moves {
             if !self.warm && !flows {
@@ -1877,6 +2002,7 @@ impl Desk {
         // The laser does not care for heat.
         let alive = if self.band == Band::Laser { self.swung } else { self.running && !steady && self.warm };
         let alive = alive || self.moved || creep.max(inks) > 0.0 || self.carry.is_some();
+        let alive = alive || airy && self.time > before;
         self.choose(worked);
         // Where nothing changes nobody minds a slower picture, but everybody sees a sharper one.
         let view = (self.yaw, self.pitch, self.far, self.target);
@@ -1885,6 +2011,9 @@ impl Desk {
         let mut share = SHARES[self.share];
         if self.calm > 0.35 {
             share = 1.0;
+            self.samples = 1;
+        }
+        if airy {
             self.samples = 1;
         }
         let full = [window[0] as f64, window[1] as f64];
@@ -1905,6 +2034,15 @@ impl Desk {
         // Ink has soft edges, and would rather be a little late than full of grain.
         let brief = brief.min((pixel / inks.max(1e-12) * self.samples as f64).max(24.0));
         memory = memory.min(4.0 * brief);
+        let (brief, stirs) = if !airy {
+            (brief, self.stirring())
+        } else if self.time > before {
+            // An outline that moves must not stay behind, not even for one picture.
+            memory = if self.moved { 0.0 } else { 3.0 };
+            (memory, [0.0, 0.0, 1.0, 1.0])
+        } else {
+            (1e5, [0.0; 4])
+        };
         let f = Frame {
             size,
             samples: self.samples,
@@ -1913,11 +2051,11 @@ impl Desk {
             memory: memory as f32,
             smooth: match self.band {
                 Band::Light => 5,
-                Band::Laser => 0,
+                Band::Laser | Band::Air => 0,
                 _ => 3,
             },
             moves: self.moved || brief < 200.0,
-            stirs: self.stirring(),
+            stirs,
             brief: brief as f32,
         };
         let camera = self.camera();

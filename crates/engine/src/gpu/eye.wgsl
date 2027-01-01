@@ -22,6 +22,8 @@ struct View {
   slab: vec4f, slab_n: vec4u,
   // Where the dye stands among the surfaces.
   dye: vec4u,
+  // The air that is worked out: its lower corner and how many of its cubes lie along a centimetre; how many there are.
+  air: vec4f, air_n: vec4u,
 }
 @group(0) @binding(0) var<uniform> V: View;
 @group(0) @binding(1) var<storage, read> sides: array<Side>;
@@ -38,6 +40,8 @@ struct View {
 @group(0) @binding(10) var<storage, read> laser: array<vec4f>;
 // Milligrams of dye in a litre of each inked liquid, one above the other.
 @group(0) @binding(11) var inks: texture_3d<f32>;
+// Speeds of the air, and last how much lighter it is than in the room.
+@group(0) @binding(12) var air: texture_3d<f32>;
 
 const WHOLE = false;
 // Whether there is any viewing film. What needs one is left out of the program otherwise: Windows' cards were up to a fifth
@@ -666,6 +670,62 @@ fn expose(@builtin(global_invocation_id) id: vec3u) {
   for (var s = 0u; s < V.samples; s++) { sum += through(V.eye, normalize(pixel(id.xy, roll().xy))); }
   fresh[at] = vec4f(vec3f(sum / f32(V.samples)), 0.0);
   seen[at] = vec4f(0.0, 0.0, FAR, -1.0);
+}
+
+// Light from a mirror runs level through the air, all of it the same way, and another mirror throws it together behind. There
+// a blade covers half of it. Air of uneven warmth bends light, and so more of it passes the blade, or less. Here `low` says
+// how much more for how much of a slope.
+fn lighter(p: vec3f) -> f32 {
+  return textureSampleLevel(air, soft, (p - V.air.xyz) * V.air.w / (vec3f(V.air_n.xyz) + 1.0), 0.0).w;
+}
+@compute @workgroup_size(8, 8)
+fn bend(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= V.size)) { return; }
+  let at = id.x + V.size.x * id.y;
+  seed = vec4u(id.xy, V.frame, 0u);
+  let d = V.into;
+  seen[at] = vec4f(0.0, 0.0, FAR, -1.0);
+  // What is solid lets none through: lenses and glasses throw it far past the second mirror.
+  var free = 0.0;
+  for (var i = 0u; i < 4u; i++) {
+    let r = (vec2f(vec2u(i & 1u, i >> 1u)) + roll().xy) * 0.5;
+    let p = (vec2f(id.xy) + r) / vec2f(V.size) * 2.0 - 1.0;
+    let o = V.eye + V.focus * (V.right * p.x - V.up * p.y);
+    if (V.bare == 0u && o.z < 0.0) { continue; }
+    if (nearest(o, d, FAR, NONE, NONE).side == NONE) { free += 0.25; }
+  }
+  var turned = 0.0;
+  if (free > 0.0 && V.air_n.w == 1u) {
+    let p = (vec2f(id.xy) + 0.5) / vec2f(V.size) * 2.0 - 1.0;
+    let o = V.eye + V.focus * (V.right * p.x - V.up * p.y);
+    let size = vec3f(V.air_n.xyz) / V.air.w;
+    let way = 1.0 / select(d, vec3f(1e-9), abs(d) < vec3f(1e-9));
+    let a = (V.air.xyz - o) * way;
+    let b = (V.air.xyz + size - o) * way;
+    let from_ = max(max(min(a.x, b.x), min(a.y, b.y)), min(a.z, b.z));
+    let to_ = min(min(max(a.x, b.x), max(a.y, b.y)), max(a.z, b.z));
+    if (to_ > from_) {
+      let steps = ceil((to_ - from_) * V.air.w);
+      let h = (to_ - from_) / steps;
+      let side = normalize(V.right) * 0.75 / V.air.w;
+      let begin = roll().x;
+      var sum = 0.0;
+      for (var i = 0.0; i < steps; i += 1.0) {
+        let q = o + d * (from_ + (i + begin) * h);
+        // Where the worked-out air ends nothing may seem to end.
+        let in_ = (q - V.air.xyz) * V.air.w;
+        let share = in_ / vec3f(V.air_n.xyz);
+        let close = min(share.xy, 1.0 - share.xy);
+        let ends = smoothstep(0.0, 0.16, min(close.x, close.y)) * smoothstep(0.0, 0.12, 1.0 - share.z);
+        sum += (lighter(q + side) - lighter(q - side)) * ends;
+      }
+      turned = V.low * sum * h * V.air.w / 1.5;
+    }
+  }
+  // In place of a blade, which would soon stop all of it or none, a filter that gets darker evenly: that way even what bends
+  // light far keeps its shades, and only what is solid is black.
+  let light = 0.04 + 0.94 / (1.0 + exp(0.98 - 5.4 * turned));
+  fresh[at] = vec4f(vec3f(light * free), 0.0);
 }
 
 @compute @workgroup_size(8, 8)

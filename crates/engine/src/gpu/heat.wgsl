@@ -91,11 +91,38 @@ fn cooler(c: u32, t: f32, nm: f32) -> f32 {
   let slope = (loses(t + 2.0, nm) - loses(t - 2.0, nm)) / (table(FLOW, t + 2.0) - table(FLOW, t - 2.0));
   return 1.0 / (1.0 + max(slope * way, 0.0));
 }
+// Under a torch the surface is hotter than the middle of its box. What it takes less what it loses, and less what goes on
+// into the box, all times the way there: 0 where it is as warm as it has to be.
+fn past(t: f32, way: f32, lit: f32, here: vec4f) -> f32 {
+  return (loses(t, here.z) - lit * fading(t)) * way + table(FLOW, t) - here.y;
+}
+fn fading(t: f32) -> f32 { return clamp(1.0 - (t - 293.0) * S.fades, 0.0, 1.0); }
+// W/m² that go on into the box where a torch brings `lit` to a cold surface: as `Law::under` in heat.rs.
+fn under(c: u32, lit: f32, here: vec4f) -> f32 {
+  let way = 0.5 / max(cells[c].bare * S.density, 1e-20);
+  var low = COLD;
+  var high = HOT;
+  if (past(here.x, way, lit, here) > 0.0) { high = here.x; } else { low = here.x; }
+  for (var i = 0; i < 12; i++) {
+    let t = 0.5 * (low + high);
+    if (past(t, way, lit, here) > 0.0) { high = t; } else { low = t; }
+  }
+  var t = 0.5 * (low + high);
+  for (var i = 0; i < 2; i++) {
+    let slope = past(t + 2.0, way, lit, here) - past(t - 2.0, way, lit, here);
+    t = clamp(t - 4.0 * past(t, way, lit, here) / max(slope, 1e-20), low - 2.0, high + 2.0);
+  }
+  // Where a little more warmth would take away much more heat, what goes on is known better from the way in.
+  let steep = (loses(t + 2.0, here.z) - loses(t - 2.0, here.z)) * way > table(FLOW, t + 2.0) - table(FLOW, t - 2.0);
+  return select(lit * fading(t) - loses(t, here.z), (table(FLOW, t) - here.y) / way, steep);
+}
 
 // As in share.rs.
 const SOAKED = 0.6;
 const LEAVES = 0.4;
 const NARROW = 5e3;
+// W/m² from which on a torch makes the surface hotter than what is under it: LIT in heat.rs.
+const LIT = 1.0;
 
 @compute @workgroup_size(64)
 fn share(@builtin(global_invocation_id) id: vec3u) {
@@ -162,13 +189,18 @@ fn flow(@builtin(global_invocation_id) id: vec3u) {
   if (b.side.w > 0.0) { rate += b.side.w * (state[c + S.stride.y].y - here.y); }
   if (b.up.x > 0.0) { rate += b.up.x * (state[c - S.stride.z].y - here.y); }
   if (b.up.y > 0.0) { rate += b.up.y * (state[c + S.stride.z].y - here.y); }
-  if (b.bare > 0.0) { rate -= b.bare * loses(here.x, here.z) * cooler(c, here.x, here.z); }
-  rate += table(GAIN, here.x) / S.density + extra[c].x + extra[c].y;
-  if (S.shine > 0.0 && b.bare > 0.0) {
-    let p = vec3f(vec3u(id.x % S.stride.y, (id.x % S.stride.z) / S.stride.y, id.x / S.stride.z)) + 0.5;
-    let d = p * S.step - S.spot.xyz;
-    rate += b.bare * S.shine * exp(-dot(d, d) * S.spot.w) * clamp(1.0 - (here.x - 293.0) * S.fades, 0.0, 1.0);
+  if (b.bare > 0.0) {
+    var lit = 0.0;
+    if (S.shine > 0.0) {
+      let p = vec3f(vec3u(id.x % S.stride.y, (id.x % S.stride.z) / S.stride.y, id.x / S.stride.z)) + 0.5;
+      let d = p * S.step - S.spot.xyz;
+      lit = S.shine * exp(-dot(d, d) * S.spot.w);
+    }
+    if (lit > LIT) { rate += b.bare * under(c, lit, here); } else {
+      rate += b.bare * (lit * fading(here.x) - loses(here.x, here.z) * cooler(c, here.x, here.z));
+    }
   }
+  rate += table(GAIN, here.x) / S.density + extra[c].x + extra[c].y;
   if (b.driven > 0.0) { rate += b.driven * (S.drive.x - S.drive.y * here.y); }
   if (b.driven < 0.0) { rate -= b.driven * (S.drive.z - S.drive.w * here.y); }
   var next: f32;

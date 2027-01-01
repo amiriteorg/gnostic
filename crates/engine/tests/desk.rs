@@ -610,15 +610,24 @@ cube 14 mm ice -2 C at -12 -6 65";
 
     // A hand on the camera, or the bench would choose the view.
     d.turn(0.0, 0.0);
-    (d.target, d.pitch, d.yaw, d.far) = ([0.0, 0.0, 0.03], 0.35, 0.0, 0.42);
-    let all = look(&mut d, [640, 400], 40);
+    // The ice floats where it likes: look from where it is not in front of the ball.
+    let [ball, ice] = [2, 3].map(|i| d.world.bodies[i].pose.at);
+    let yaw = (ball[0] - ice[0]).atan2(ice[1] - ball[1]);
+    (d.target, d.pitch, d.yaw, d.far) = ([0.0, 0.0, 0.03], 0.35, yaw, 0.42);
+    d.running = false;
+    let all = look(&mut d, [640, 400], 60);
+    d.running = true;
     // Copper is redder than everything else. Below it is seen once more, in the ground of the glass.
     let at = |i: usize| [(i as f64 % 640.0 + 0.5) / 640.0, ((i / 640) as f64 + 0.5) / 400.0];
     let red = |i: &usize| *i < 270 * 640 && all[*i][0] as f64 > 1.12 * all[*i][2] as f64;
-    let seen: Vec<[f64; 2]> = (0..all.len()).filter(red).map(at).collect();
-    let hits = seen.iter().filter(|p| d.pick(p[0], p[1]).is_some_and(|s| s.body == 2)).count();
+    // In the ice copper is seen where it is not, and single points are noise at the edges of the glass.
+    let sure = |i: &usize| red(i) && [i - 1, i + 1, i - 640, i + 640].iter().filter(|k| red(k)).count() > 2;
+    let body = |p: &[f64; 2]| d.pick(p[0], p[1]).map(|s| s.body);
+    let seen: Vec<[f64; 2]> =
+        (640..all.len() - 640).filter(sure).map(at).filter(|p| body(p) != Some(3)).collect();
+    let hits = seen.iter().filter(|p| body(p) == Some(2)).count();
     println!("{} pixels show copper, and the pointer finds it in {hits} of them", seen.len());
-    assert!(seen.len() > 600 && hits as f64 > 0.85 * seen.len() as f64);
+    assert!(seen.len() > 250 && hits as f64 > 0.95 * seen.len() as f64);
 
     let mid = [0, 1].map(|k| seen.iter().map(|p| p[k]).sum::<f64>() / seen.len() as f64);
     assert!(d.grab(mid[0], mid[1]));
@@ -662,4 +671,43 @@ fn a_tall_glass_keeps_what_is_in_it() {
     );
     assert!(step < 2.5 && (fills / put - 1.0).abs() < 0.01 && off < 0.3);
     assert!(size[0] < 60.0 && size[1] < 60.0, "it came through the wall");
+}
+
+/// What the schlieren camera shows of the air over a hot ball: black where the ball is, lighter on one side of what rises from
+/// it, darker on the other, and grey where nothing happens. Whoever looks away from the air finds the eye where it was.
+#[test]
+fn hot_air_can_be_seen() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, "ball 20 mm iron 500 C at 0 0").unwrap();
+    look(&mut d, [640, 400], 2);
+    d.turn(0.3, 0.1);
+    d.zoom(0.9);
+    let seat = |d: &Desk| (d.target, d.far, d.yaw, d.pitch);
+    let before = seat(&d);
+    d.look_with(Band::Air);
+    watch(&mut d, |d| d.time > 1.0);
+    let all = look(&mut d, [640, 400], 4);
+    let ball = (0..640 * 400)
+        .filter(|i| d.pick((i % 640) as f64 / 640.0, (i / 640) as f64 / 400.0).is_some_and(|s| s.body == 0));
+    let ball: Vec<[usize; 2]> = ball.map(|i| [i % 640, i / 640]).collect();
+    let end = |k: usize, most: bool| {
+        let all = ball.iter().map(|p| p[k]);
+        if most { all.max() } else { all.min() }.expect("the ball is in the picture")
+    };
+    let (left, right, top) = (end(0, false), end(0, true), end(1, false));
+    let at = |x: usize, y: usize| all[x + 640 * y][1];
+    let (mid, wide, over) = ((left + right) / 2, right - left, top - (right - left) / 2);
+    let row = |from: usize, to: usize| (from..to).map(|x| at(x, over));
+    let (light, dark) = (row(mid - wide, mid).max().unwrap(), row(mid, mid + wide).min().unwrap());
+    let grey = at(20, over);
+    println!(
+        "ball {} at its middle, air {light} and {dark} beside what rises, {grey} far from it",
+        at(mid, top + wide / 2)
+    );
+    assert!(at(mid, top + wide / 2) < 3 && light > grey + 30 && dark + 30 < grey);
+    d.look_with(Band::Light);
+    assert_eq!(seat(&d), before);
 }

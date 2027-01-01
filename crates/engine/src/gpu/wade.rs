@@ -48,6 +48,9 @@ impl WadePrograms {
 /// Where a body is after one step of the flow, and where it was before.
 pub type Stride = [Pose; 2];
 
+/// As many sides as one body may have: see `Eye`.
+const SIDES: usize = 32;
+
 /// First side, those that hold it in, and all of them; how far it reaches from its origin, and how much thicker it is.
 type Shape = ([usize; 3], f64, f64);
 pub struct Wade {
@@ -67,7 +70,13 @@ impl Wade {
         let (forms, sides) = shapes(&solids.iter().map(|s| Some(*s)).collect::<Vec<_>>(), h);
         use wgpu::BufferUsages as U;
         let still = gpu.filled("still", still, U::STORAGE);
-        let hulls = gpu.filled("hulls", &sides, U::STORAGE);
+        // Ice may get more sides while it melts away.
+        let hulls = gpu.room(
+            "hulls",
+            ((SIDES * solids.len()).max(sides.len()) * size_of::<SideData>()) as u64,
+            U::STORAGE,
+        );
+        gpu.queue.write_buffer(&hulls, 0, bytemuck::cast_slice(&sides));
         let path = gpu.room("path", ((1 + 6 * solids.len()) * STEPS * 16) as u64, U::STORAGE);
         let bound = [0, 1].map(|i| {
             let [_, speed] = flow.both(i);
@@ -84,9 +93,10 @@ impl Wade {
         });
         Self { forms, lo, step: h, hulls, path, bound, moved: true }
     }
-    /// The same bodies have other forms now, none of them with more sides than before; nothing is left of some.
+    /// The same bodies have other forms now; nothing is left of some.
     pub fn reform(&mut self, gpu: &Gpu, solids: &[Option<&Solid>]) {
         let (forms, sides) = shapes(solids, self.step);
+        debug_assert!(size_of_val(&sides[..]) as u64 <= self.hulls.size());
         gpu.queue.write_buffer(&self.hulls, 0, bytemuck::cast_slice(&sides));
         (self.forms, self.moved) = (forms, true);
     }

@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s), view = $('#view'), box = $('#world');
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const say = x => $('#load').replaceChildren(...$('#load').querySelectorAll('img'), ...[].concat(x).map(t => make('p', { textContent: t })));
 const C = k => k - 273.15, whole = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }), few = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
-const degrees = k => `${whole.format(C(k)).replace('-', '−')} °C`;
+const degrees = k => `${whole.format(Math.round(C(k)) || 0).replace('-', '−')} °C`;
 let engine, known, now, scene = 0, chosen = -1, tool = 'look', watts = 400, kev = 80, speed = 1, cutting = 0, leans = 0;
 
 // ---- the bench as text: every control changes a line of it, and the engine reads it again
@@ -77,9 +77,9 @@ const pitches = list => { const some = list.slice(0, 5), k = f => few.format(f /
 const HINTS = { move: 'Drag a thing to carry it, scroll to lift it, let go to drop it. While time stands still, this sets where it starts.', knock: 'Click a thing to knock on it with a small steel hammer.', ink: 'Click the water to put a drop of ink into it. Hold the button down and the ink keeps running.' };
 function see(what) {
   for (const b of $('#see').children) b.setAttribute('aria-pressed', b.dataset.see === what);
-  what === 'heat' ? engine.heat_camera() : what === 'xray' ? engine.xray(kev) : what === 'laser' ? engine.laser() : engine.light();
+  what === 'heat' ? engine.heat_camera() : what === 'xray' ? engine.xray(kev) : what === 'laser' ? engine.laser() : what === 'air' ? engine.air() : engine.light();
   const was = lasing; lasing = what === 'laser'; $('#swing').hidden = !lasing; $('[data-tool=look]').textContent = lasing ? 'Vibrometer' : 'Thermometer'; if (lasing) { ears(); offer(); } if (lasing || was) { drive(); watched(); cover(); }
-  $('#legend').hidden = what !== 'heat'; $('#kev').hidden = what !== 'xray'; tell();
+  $('#legend').hidden = what !== 'heat'; $('#kev').hidden = what !== 'xray'; $('#open').hidden = what === 'air'; tell();
 }
 function use(what) { tool = what; for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === what); $('#watts').hidden = what !== 'heat'; $('#hint').hidden = !HINTS[what]; $('#hint').textContent = HINTS[what] || ''; view.className = what === 'heat' || what === 'ink' ? 'torch' : ''; if (what === 'ink') { engine.open_ink(); if ($('#see [aria-pressed=true]')?.dataset.see !== 'light') see('light'); } }
 function slide(id, value, show, act) { const l = $(id), i = l.querySelector('input'), o = l.querySelector('output'); const set = (x, quiet) => { i.value = x; o.textContent = show(+x); if (!quiet) act(+x); }; i.oninput = () => set(i.value); set(value, true); return set; }
@@ -91,7 +91,7 @@ function run(on) { wish = on; engine.run(on && !(hearing && ear?.deaf)); $('#pla
 // How much steeper than usual the view is: a button pressed twice does not turn it twice.
 function tilt(x) { engine.turn(0, x - leans); leans = x; }
 const api = {
-  see, use, listen, shine, tap: list => { taps = list.map((i, k) => [performance.now() + 60 + 700 * k, i]); knock(); $('#hint').hidden = true; }, reset: () => load(scene), speed: x => setFast(FAST.at(x)), cut: x => setCut(x), tilt, again: () => { reread(); run(true); }, rewrite: f => { box.value = f(box.value); reread(); run(true); },
+  see, use, listen, shine, fit: () => engine.fit(), tap: list => { taps = list.map((i, k) => [performance.now() + 60 + 700 * k, i]); knock(); $('#hint').hidden = true; }, reset: () => load(scene), speed: x => setFast(FAST.at(x)), cut: x => setCut(x), tilt, again: () => { reread(); run(true); }, rewrite: f => { box.value = f(box.value); reread(); run(true); },
   probe: (body, at) => { engine.probe_at(body, ...at); use('look'); tell(); },
 };
 function group(g) {
@@ -158,7 +158,7 @@ function pin() {
   e.style.transform = `translate(${p.x * w}px,${p.y * h}px)`; e.style.opacity = p.free ? 1 : .35; e.className = p.x * w > w - 270 ? 'left' : ''; e.querySelector('b').textContent = degrees(p.kelvin);
   if (now.band === 'laser') { e.querySelector('b').textContent = p.swings > 1e-10 ? size(p.swings) : 'Still'; e.querySelector('span').textContent = p.swings > 1e-10 ? `${p.name}. So far this place swings to each side.` : `${p.name}. This place does not swing.`; return; }
   const film = p.oxide > 0 && (p.oxide < 1000 ? `${p.oxide < 10 ? few.format(p.oxide) : whole.format(p.oxide)} nanometres` : `${few.format(p.oxide / 1000)} micrometres`);
-  const bits = [`${p.skin ? `${p.material} under ${p.skin.toLowerCase()}` : p.flakes ? `${p.material} with flakes of nickel in a film` : film ? `${p.material} under ${film} of oxide` : p.material}${p.phase ? `, ${p.phase}` : ''}.`];
+  const bits = [`${p.skin ? `${p.material} under ${p.skin.toLowerCase()}` : p.flakes ? `${p.material} with flakes of nickel in a film` : film ? `${p.material} under ${film} of oxide` : p.material}${p.phase && p.phase.toLowerCase() !== p.material.toLowerCase() ? `, ${p.phase}` : ''}.`];
   if (now.band === 'heat') bits.push(Math.abs(p.apparent - p.kelvin) > 3 ? `It sends out only ${whole.format(p.glows * 100)} % of what something black would. A heat camera takes it for ${degrees(p.apparent)}.` : 'The heat camera is nearly right here.');
   else if (p.magnet) bits.push(p.magnet.tesla > 0 ? `Magnetised to ${few.format(p.magnet.tesla)} tesla.${p.magnet.lost > .004 ? ` Heat has taken ${whole.format(p.magnet.lost * 100)} % of its strength for good.` : ` At ${degrees(p.magnet.ends)} nothing would be left.`}` : 'Too hot: no longer a magnet, and it will not be one again.');
   else if (p.iron) bits.push(p.kelvin >= p.iron.ends ? `Above ${degrees(p.iron.ends)} it is not magnetic.` : `The magnets have lined up ${p.iron.share < .01 ? 'less than 1' : whole.format(p.iron.share * 100)} % of its atoms' own magnetism.`);
@@ -194,7 +194,7 @@ const up = e => {
 view.onpointerup = up; view.onpointercancel = up; view.oncontextmenu = e => e.preventDefault();
 view.addEventListener('wheel', e => { e.preventDefault(); const d = e.deltaY * (e.deltaMode ? 30 : 1); if (held !== 'move' || !engine.lift(-1e-4 * d)) engine.zoom(Math.exp(.0016 * d)); }, { passive: false });
 view.onkeydown = e => {
-  const k = { ArrowLeft: () => engine.turn(-.1, 0), ArrowRight: () => engine.turn(.1, 0), ArrowUp: () => engine.turn(0, .06), ArrowDown: () => engine.turn(0, -.06), '+': () => engine.zoom(.9), '=': () => engine.zoom(.9), '-': () => engine.zoom(1.1), ' ': () => run(!now.running), 1: () => see('light'), 2: () => see('heat'), 3: () => see('xray'), 4: () => see('laser') }[e.key];
+  const k = { ArrowLeft: () => engine.turn(-.1, 0), ArrowRight: () => engine.turn(.1, 0), ArrowUp: () => engine.turn(0, .06), ArrowDown: () => engine.turn(0, -.06), '+': () => engine.zoom(.9), '=': () => engine.zoom(.9), '-': () => engine.zoom(1.1), ' ': () => run(!now.running), 1: () => see('light'), 2: () => see('heat'), 3: () => see('xray'), 4: () => see('laser'), 5: () => see('air') }[e.key];
   if (k && !e.metaKey && !e.ctrlKey) { e.preventDefault(); k(); }
 };
 

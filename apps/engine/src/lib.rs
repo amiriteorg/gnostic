@@ -45,7 +45,7 @@ pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
         "time": d.time, "running": d.running, "speed": d.speed, "pace": d.pace, "done": d.done, "toil": digits(d.toil, 2),
         "share": share, "samples": samples, "held": held, "exposure": exposure, "boxes": d.boxes(),
         "scale": d.scale, "room": d.world.room, "bench": digits(d.bench, 5), "bodies": bodies,
-        "band": match d.band { Band::Light => "light", Band::Heat => "heat", Band::Xray(_) => "xray", Band::Laser => "laser" },
+        "band": match d.band { Band::Light => "light", Band::Heat => "heat", Band::Xray(_) => "xray", Band::Laser => "laser", Band::Air => "air" },
         "probe": probe.and_then(|p| at(d, p)),
     })
 }

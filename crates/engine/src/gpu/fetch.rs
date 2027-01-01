@@ -33,10 +33,15 @@ impl Fetch {
     }
     /// Copy the start of a buffer, if the last one has been collected.
     pub fn send(&self, encoder: &mut wgpu::CommandEncoder, from: &wgpu::Buffer) -> bool {
+        self.send_from(encoder, from, 0)
+    }
+    /// Or what begins at this byte.
+    pub fn send_from(&self, encoder: &mut wgpu::CommandEncoder, from: &wgpu::Buffer, at: u64) -> bool {
         if !self.idle() {
             return false;
         }
-        encoder.copy_buffer_to_buffer(from, 0, &self.buffer, 0, Some(self.buffer.size().min(from.size())));
+        let bytes = self.buffer.size().min(from.size() - at);
+        encoder.copy_buffer_to_buffer(from, at, &self.buffer, 0, Some(bytes));
         *self.way.lock().expect("no panic while held") = Way::Sent;
         true
     }

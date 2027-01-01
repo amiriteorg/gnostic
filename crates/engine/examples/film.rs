@@ -1,5 +1,5 @@
 //! Pictures of a whole bench as time passes: `film WORLD OUT-FOLDER WxH FIRST:STEP:LAST [speed=2] [beat=0.0167]
-//! [torch=x,y,watts] [off=20] [see=heat] [cut=0.5] [far=0.8] [pitch=0.3] [yaw=0.2] [up=20]`, times in seconds as the
+//! [torch=x,y,watts] [off=20] [see=heat|air|xray] [cut=0.5] [far=0.8] [pitch=0.3] [yaw=0.2] [up=20]`, times in seconds as the
 //! bodies know them; `up` is how high the camera looks, in millimetres. Everything runs as in the window, by the clock, or
 //! with the same time from one picture to the next (`beat`).
 use gnostic_engine::{desk::*, gpu::*, world::World};
@@ -39,7 +39,11 @@ fn main() -> Result<(), String> {
             "beat" => d.beat = Some(n[0]),
             "torch" => torch = Some(n),
             "off" => off = n[0],
-            "see" => d.look_with(if v == "heat" { Band::Heat } else { Band::Xray(80.0) }),
+            "see" => d.look_with(match v {
+                "heat" => Band::Heat,
+                "air" => Band::Air,
+                _ => Band::Xray(80.0),
+            }),
             "cut" => d.cut(Some(n[0])),
             "far" => d.far *= n[0],
             "pitch" => d.pitch = n[0],

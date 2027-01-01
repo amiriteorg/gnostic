@@ -65,12 +65,18 @@ pub struct Torch {
     /// Kelvin of the flame: a surface as hot as that takes nothing more. Without an end for a beam of light.
     pub flame: f64,
 }
+/// W/m² from which on it makes a surface hotter than what is under it.
+pub const LIT: f64 = 1.0;
 /// Acetylene in oxygen.
 pub const FLAME: f64 = 3373.0;
 impl Torch {
     /// One over the warmth of the flame above the room.
     pub fn fades(&self) -> f64 {
         1.0 / (self.flame - 293.0)
+    }
+    /// Share of that which a surface still takes when it is this warm.
+    pub fn fading(&self, kelvin: f64) -> f64 {
+        (1.0 - (kelvin - 293.0) * self.fades()).clamp(0.0, 1.0)
     }
     fn share(&self, p: V) -> f64 {
         let d = sub(p, self.at);
@@ -166,6 +172,11 @@ impl Grid {
             .map(|(c, b)| b.bare * t.share(self.middle(c)))
             .sum();
         if sum > 0.0 { t.watts / sum } else { 0.0 }
+    }
+    /// W/m² that it brings to the bare surface of every box while that is cold.
+    pub fn lit(&self, t: &Torch) -> Vec<f64> {
+        let most = self.brightest(t);
+        (0..self.boxes.len()).map(|c| most * t.share(self.middle(c))).collect()
     }
     fn faces(&self) -> V {
         [self.step[1] * self.step[2], self.step[2] * self.step[0], self.step[0] * self.step[1]]
@@ -748,6 +759,17 @@ impl Law {
             (loss(kelvin + 1.0) - loss(kelvin - 1.0)) / (self.flow(kelvin + 1.0) - self.flow(kelvin - 1.0));
         1.0 / (1.0 + (slope * way).max(0.0))
     }
+    /// How hot a surface gets where a torch brings it `lit` W/m²: hotter than the middle of its box, until what it does not
+    /// lose goes on to there. Water would otherwise get as hot as the flame inside before it boils away outside.
+    pub fn under(&self, loss: impl Fn(f64) -> f64, lit: impl Fn(f64) -> f64, kelvin: f64, way: f64) -> f64 {
+        let past = |t: f64| (loss(t) - lit(t)) * way + self.flow(t) - self.flow(kelvin);
+        let (mut low, mut high) = if past(kelvin) > 0.0 { (COLD, kelvin) } else { (kelvin, HOT) };
+        for _ in 0..50 {
+            let t = 0.5 * (low + high);
+            if past(t) > 0.0 { high = t } else { low = t }
+        }
+        0.5 * (low + high)
+    }
     pub fn glow(&self, kelvin: f64) -> f64 {
         by_kelvin(&self.glow, kelvin)
     }
@@ -937,10 +959,7 @@ impl Heat {
         }
     }
     pub fn point(&mut self, t: Option<Torch>) {
-        self.torch = t.map(|t| {
-            let most = self.grid.brightest(&t);
-            ((0..self.grid.boxes.len()).map(|c| most * t.share(self.grid.middle(c))).collect(), t.fades())
-        });
+        self.torch = t.map(|t| (self.grid.lit(&t), t.fades()));
     }
     /// Longest step that a simple scheme survives, in seconds.
     pub fn simple_step(&self) -> f64 {
@@ -975,13 +994,23 @@ impl Heat {
                     watts[e] += w;
                 }
             }
-            let out = if b.bare > 0.0 { b.bare * self.loss_at(c, k[c]) * self.cooler(c, k[c]) } else { 0.0 };
-            let mut into = b.fill * g.volume() * self.law.gain(k[c])
-                + b.bare
-                    * self
-                        .torch
+            let [torch, out] = if b.bare > 0.0 {
+                let lit = |t: f64| {
+                    self.torch
                         .as_ref()
-                        .map_or(0.0, |t| t.0[c] * (1.0 - (k[c] - 293.0) * t.1).clamp(0.0, 1.0));
+                        .map_or(0.0, |(lit, f)| lit[c] * (1.0 - (t - 293.0) * f).clamp(0.0, 1.0))
+                };
+                let all = if lit(0.0) > LIT {
+                    let t = self.law.under(|t| self.loss_at(c, t), lit, k[c], self.way(c));
+                    [lit(t), lit(t) - (self.law.flow(t) - self.law.flow(k[c])) / self.way(c)]
+                } else {
+                    [lit(k[c]), self.loss_at(c, k[c]) * self.cooler(c, k[c])]
+                };
+                all.map(|w| b.bare * w)
+            } else {
+                [0.0; 2]
+            };
+            let mut into = b.fill * g.volume() * self.law.gain(k[c]) + torch;
             if b.drive > 0 {
                 into += match self.drives[b.drive as usize - 1] {
                     Drive::Hold { end, kelvin } => {
@@ -1001,9 +1030,12 @@ impl Heat {
         self.instead.map_or_else(|| self.law.loss_under(self.film[c], kelvin), |f| f(kelvin))
     }
     fn cooler(&self, c: usize, kelvin: f64) -> f64 {
+        self.law.cooler(|t| self.loss_at(c, t), kelvin, self.way(c))
+    }
+    /// Metres from the middle of a box to its bare surface.
+    fn way(&self, c: usize) -> f64 {
         let b = &self.grid.boxes[c];
-        let way = 0.5 * b.fill * self.grid.volume() / b.bare.max(1e-30);
-        self.law.cooler(|t| self.loss_at(c, t), kelvin, way)
+        0.5 * b.fill * self.grid.volume() / b.bare.max(1e-30)
     }
     /// The film after a step: as thick as if it had been this warm all along. What melts sheds it.
     fn grow(&mut self, seconds: f64) {

@@ -37,6 +37,11 @@ ball 14 mm copper at 20 -8 finish satin
 ball 14 mm silica at 14 16`,
     text: ['An iron ball at 1,050 °C falls into a titanium tray, next to a ball of copper and one of glass.', 'It warms them without touching: by its light, most of it infrared, and by the air. Where it lies, its underside grows dark: there its heat drains into the tray, and from there into the stone. Cut it open to see it.', 'The glass takes in most of that infrared. The bare copper throws nearly all of it back.'],
     acts: [['Drop it again', e => { e.again(); }], ['A minute in ten seconds', e => { e.speed(6); }], ['Look with a heat camera', e => { e.see('heat'); }], ['Cut them open', e => { e.cut(.5); }]] },
+  { group: 'Heat', name: 'Hot air rises', see: 'air', world: `light 700 lux
+cup 64 x 70 x 1.5 mm silica 60 C at 0 0
+disc 60.8 x 46 mm water 80 C at 0 0 1.6`,
+    text: ['A cup of hot water, and the air over it. Air is clear, but warm air bends light a little less than cold air does. A schlieren camera shows that: light comes from behind, and where the air turns it to one side the picture gets brighter, where it turns it to the other, darker. Solid things let none through and are black.', 'Air that touches the cup or the water gets warm, and warm air is wider. At 80 °C it is a sixth lighter than in the room, and so the cold air lifts it. It does not go up in one piece: it gathers in threads, and their ends roll up where they meet air that stands still.', 'This goes on over every warm thing, all day, and nobody sees it.'],
+    acts: [['Over something that glows', e => { e.reset(); e.rewrite(() => 'light 700 lux\nball 20 mm iron 700 C at 0 0 skin magnetite finish matte'); e.fit(); }], ['Under ice', e => { e.reset(); e.rewrite(() => 'light 700 lux\ncube 20 mm ice -18 C fixed at 0 0 70'); e.fit(); }], ['Behind a falling ball', e => { e.reset(); e.rewrite(() => 'light 700 lux\nball 20 mm iron 900 C at 0 0 110 skin magnetite finish matte'); e.fit(); e.speed(.1); }], ['What the eye sees', e => { e.see('light'); }], ['The cup again', e => { e.reset(); }]] },
   { group: 'Heat', name: 'Where melting begins', world: `light 700 lux
 cube 12 mm aluminium 640 C at -30 0 finish satin feed bottom 200 W
 cube 12 mm silver 940 C at 0 0 finish satin feed bottom 300 W

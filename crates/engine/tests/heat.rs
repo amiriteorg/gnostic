@@ -220,7 +220,11 @@ fn nothing_gets_hotter_than_it_boils() {
     // A beam of 2 kW on a small copper cube: it warms, melts, boils, and there it stays. In a vacuum it never gets that hot,
     // because everything that comes off is gone at once.
     let mut last = 0.0;
-    for (air, text) in [(true, "cube 5 mm copper 1500 C"), (false, "vacuum\ncube 5 mm copper 1500 C")] {
+    for (air, text) in [
+        (true, "cube 5 mm copper 1500 C"),
+        (false, "vacuum\ncube 5 mm copper 1500 C"),
+        (true, "cube 5 mm ice -5 C"),
+    ] {
         let w = World::read(text).unwrap();
         let mut h = Heat::new(&w.bodies[0], &w, 300);
         h.point(Some(Torch {
@@ -237,9 +241,11 @@ fn nothing_gets_hotter_than_it_boils() {
             .filter(|c| h.grid.boxes[*c].fill > 0.0)
             .map(|c| h.kelvin(c))
             .fold(0.0, f64::max);
-        let boils = Material::find("copper").unwrap().boils().unwrap();
-        println!("copper under 2 kW, air {air}: {hot:.0} K at most, boils at {boils:.0} K");
+        let boils = w.bodies[0].part.material.boils().unwrap();
+        println!("{text} under 2 kW: {hot:.0} K at most, boils at {boils:.0} K");
         assert!(if air { hot > boils - 20.0 && hot < boils + 260.0 } else { hot < last }, "{hot}");
+        // Water leads heat badly. What a torch brings has to go off as steam right where it arrives.
+        assert!(boils > 400.0 || hot < boils + 5.0, "{hot}");
         last = hot;
     }
 }

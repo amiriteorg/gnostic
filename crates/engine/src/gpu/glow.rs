@@ -70,6 +70,7 @@ pub struct Glow {
     view: wgpu::Buffer,
     bound: wgpu::BindGroup,
     look: Look,
+    patches: wgpu::Buffer,
     /// Pictures since it began.
     count: u32,
 }
@@ -122,11 +123,18 @@ impl Glow {
             wgpu::BindingResource::Sampler(&heater.atlas.soft),
         ];
         let bound = gpu.bind(&programs.layout, &[&all[..], &melts[..]].concat());
-        Self { programs: programs.clone(), view, bound, look, count: 0 }
+        Self { programs: programs.clone(), view, bound, look, patches, count: 0 }
     }
     /// The same after some surfaces have changed; what was seen until now still counts.
     pub fn renew(&mut self, gpu: &Gpu, w: &World, heater: &Heater, eye: &Eye) {
         *self = Self { count: self.count, ..Self::new(gpu, &self.programs, w, heater, eye) };
+    }
+    /// Every piece of bare surface, as `Patch` in `glow.wgsl`, and how many there are.
+    pub(super) fn patches(&self) -> &wgpu::Buffer {
+        &self.patches
+    }
+    pub(super) fn pieces(&self) -> u32 {
+        self.look.patches
     }
     /// Look around once. `rays` for every piece of surface; what was seen in the last `memory` rounds counts, too.
     pub fn run(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, rays: u32, memory: u32) {

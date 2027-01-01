@@ -1,4 +1,5 @@
 //! The engine on a graphics card.
+mod air;
 mod drift;
 mod eye;
 mod fetch;
@@ -12,6 +13,7 @@ mod melt;
 mod thaw;
 mod wade;
 
+pub use air::*;
 pub use drift::*;
 pub use eye::*;
 pub use fetch::*;
@@ -62,9 +64,18 @@ impl Gpu {
             .map_err(|e| format!("The graphics card refused to start: {e}"))?;
         Ok(Self { adapter, device, queue })
     }
+    /// The way to the card. `WGPU_BACKEND` chooses another one. Windows gets Direct3D 12: hot water in a glass can stop a
+    /// card by NVIDIA under Vulkan, and nobody knows why yet.
+    pub fn way() -> wgpu::Instance {
+        let usual = if cfg!(windows) { wgpu::Backends::DX12 } else { wgpu::Backends::all() };
+        wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::from_env().unwrap_or(usual),
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        })
+    }
     /// Without a window.
     pub async fn alone() -> Result<Self, String> {
-        Self::open(&wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()), None).await
+        Self::open(&Self::way(), None).await
     }
     pub(crate) fn shader(&self, label: &str, text: &str) -> wgpu::ShaderModule {
         self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -160,9 +171,20 @@ impl Gpu {
         name: &str,
         constants: &[(&str, f64)],
     ) -> wgpu::ComputePipeline {
+        self.program_in(&[layout], module, name, constants)
+    }
+    /// With more than one group of buffers.
+    pub(crate) fn program_in(
+        &self,
+        layouts: &[&wgpu::BindGroupLayout],
+        module: &wgpu::ShaderModule,
+        name: &str,
+        constants: &[(&str, f64)],
+    ) -> wgpu::ComputePipeline {
+        let layouts: Vec<_> = layouts.iter().map(|l| Some(*l)).collect();
         let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
-            bind_group_layouts: &[Some(layout)],
+            bind_group_layouts: &layouts,
             immediate_size: 0,
         });
         self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {

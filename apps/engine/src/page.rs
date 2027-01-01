@@ -182,6 +182,10 @@ impl Engine {
     pub fn laser(&mut self) {
         self.desk.look_with(Band::Laser);
     }
+    /// The air around things, by how it bends light.
+    pub fn air(&mut self) {
+        self.desk.look_with(Band::Air);
+    }
     /// What a [`Listener`] says of what swings.
     pub fn swing(&mut self, rows: &[f64]) {
         let one = |r: &[f64; 6]| Swing {

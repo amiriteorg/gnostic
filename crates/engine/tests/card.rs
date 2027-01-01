@@ -73,6 +73,38 @@ fn the_card_computes_the_same_heat() {
     }
 }
 
+/// Under a torch ice melts and boils away on one side, and is still cold on the other: nothing in it gets hotter than that.
+#[test]
+fn the_card_boils_the_same_water() {
+    let (_one, gpu) = card();
+    let w = World::read("cube 8 mm ice -5 C").unwrap();
+    let mut heater = Heater::new(&gpu, &w, 4000);
+    let mut slow = Heat::new(&w.bodies[0], &w, 4000);
+    let torch = Torch { body: 0, at: [0.001, -0.004, 0.001], wide: 0.0015, watts: 120.0, flame: FLAME };
+    heater.point(Some(torch));
+    slow.point(Some(torch));
+    for _ in 0..10 {
+        let mut e = gpu.device.create_command_encoder(&Default::default());
+        heater.run(&gpu, &mut e, 0.1);
+        gpu.queue.submit([e.finish()]);
+        slow.step(0.1);
+    }
+    let state: Vec<[f32; 4]> = wait_for(&gpu, &heater.state).unwrap();
+    let f = heater.fields[0].as_ref().unwrap();
+    let (mut worst, mut most, mut mean, mut n) = (0.0f64, 0.0f64, [0.0; 2], 0.0);
+    for (c, x) in f.grid.boxes.iter().enumerate().filter(|x| x.1.fill > 0.0) {
+        let (a, k) = (state[f.first as usize + c][0] as f64, slow.kelvin(c));
+        (worst, most) = (worst.max((a - k).abs()), most.max(k));
+        (mean[0], mean[1], n) = (mean[0] + x.fill * a, mean[1] + x.fill * k, n + x.fill);
+    }
+    let [a, b] = mean.map(|m| m / n);
+    println!(
+        "{a:.2} K on average on the card, {b:.2} K in the slow way; at most {most:.1} K, {worst:.2} K apart"
+    );
+    println!("{:.1} J came from the torch, {:.1} J went off", slow.taken, slow.lost);
+    assert!((a - b).abs() < 0.1 && worst < 4.0 && most < 378.0 && most > 340.0);
+}
+
 /// Iron from 100 to 900 °C along one rod, and a ball that cools: the oxide of either is as thick as the slow way says, and
 /// none grows in a vacuum or where something else keeps the air away.
 #[test]

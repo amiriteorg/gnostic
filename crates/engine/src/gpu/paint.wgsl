@@ -118,6 +118,7 @@ fn paint(@builtin(position) at: vec4f) -> @location(0) vec4f {
     // 532 nm is a green that no screen can show; this is about what the filters of a camera make of it.
     return vec4f(encode(film(vec3f(0.05, 1.0, 0.14) * (max(l.y, 0.0) * speckle(at.xy) * S.exposure))), 1.0);
   }
+  if (S.band == 4u) { return vec4f(encode(vec3f(0.95 * clamp(l.y, 0.0, 1.0))), 1.0); }
   var x = 0.0;
   if (S.band == 1u) {
     // `scale` starts with kelvin at even steps of the square root of the radiance.

@@ -42,7 +42,7 @@ mod window {
                 .create_window(Window::default_attributes().with_title("Gnostic").with_inner_size(size))
                 .map_err(|e| e.to_string())?;
             let window = Arc::new(window);
-            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+            let instance = Gpu::way();
             let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
             let gpu = pollster::block_on(Gpu::open(&instance, Some(&surface)))?;
             let size = window.inner_size();
@@ -167,6 +167,7 @@ mod window {
                         Key::Character("2") => d.look_with(Band::Heat),
                         Key::Character("3") => d.look_with(Band::Xray(80.0)),
                         Key::Character("4") => d.look_with(Band::Laser),
+                        Key::Character("5") => d.look_with(Band::Air),
                         Key::Character("c" | "C") => {
                             self.cut = if self.cut.is_some() { None } else { Some(0.0) };
                             d.cut(self.cut);
