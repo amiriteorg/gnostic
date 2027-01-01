@@ -1,6 +1,13 @@
 //! Instruments on the card: an eye behind a lens, a heat camera and X-rays, all looking at the same bodies.
 use super::{Drift, Fetch, Films, Gpu, Heater, Laser, Slab, Swings};
-use crate::{MOST, World, blob::Blob, room::Room, shape::Side, vec::*, world::Body};
+use crate::{
+    MOST, World,
+    blob::Blob,
+    room::Room,
+    shape::{Meet, Side},
+    vec::*,
+    world::Body,
+};
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::{Material, daylight, observer, planck};
 use std::sync::OnceLock;
@@ -142,7 +149,7 @@ struct Settings {
     brief: f32,
     before: [u32; 2],
     forget: u32,
-    q: u32,
+    clear: u32,
     stirs: [f32; 4],
 }
 #[repr(C)]
@@ -289,6 +296,8 @@ pub struct Eye {
     pub films: Films,
     /// Whether anything here is or may become a clear liquid.
     water: bool,
+    /// Which bodies light goes through, and which heat, one bit for each; the lowest is the bench's.
+    clear: [u32; 2],
     /// What the laser lights, how that moves as a whole, and what swings.
     pub swings: Swings,
     pub drifts: Vec<Drift>,
@@ -340,6 +349,7 @@ impl Eye {
             optic: optics(gpu, w),
             films: Films::new(gpu, w),
             water: watery(w),
+            clear: [0; 2],
             swings: Swings::default(),
             drifts: vec![],
             laser: Laser::new(gpu),
@@ -411,6 +421,7 @@ impl Eye {
         // Melts lie one above the other in their picture.
         let mut high = 0;
         let mut liquid = u32::MAX;
+        self.clear = [0; 2];
         for (i, (b, f)) in w.bodies.iter().zip(&heater.fields).enumerate() {
             let m = b.part.face();
             let first = sides.len() as u32;
@@ -478,6 +489,7 @@ impl Eye {
                     liquid = liquid.min(i as u32);
                 }
             }
+            (0..2).for_each(|k| self.clear[k] |= (d.clear >> k & 1) << (i + 1));
             bodies.push(d);
         }
         assert!(sides.len() <= 32 * MOST);
@@ -488,6 +500,10 @@ impl Eye {
     /// Where the card keeps the sides of all bodies, and the bodies.
     pub(super) fn solids(&self) -> [&wgpu::Buffer; 2] {
         [&self.sides, &self.bodies]
+    }
+    /// Which bodies light goes through, and which heat, one bit for each; the lowest is the bench's.
+    pub fn clear(&self) -> [u32; 2] {
+        self.clear
     }
     /// Something in the scene changed for good: forget all samples.
     pub fn forget(&mut self) {
@@ -587,6 +603,7 @@ impl Eye {
             cap: if f.smooth > 0 && band == 0 && self.exposure > 0.0 { 40.0 / self.exposure } else { 0.0 },
             fresh: f.samples as f32,
             before: past.as_ref().map_or(f.size, |p| p.size),
+            clear: if f.moves { self.clear[usize::from(f.band != Band::Light)] } else { 0 },
             ..Default::default()
         };
         let mut back = [Back::of(&[Pose::default(); 2]); MOST + 1];
@@ -997,4 +1014,63 @@ pub fn point_at(w: &World, o: V, d: V, section: Option<Section>) -> Option<(usiz
         }
     }
     best
+}
+/// What is seen through clear bodies, `through` says which: the body, the place on it in its own coordinates, and in the
+/// room. Light bends on its way there, so that things under water are not where they seem to be.
+pub fn point_through(w: &World, o: V, d: V, through: impl Fn(usize) -> bool) -> Option<(usize, V, V)> {
+    let index =
+        |i: Option<usize>| i.map_or(1.0, |i| w.bodies[i].part.face().index(0.55, w.bodies[i].kelvin).n);
+    let liquid = |p: V| {
+        let holds = |i: &usize| {
+            // Beside a wall its form is known to a part of a cube.
+            w.bodies[*i].blob.as_ref().is_some_and(|b| b.away(p) < 0.5 * b.basin.step)
+        };
+        (0..w.bodies.len()).filter(|i| through(*i)).find(holds)
+    };
+    let (mut o, mut d) = (o, d);
+    // The solid that it is in, and the liquid around that.
+    let (mut inside, mut wet) = (None, None);
+    for _ in 0..12 {
+        // Only right after it has gone in or out, the same border may not be met again.
+        let from = 1e-7;
+        let (p, n, next, soaked) = if let Some(i) = inside {
+            let b: &crate::world::Body = &w.bodies[i];
+            let m = b.part.solid.meet(b.pose.inner(o), b.pose.inner_way(d), from, true)?;
+            let p = mad(o, d, m.t);
+            (p, b.pose.outer_way(m.normal), None, liquid(mad(p, d, 1e-4)))
+        } else {
+            let mut best: Option<(usize, Meet)> = None;
+            for (i, b) in w.bodies.iter().enumerate().filter(|(i, _)| Some(*i) != wet) {
+                let hit = match &b.blob {
+                    Some(blob) => blob.meet(o, d, from, None),
+                    None => b.part.solid.meet(b.pose.inner(o), b.pose.inner_way(d), from, false),
+                };
+                if let Some(m) = hit.filter(|m| best.is_none_or(|b| m.t < b.1.t)) {
+                    best = Some((i, m));
+                }
+            }
+            let (i, m) = best?;
+            let (b, p) = (&w.bodies[i], mad(o, d, m.t));
+            if !through(i) {
+                return b.blob.is_none().then(|| (i, b.pose.inner(p), p));
+            }
+            if b.blob.is_some() {
+                (p, m.normal, None, Some(i))
+            } else {
+                (p, mul(b.pose.outer_way(m.normal), -1.0), Some(i), wet)
+            }
+        };
+        let was = index(inside.or(wet));
+        let is = index(next.or(soaked));
+        // Snell, with the normal on the side that the light goes to.
+        let n = if dot(n, d) < 0.0 { mul(n, -1.0) } else { n };
+        let (e, c) = (was / is, dot(n, d));
+        let rest = 1.0 - e * e * (1.0 - c * c);
+        if rest < 0.0 {
+            return None;
+        }
+        d = unit(add(mul(d, e), mul(n, rest.sqrt() - e * c)));
+        (o, inside, wet) = (p, next, soaked);
+    }
+    None
 }

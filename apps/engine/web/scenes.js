@@ -73,6 +73,29 @@ block 24 x 24 x 1 mm silica fixed at 0 0 0.3
 ball 4 mm water at 0 0 9`,
     text: ['A drop of water falls onto a thin sheet of glass. Time runs at a tenth of its speed. Under the glass lie copper wires, each three times as thick as a hair.', 'On the glass the drop flattens, springs back and settles as a round cap. Its surface pulls together like a stretched skin and gives it that shape. Light turns where it goes through a curved surface, and so the drop is a lens: seen through it, the wires are thicker and farther apart.', 'A bigger drop is a weaker lens: its surface bends less, and its own weight presses it flat.'],
     acts: [['Again', e => { e.speed(.1); e.again(); }], ['A bigger drop', e => { e.speed(.1); e.rewrite(t => t.replace(/ball .*/, 'ball 6 mm water at 0 0 9')); }], ['The same drop on the Moon', e => { e.speed(.1); e.rewrite(t => `gravity 1.62\n${t.replace(/gravity.*\n/, '').replace(/ball .*/, 'ball 6 mm water at 0 0 9')}`); }], ['As it was', e => { e.speed(.1); e.reset(); }]] },
+  { group: 'Water', name: 'What sinks, what floats', speed: .5, tilt: .22, near: .74, world: `light 900 lux
+cup 90 x 62 x 2 mm silica at 0 0
+disc 85.8 x 46 mm water at 0 0 2.1
+cube 22 mm ice -5 C at 16 12 66 turn 20
+cube 22 mm ice -5 C at 14 -18 92 turn 50
+ball 16 mm copper at -22 -4 84 finish polished`,
+    text: ['Two ice cubes and a copper ball fall into a glass of water.', 'Water pushes up on everything in it, exactly as hard as the water weighs that had to make room. Copper weighs nine times as much and sinks. Ice weighs a little less than water, so it floats, with 92 parts of 100 below the surface. On the Moon both weigh a sixth, and it floats just as deep.', 'Nearly everything else is heavier as a solid and sinks in its own melt.', 'Under water the ice is hard to see, because light runs almost equally fast in both.'],
+    acts: [['Again', e => { e.again(); }], ['Take the ball out', e => { e.use('move'); }], ['On the Moon', e => { e.rewrite(t => `gravity 1.62\n${t.replace(/gravity.*\n/, '')}`); }], ['As it was', e => { e.reset(); }]] },
+  { group: 'Water', name: 'The race to the bottom', speed: .15, near: .8, world: `light 900 lux
+cup 64 x 130 x 2 mm silica at 0 0
+disc 59.8 x 108 mm water at 0 0 2.1
+ball 8 mm aluminium at -20 0 122 finish polished
+ball 8 mm titanium at -7 0 122 finish polished
+ball 8 mm copper at 7 0 122 finish polished
+ball 8 mm gold at 20 0 122 finish polished`,
+    text: ['Aluminium, titanium, copper and gold: four balls, 8 millimetres wide, are let go right above the water. Time runs at a seventh of its speed.', 'In an empty glass all four land together. Water carries part of their weight, more than a third for the aluminium and a twentieth for the gold. And they have to push it aside, which is harder the faster they fall. The light balls soon stop getting faster. Gold is still speeding up when it lands.', 'Size counts too: a ball twice as wide weighs eight times as much, but pushes only four times as much water aside.'],
+    acts: [['Again', e => { e.again(); }], ['Take the water away', e => { e.rewrite(t => t.replace(/\n.*water.*/, '')); }], ['One metal, four sizes', e => { e.reset(); e.rewrite(t => t.split('\n').slice(0, 3).join('\n') + [[4, -23], [6, -13], [9, 0], [13, 17]].map(([d, x]) => `\nball ${d} mm copper at ${x} 0 ${126 - d / 2} finish polished`).join('')); }], ['As it was', e => { e.reset(); }]] },
+  { group: 'Water', name: 'A coin falls in', speed: .1, near: .8, world: `light 900 lux
+cup 90 x 56 x 2 mm silica at 0 0
+disc 85.8 x 40 mm water at 0 0 2.1
+disc 24 x 2 mm gold at 0 0 105 turn 25 x finish polished`,
+    text: ['A gold coin falls into a glass of water, nearly flat. Time runs at a tenth of its speed.', 'It pushes the water aside faster than it can close again, and leaves a hole behind it. Then water runs in from all sides, meets in the middle and has nowhere to go but up. It shoots out as a thin jet, higher than the rim of the glass.', 'How long the hole stays open depends on the size of the coin and on gravity, not on how fast it falls. Edge first, the coin leaves hardly any.'],
+    acts: [['Again', e => { e.again(); }], ['Edge first', e => { e.reset(); e.rewrite(t => t.replace('turn 25 x', 'turn 90 x')); }], ['A coin of aluminium', e => { e.reset(); e.rewrite(t => t.replace(' gold ', ' aluminium ')); }], ['On the Moon', e => { e.reset(); e.rewrite(t => `gravity 1.62\n${t}`); }], ['As it was', e => { e.reset(); }]] },
   { group: 'Light', name: 'Clear things', world: `light 900 lux
 ball 22 mm silica glass at -30 0
 prism 18 x 26 mm window glass at 0 -2 turn 24
@@ -220,4 +243,4 @@ ring 66 x 60 x 14 mm silica fixed finish polished`,
     text: ['Three iron balls hang from a magnet and from each other: next to a magnet, iron becomes one too. The magnet is being heated from above.', 'The best magnets are the ones that heat ruins first. Above roughly 100 °C this one begins to lose strength for good: part after part of it turns over, and cooling does not bring it back. At 310 °C nothing is left.', 'Click the magnet to see how strong it still is.'],
     acts: [['How strong is it still?', e => { e.probe(0, [0, -.012, 0]); }], ['Again', e => { e.again(); }], ['Look with a heat camera', e => { e.see('heat'); }]] },
 ];
-export const THINGS = [['Ball', 'ball 16 mm copper'], ['Cube', 'cube 14 mm iron'], ['Rod', 'rod 6 x 50 mm copper'], ['Tube', 'tube 14 x 10 x 30 mm aluminium'], ['Cup', 'cup 20 x 20 x 1.5 mm silver'], ['Cone', 'cone 16 x 20 mm titanium'], ['Ring', 'ring 20 x 14 x 5 mm gold'], ['Nut', 'nut 13 x 6.8 x 6.5 mm iron'], ['Magnet', 'disc 16 x 6 mm neodymium'], ['Prism', 'prism 16 x 30 mm glass'], ['Lens', 'lens 24 x 20 mm silica'], ['Glass ball', 'ball 18 mm silica']];
+export const THINGS = [['Ball', 'ball 16 mm copper'], ['Cube', 'cube 14 mm iron'], ['Rod', 'rod 6 x 50 mm copper'], ['Tube', 'tube 14 x 10 x 30 mm aluminium'], ['Cup', 'cup 20 x 20 x 1.5 mm silver'], ['Coin', 'disc 24 x 2 mm gold'], ['Ice cube', 'cube 14 mm ice -18 C'], ['Cone', 'cone 16 x 20 mm titanium'], ['Ring', 'ring 20 x 14 x 5 mm gold'], ['Nut', 'nut 13 x 6.8 x 6.5 mm iron'], ['Magnet', 'disc 16 x 6 mm neodymium'], ['Prism', 'prism 16 x 30 mm glass'], ['Lens', 'lens 24 x 20 mm silica'], ['Glass ball', 'ball 18 mm silica']];

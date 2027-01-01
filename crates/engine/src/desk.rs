@@ -9,7 +9,7 @@ use crate::{
     shape::Solid,
     share::{Piece, Shared, Watch, conductance, squeezed},
     vec::*,
-    world::ZERO,
+    world::{Body, ZERO},
 };
 use gnostic_matter::Material;
 use std::sync::{
@@ -49,6 +49,8 @@ struct Carry {
     /// Height above the bench of the plane that the pointer moves on, and how much higher the hand is.
     level: f64,
     lift: f64,
+    /// How far it is from there, seen through water.
+    off: V,
     /// Where the pointer is in the picture.
     x: f64,
     y: f64,
@@ -60,10 +62,9 @@ const NIMBLE: f64 = 7.0;
 const PART: f64 = 0.65;
 /// Milliseconds of each picture in which it may look for things that lie close together.
 const CLOSE: f64 = 2.5;
-/// A melt that goes farther than this in one picture, in cubes, is followed at its own pace; one that does not gets this many
+/// A melt that goes farther than this in one picture, in cubes, is followed at its own pace; one that does not gets [`REST`]
 /// steps.
 const STIR: f64 = 0.12;
-const REST: usize = 8;
 /// Widths and heights that a picture may have, as a share of the window's.
 const SHARES: [f64; 7] = [1.0, 0.85, 0.7, 0.58, 0.48, 0.4, 0.33];
 /// More pixels than this are not worth their work.
@@ -108,6 +109,8 @@ pub struct Desk {
     glow: Glow,
     watch: Watch,
     shared: Shared,
+    /// Not before then does it look for them again.
+    shares: f64,
     melting: MeltPrograms,
     /// What has begun to melt, in the order of the bodies; where every body was when it began, and whether it is too thin or
     /// too tightly held to flow.
@@ -219,6 +222,7 @@ impl Desk {
             glow,
             watch: Watch::default(),
             shared: Shared::default(),
+            shares: 0.0,
             melting,
             melts: vec![],
             before: vec![],
@@ -284,11 +288,16 @@ impl Desk {
         self.drift = vec![0.0; self.now.len() + 1];
         self.watch = Watch::default();
         self.shared = Shared::default();
+        self.shares = 0.0;
         self.taken = vec![0.0; self.now.len()];
         self.melts.clear();
         self.before = vec![None; self.now.len()];
         self.fast = vec![false; self.now.len()];
         self.stiff = self.world.bodies.iter().map(|b| !flows(&self.world, b)).collect();
+        // What starts as a liquid is one from the first picture on, before anything can fall into it.
+        for (n, b) in self.now.iter_mut().zip(&self.world.bodies) {
+            n.liquid = f64::from(b.part.material.melts().is_some_and(|t| b.kelvin > t));
+        }
         self.bench = self.world.room;
         self.warm = self.heats();
         self.time = 0.0;
@@ -490,6 +499,9 @@ impl Desk {
     }
     pub fn pick(&self, x: f64, y: f64) -> Option<Spot> {
         let (o, d) = self.ray(x, y);
+        if let Some((body, at, _)) = self.behind(o, d) {
+            return Some(Spot { body, at, room: false });
+        }
         if let Some((body, at, _)) = point_at(&self.world, o, d, self.section) {
             return Some(Spot { body, at, room: self.world.bodies[body].blob.is_some() });
         }
@@ -500,6 +512,19 @@ impl Desk {
             at: [at[0], at[1], 0.0],
             room: true,
         })
+    }
+    /// What stands in clear water or behind the glass that holds it, if the pointer shows that: the body, the place on it in
+    /// its own directions, and in the room.
+    fn behind(&self, o: V, d: V) -> Option<(usize, V, V)> {
+        let clear = match self.band {
+            Band::Light => self.eye.clear()[0],
+            Band::Heat => self.eye.clear()[1],
+            Band::Xray(_) | Band::Laser => 0,
+        };
+        let through =
+            |i: usize| clear >> (i + 1) & 1 == 1 && (self.world.bodies[i].blob.is_some() || self.fast[i]);
+        let (first, ..) = point_at(&self.world, o, d, None).filter(|_| self.section.is_none())?;
+        through(first).then(|| point_through(&self.world, o, d, through)).flatten()
     }
     /// Where a place on a body is in the room. What melts takes it along: it stays on the surface.
     pub fn place(&self, s: Spot) -> V {
@@ -603,12 +628,16 @@ impl Desk {
     /// under it; while time stands still it is moved to where it starts from.
     pub fn grab(&mut self, x: f64, y: f64) -> bool {
         let (o, d) = self.ray(x, y);
-        let Some((i, at, t)) = point_at(&self.world, o, d, self.section) else { return false };
+        let seen = self.behind(o, d);
+        let Some((i, at, p)) = seen
+            .or_else(|| point_at(&self.world, o, d, self.section).map(|(i, at, t)| (i, at, mad(o, d, t))))
+        else {
+            return false;
+        };
         // A puddle cannot be carried, nor what it lies in.
         if self.world.bodies[i].blob.is_some() || self.fast[i] {
             return false;
         }
-        let p = mad(o, d, t);
         if self.running && !self.world.bodies[i].fixed {
             self.blows[i] = None;
             let (mid, up, wide) = self.span(i);
@@ -619,8 +648,14 @@ impl Desk {
                     (q.0[0] - mid[0]).hypot(q.0[1] - mid[1]) < wide && q.0[2] - q.1 > mid[2] - up + 1e-4
                 })
                 .collect();
+            // Under water it is not where it seems to be. From there it follows the pointer.
+            let off = if seen.is_some() && d[2] < -0.02 {
+                sub(p, mad(o, d, (p[2] - o[2]) / d[2]))
+            } else {
+                [0.0; 3]
+            };
             self.carry =
-                Some(Carry { pull: Pull { body: i, at, to: p }, level: p[2], lift: 0.0, x, y, load });
+                Some(Carry { pull: Pull { body: i, at, to: p }, level: p[2], off, lift: 0.0, x, y, load });
         } else {
             self.grip = Some((i, sub(self.world.bodies[i].pose.at, p), p[2]));
         }
@@ -648,7 +683,7 @@ impl Desk {
         let (o, d) = self.ray(c.x, c.y);
         let over = if d[2] < -0.02 { (c.level - o[2]) / d[2] } else { f64::MAX };
         // Not farther away than a few times the size of everything.
-        let p = mad(o, d, over.clamp(0.0, 3.0 * self.far));
+        let p = add(mad(o, d, over.clamp(0.0, 3.0 * self.far)), c.off);
         let i = c.pull.body;
         let (mid, up, wide) = self.span(i);
         // What fell out or was left behind is in the way like everything else.
@@ -885,6 +920,9 @@ impl Desk {
     }
     /// Find out where bodies lie close together now, within a few milliseconds.
     fn share(&mut self) {
+        if self.shown < self.shares {
+            return;
+        }
         let n = self.world.bodies.len();
         let pieces: Vec<Option<Piece>> = self
             .heater
@@ -915,6 +953,9 @@ impl Desk {
             self.shared = self.watch.all();
             self.heater.tie(&self.gpu, &self.shared, self.world.room);
         }
+        // One body can take longer than that: something that bobs in water has it on all sides. Then not in every picture.
+        let took = began.elapsed().as_secs_f64();
+        self.shares = if took > 2e-3 * CLOSE { self.shown + 6.0 * took } else { self.shown };
     }
     /// Whatever has begun to melt loses its formula and becomes a form on a grid, which can flow.
     fn soften(&mut self) {
@@ -931,8 +972,11 @@ impl Desk {
         for i in new {
             let b = &self.world.bodies[i];
             let m = b.part.material;
+            // Ice that swims keeps its form: how it melts away in water, the grid of that water cannot say yet.
+            let wet = self.motion.under(i) > 0.0;
             let Some(basin) = m
                 .liquid(m.melts().unwrap_or(0.0))
+                .filter(|_| !wet)
                 .and_then(|liquid| Basin::around(&self.world, b, &liquid, fine))
             else {
                 self.stiff[i] = true;
@@ -941,7 +985,19 @@ impl Desk {
             let mut still = basin.holders(&self.world, i);
             let blob = Blob::cast(&self.world, i, basin);
             self.world.bodies[i].speed = self.motion.speed(i).0;
-            let melt = Melt::new(&self.gpu, &self.melting, &self.world, &mut self.heater, i, &blob);
+            let mut melt = Melt::new(&self.gpu, &self.melting, &self.world, &mut self.heater, i, &blob);
+            let swims: Vec<usize> = (0..self.now.len()).filter(|j| basin.swims(&self.world, i, *j)).collect();
+            if !swims.is_empty() {
+                melt.wades(&self.gpu, &self.melting, &self.world, swims, &basin, &blob.walls);
+                let b = &self.world.bodies[i];
+                let [volume, _] = b.part.solid.size();
+                if let Some(bath) = m
+                    .liquid(b.kelvin)
+                    .and_then(|l| basin.bath(&self.world, i, l, volume * m.density / l.density))
+                {
+                    self.motion.pour(&self.world, bath);
+                }
+            }
             let b = &mut self.world.bodies[i];
             self.before[i] = Some(b.pose);
             if let Some(t) = self.torch.as_mut().filter(|t| t.body == i) {
@@ -950,7 +1006,8 @@ impl Desk {
             b.part.solid = Solid::around(blob.low, blob.high, b.part.solid.size());
             b.pose = Pose::default();
             b.blob = Some(Arc::new(blob));
-            self.motion.melt(i, &b.part.solid, false);
+            // What was a liquid from the start never carried anything.
+            self.motion.melt(i, &b.part.solid, b.ghost);
             for j in &still {
                 self.fast[*j] = true;
                 self.motion.fasten(*j);
@@ -1057,13 +1114,15 @@ impl Desk {
         let mut any = false;
         let films: Vec<Option<[f64; 3]>> = self.melts.iter().map(|m| self.film(m)).collect();
         for (m, film) in self.melts.iter_mut().zip(films) {
-            if let Some(note) = m.news.take::<u32>() {
-                m.told = Told::of(&note);
-            }
+            m.hear();
             let Some(phi) = m.surface.take::<f32>() else { continue };
             let i = m.body;
+            let things: Vec<Body> = m.swims.iter().map(|j| self.world.bodies[*j].clone()).collect();
             let b = &mut self.world.bodies[i];
             let Some(blob) = b.blob.as_mut().map(Arc::make_mut) else { continue };
+            if !things.is_empty() {
+                blob.mind(&things.iter().collect::<Vec<_>>());
+            }
             m.settle(&phi, &blob.walls);
             blob.renew(phi);
             blob.film = film.map_or(0.0, |f| f[0]);
@@ -1108,6 +1167,19 @@ impl Desk {
         let changes = m.told.molten < 0.9999 || now.least < melts + 2.0;
         (now.most > melts + 0.5 || m.told.molten > 0.0 || m.told == Told::default())
             && (m.still < 1.0 || self.warm && changes)
+    }
+    /// Whether something moves in a melt, or so close above it that it may be there in the next picture.
+    fn dips(&self, m: &Melt) -> bool {
+        let Some(blob) = &self.world.bodies[m.body].blob else { return false };
+        m.swims.iter().any(|j| {
+            let close = 5.0 * blob.basin.step + 0.1 * len(self.motion.speed(*j).0);
+            !self.motion.rests(*j) && blob.basin.near(&self.world.bodies[*j], close)
+        })
+    }
+    /// How fast the fastest of them may get within so many seconds, in m/s.
+    fn hurry(&self, m: &Melt, seconds: f64) -> f64 {
+        let moves = m.swims.iter().filter(|j| !self.motion.rests(**j));
+        moves.map(|j| len(self.motion.speed(*j).0) + self.world.gravity * seconds).fold(0.0, f64::max)
     }
     /// Which part of the picture the melts take up that are in motion.
     fn stirring(&self) -> [f32; 4] {
@@ -1180,6 +1252,11 @@ impl Desk {
         let moves = self.running && self.motion.moving();
         self.warm = self.heats();
         let before = self.time;
+        // Where something moves in it or close to it, a liquid cannot rest.
+        let dips: Vec<bool> = self.melts.iter().map(|m| moves && self.dips(m)).collect();
+        for (m, _) in self.melts.iter_mut().zip(&dips).filter(|d| *d.1) {
+            m.still = 0.0;
+        }
         let flows = self.melts.iter().any(|m| self.flowing(m));
         if self.running && real > 0.0 && (self.warm || moves || flows) {
             let mut want = real * self.speed;
@@ -1195,9 +1272,10 @@ impl Desk {
             // A melt in motion sets the pace. One that hardly stirs may fall behind: it is at rest in any case.
             let busy: Vec<bool> = self.melts.iter().map(|m| self.flowing(m)).collect();
             let stirs = |m: &Melt, seconds: f64| m.stir() * seconds / m.flow.beat > STIR;
+            let beat = |m: &Melt| if m.swims.is_empty() { m.flow.beat } else { m.next(self.hurry(m, want)) };
             let toil: f64 =
-                self.melts.iter().zip(&busy).filter(|b| *b.1).map(|(m, _)| m.work() / m.flow.beat).sum();
-            if self.melts.iter().zip(&busy).any(|(m, b)| *b && stirs(m, want)) {
+                self.melts.iter().zip(&busy).filter(|b| *b.1).map(|(m, _)| m.work() / beat(m)).sum();
+            if self.melts.iter().zip(&busy).any(|(m, b)| *b && stirs(m, want)) || dips.contains(&true) {
                 want = want.min(1.2 * room / toil);
             }
             let one = self.heater.reach(121).min(want).min(2.0);
@@ -1219,7 +1297,7 @@ impl Desk {
                 worked += work;
                 gone += dt;
             }
-            for (m, _) in self.melts.iter_mut().zip(&busy).filter(|b| *b.1) {
+            for (m, _) in self.melts.iter_mut().zip(&busy).filter(|b| *b.1 && b.0.swims.is_empty()) {
                 let lively = m.stir() * gone / m.flow.beat > STIR;
                 m.late += gone;
                 let mut steps = (m.late / m.flow.beat) as usize;
@@ -1242,14 +1320,24 @@ impl Desk {
                 self.gpu.queue.submit([e.finish()]);
             }
             self.time += gone;
+            // Where everything was that moves in a liquid, and after how many seconds.
+            let mut trails: Vec<Vec<(f64, Vec<Pose>)>> = self
+                .melts
+                .iter()
+                .map(|m| vec![(0.0, m.swims.iter().map(|j| self.world.bodies[*j].pose).collect())])
+                .collect();
+            let mut went = 0.0;
             if moves {
                 let began = Instant::now();
                 // Step by step, as nobody knows beforehand what a step costs here: a new bench may need a hundred times
                 // as long for one as the last. What does not fit into this picture is left out, and time runs slower.
-                let (mut went, mut steps) = (0.0, 0);
+                let mut steps = 0;
                 while went < 0.999_999 * gone && steps < 2000 {
                     went += self.motion.go(gone - went, 1);
                     steps += 1;
+                    for ((m, trail), _) in self.melts.iter().zip(&mut trails).zip(&dips).filter(|d| *d.1) {
+                        trail.push((went, m.swims.iter().map(|j| self.motion.pose(*j)).collect()));
+                    }
                     if began.elapsed().as_secs_f64() > 2.0 * leave {
                         break;
                     }
@@ -1270,6 +1358,17 @@ impl Desk {
                 }
                 self.moved = true;
                 self.arrange();
+            }
+            // The liquid makes room for what has moved in it, at just the same times.
+            for (i, m) in self.melts.iter_mut().enumerate().filter(|m| busy[m.0] && !m.1.swims.is_empty()) {
+                let seconds = if dips[i] { went } else { gone };
+                let lively = dips[i] || m.stir() * gone / m.flow.beat > STIR;
+                let mut e = self.gpu.device.create_command_encoder(&Default::default());
+                let steps = m.swim(&self.gpu, &self.melting, &mut e, &trails[i], seconds, lively);
+                self.gpu.queue.submit([e.finish()]);
+                worked += steps as f64 * m.work();
+                m.still += seconds;
+                creep = creep.max(m.creep() * steps as f64 * m.flow.pool.step);
             }
             self.pace += (gone / real - self.pace) * 0.1;
         }
@@ -1344,7 +1443,7 @@ impl Desk {
         }
         let form = self.running && self.shown - self.asked_form > 0.099;
         for m in &mut self.melts {
-            m.news.send(&mut e, m.flow.note());
+            m.ask(&mut e);
             // What rests keeps its form, and the picture may stay.
             if form && m.fresh && (self.now[m.body].liquid > 0.0 || m.told.molten > 0.0) {
                 m.fresh = !m.surface.send(&mut e, m.flow.surface());

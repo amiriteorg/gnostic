@@ -2,6 +2,7 @@
 //! far each place is from the surface. How it changes is worked out on the card, in `gpu/flow.wgsl`; this is the copy that
 //! the processor uses to point at things and to find out what lies close together.
 use crate::{
+    bath::Bath,
     heat::{Cell, Grid, Patch},
     shape::{Meet, Solid},
     vec::*,
@@ -27,31 +28,57 @@ pub struct Basin {
     pub n: [usize; 3],
     /// Whether its lowest layer stands on the bench.
     pub floor: bool,
-    /// Whether something like a cup holds all of it.
-    pub cup: bool,
+    /// What holds all of it, like a cup.
+    pub cup: Option<usize>,
+}
+/// What stands all around a body, higher than all of it would reach as a liquid.
+struct Cup {
+    body: usize,
+    /// How far from its middle that body can get at most.
+    far: f64,
 }
 /// Cubes for what lies in a cup, and the cup.
 const IN_CUPS: f64 = 110_000.0;
-/// How far from its middle a body can get at most where another one stands all around it, higher than all of it would reach
-/// as a liquid.
-fn within(w: &World, b: &Body, volume: f64) -> Option<f64> {
+/// As many cubes deep as anything is said to lie in something else.
+const FAR_IN: f32 = 9.0;
+/// Room for splashes above a level, in metres: four fifths of how far things fall into it, but at least and at most this much.
+const SPLASH: [f64; 2] = [0.015, 0.045];
+/// Middle of a body's box in the room, and how far that reaches to every side.
+fn span(b: &Body) -> [V; 2] {
     let s = &b.part.solid;
-    let mid = b.pose.outer(mul(add(s.lo, s.hi), 0.5));
-    let low = b.pose.at[2] + lowest(s, &b.pose);
-    let around = |c: &Body, z: f64| {
-        let mut far = 0.0f64;
-        for k in 0..24 {
-            let a = 2.0 * PI * k as f64 / 24.0;
-            let (o, d) = (c.pose.inner([mid[0], mid[1], z]), c.pose.inner_way([a.cos(), a.sin(), 0.0]));
-            far = far.max(c.part.solid.meet(o, d, 0.0, false).filter(|m| dot(m.normal, d) < 0.0)?.t);
-        }
-        Some(far)
-    };
-    w.bodies.iter().filter(|c| !std::ptr::eq(*c, b) && !c.ghost && c.blob.is_none()).find_map(|c| {
-        let far = around(c, low + 0.3 * (s.hi[2] - s.lo[2]).min(1e-2))?;
+    let half = mul(sub(s.hi, s.lo), 0.5);
+    let wide = [0, 1, 2].map(|k| (0..3).map(|a| (half[a] * b.pose.axes[a][k]).abs()).sum());
+    [b.pose.outer(mul(add(s.lo, s.hi), 0.5)), wide]
+}
+/// How high a body's lowest point is.
+fn from(b: &Body) -> f64 {
+    b.pose.at[2] + lowest(&b.part.solid, &b.pose)
+}
+/// Metres to a body from a place in all directions of the level, if it stands all around that.
+fn around(c: &Body, [x, y, z]: V) -> Option<[f64; 24]> {
+    let mut far = [0.0; 24];
+    for (k, far) in far.iter_mut().enumerate() {
+        let a = 2.0 * PI * k as f64 / 24.0;
+        let (o, d) = (c.pose.inner([x, y, z]), c.pose.inner_way([a.cos(), a.sin(), 0.0]));
+        *far = c.part.solid.meet(o, d, 0.0, false).filter(|m| dot(m.normal, d) < 0.0)?.t;
+    }
+    Some(far)
+}
+fn farthest(all: [f64; 24]) -> f64 {
+    all.into_iter().fold(0.0, f64::max)
+}
+fn within(w: &World, b: &Body, volume: f64) -> Option<Cup> {
+    let s = &b.part.solid;
+    let [mid, _] = span(b);
+    let low = from(b);
+    let all = w.bodies.iter().enumerate();
+    all.filter(|(_, c)| !std::ptr::eq(*c, b) && !c.ghost && c.blob.is_none()).find_map(|(body, c)| {
+        let far = |z: f64| around(c, [mid[0], mid[1], z]).map(farthest);
+        let foot = far(low + 0.3 * (s.hi[2] - s.lo[2]).min(1e-2))?;
         // What still has to melt is a little higher, and so is water that creeps up the wall.
         let more = if b.part.material.melts().is_some_and(|t| b.kelvin > t) { 1.0 } else { 1.15 };
-        around(c, low + more * volume / (PI * far * far) + 2e-3).map(|top| far.max(top))
+        let top = far(low + more * volume / (PI * foot * foot) + 2e-3)?;
+        Some(Cup { body, far: foot.max(top) })
     })
 }
 impl Basin {
@@ -61,8 +88,7 @@ impl Basin {
         const MOST: usize = 230_000;
         let s = &b.part.solid;
         let [volume, area] = s.size();
-        let (mid, half) = (b.pose.outer(mul(add(s.lo, s.hi), 0.5)), mul(sub(s.hi, s.lo), 0.5));
-        let wide: V = [0, 1, 2].map(|k| (0..3).map(|a| (half[a] * b.pose.axes[a][k]).abs()).sum());
+        let [mid, wide] = span(b);
         // A sheet is this thick, a ball more than twice as much.
         let thin = 2.0 * volume / area;
         let floor = !w.bare;
@@ -82,9 +108,23 @@ impl Basin {
         let mut step = (volume / fine).cbrt().min(0.45 * thin);
         // In something like a cup it cannot run away, and there it is best to know its surface and its wall well.
         let cup = within(w, b, volume).filter(|_| floor && w.gravity > 0.0);
-        if let Some(far) = cup {
-            puddle = far;
-            let room = 4.0 * (far + 3.0 * step).powi(2) * (mid[2] + wide[2] + 4.0 * step);
+        let mut high = mid[2] + wide[2];
+        if let Some(c) = &cup {
+            puddle = c.far;
+            // What falls into it makes it rise and splash.
+            let more: f64 = (0..w.bodies.len())
+                .filter(|j| swims(w, b, c.body, *j) && len(span(&w.bodies[*j])[1]) < 2.0 * c.far)
+                .map(|j| w.bodies[j].part.solid.size()[0])
+                .sum();
+            if more > 0.0 {
+                let level = from(b) + (volume + more) / (PI * c.far * c.far);
+                let falls = (0..w.bodies.len())
+                    .filter(|j| swims(w, b, c.body, *j))
+                    .map(|j| from(&w.bodies[j]) - level)
+                    .fold(0.0, f64::max);
+                high = high.max(level + (0.8 * falls).clamp(SPLASH[0], SPLASH[1]));
+            }
+            let room = 4.0 * (c.far + 3.0 * step).powi(2) * (high + 4.0 * step);
             step = step.min((room / IN_CUPS).cbrt());
         }
         loop {
@@ -97,7 +137,7 @@ impl Basin {
                 [
                     even(2.0 * puddle.max(wide[0]) + 7.0 * step, 8),
                     even(2.0 * puddle.max(wide[1]) + 7.0 * step, 8),
-                    even(mid[2] + wide[2] + 4.0 * step, 4),
+                    even(high + 4.0 * step, 4),
                 ]
             } else {
                 [0, 1, 2].map(|k| even(2.0 * puddle.max(wide[k]) + 8.0 * step, 8))
@@ -105,7 +145,7 @@ impl Basin {
             if n.iter().product::<usize>() <= MOST {
                 let size = n.map(|n| 0.5 * n as f64 * step);
                 let lo = [mid[0] - size[0], mid[1] - size[1], if floor { 0.0 } else { mid[2] - size[2] }];
-                return Some(Self { lo, step, n, floor, cup: cup.is_some() });
+                return Some(Self { lo, step, n, floor, cup: cup.map(|c| c.body) });
             }
             step *= 1.08;
             if step > 0.62 * thin {
@@ -126,54 +166,81 @@ impl Basin {
     /// What a melt stands on or in, or may run against. Whatever begins higher up than the body itself lies on it, and has
     /// nothing to hold it once that has melted; unless both are in a cup.
     pub fn holders(&self, w: &World, me: usize) -> Vec<usize> {
-        let from = |b: &Body| b.pose.at[2] + lowest(&b.part.solid, &b.pose);
         let least = from(&w.bodies[me]) + 0.5 * self.step;
-        let near = |b: &Body| {
-            let s = &b.part.solid;
-            let (mid, half) = (b.pose.outer(mul(add(s.lo, s.hi), 0.5)), mul(sub(s.hi, s.lo), 0.5));
-            (0..3).all(|k| {
-                let wide: f64 = (0..3).map(|a| (half[a] * b.pose.axes[a][k]).abs()).sum();
-                mid[k] + wide > self.lo[k] && mid[k] - wide < self.lo[k] + self.n[k] as f64 * self.step
-            })
-        };
         (0..w.bodies.len())
             .filter(|j| {
                 *j != me
                     && !w.bodies[*j].ghost
-                    && (self.cup || from(&w.bodies[*j]) <= least)
-                    && near(&w.bodies[*j])
+                    && (self.cup.is_some() || from(&w.bodies[*j]) <= least)
+                    && !self.swims(w, me, *j)
+                    && self.near(&w.bodies[*j], 0.0)
             })
             .collect()
     }
-    /// How deep every cube's middle lies in some other body, in cubes; less than zero outside.
+    /// Whether a body may move about in what is held here: see [`swims`].
+    pub fn swims(&self, w: &World, me: usize, j: usize) -> bool {
+        self.cup.is_some_and(|c| swims(w, &w.bodies[me], c, j))
+    }
+    /// Whether a body reaches into the box, or comes this close to it.
+    pub fn near(&self, b: &Body, close: f64) -> bool {
+        let [mid, wide] = span(b);
+        (0..3).all(|k| {
+            let far = wide[k] + close;
+            mid[k] + far > self.lo[k] && mid[k] - far < self.lo[k] + self.n[k] as f64 * self.step
+        })
+    }
+    /// The liquid in the cup as those know it that fall into it, so many m³ of it.
+    pub fn bath(&self, w: &World, me: usize, liquid: Liquid, volume: f64) -> Option<Bath> {
+        let (b, cup) = (&w.bodies[me], &w.bodies[self.cup?]);
+        let ([mid, _], [at, wide]) = (span(b), span(cup));
+        let (low, rim) = (from(b), at[2] + wide[2]);
+        let far = |z: f64| around(cup, [mid[0], mid[1], z.clamp(low + 1e-5, rim - 1e-5)]);
+        let most = [0.05, 0.5, 1.0].map(|k| far(low + k * (rim - low)).map_or(0.0, farthest));
+        // An open side ends it below the rim.
+        let area = |z: f64| far(z).map_or(0.0, |r| PI * r.iter().map(|r| r * r).sum::<f64>() / 24.0);
+        Some(Bath::within(
+            me,
+            liquid,
+            volume,
+            [mid[0], mid[1]],
+            most[0].max(most[1]).max(most[2]),
+            [low, rim],
+            area,
+        ))
+    }
+    /// How deep every cube's middle lies in some other body that stays where it is, in cubes; less than zero outside.
     pub fn walls(&self, w: &World, me: usize) -> Vec<f32> {
-        let mut out = vec![-9.0f32; self.cubes()];
+        let mut out = vec![-FAR_IN; self.cubes()];
         for b in self.holders(w, me).into_iter().map(|j| &w.bodies[j]) {
-            let s = &b.part.solid;
-            let (mid, half) = (b.pose.outer(mul(add(s.lo, s.hi), 0.5)), mul(sub(s.hi, s.lo), 0.5));
-            let mut range = [[0usize; 2]; 3];
-            for k in 0..3 {
-                let wide: f64 = (0..3).map(|a| (half[a] * b.pose.axes[a][k]).abs()).sum();
-                let x = |v: f64| ((v - self.lo[k]) / self.step).clamp(0.0, self.n[k] as f64) as usize;
-                range[k] = [x(mid[k] - wide - 4.0 * self.step), x(mid[k] + wide + 4.0 * self.step)];
-            }
-            for k in range[2][0]..range[2][1] {
-                for j in range[1][0]..range[1][1] {
-                    for i in range[0][0]..range[0][1] {
-                        let c = i + self.n[0] * (j + self.n[1] * k);
-                        let p = self.middle(c);
-                        let away = match &b.blob {
-                            Some(o) => o.away(p),
-                            None => away(s, b.pose.inner(p), |_, _| false),
-                        };
-                        out[c] = out[c].max((-away / self.step) as f32);
-                    }
+            match &b.blob {
+                Some(o) => self.deepen(&mut out, span(b), |p| -o.away(p)),
+                None => {
+                    self.deepen(&mut out, span(b), |p| -away(&b.part.solid, b.pose.inner(p), |_, _| false))
                 }
             }
         }
         self.close(&mut out, w, me);
+        let unseen = self.go_on(&mut out, w, me);
         self.thicken(&mut out, w, me);
+        // As deep as this nothing clings to it.
+        out.iter_mut().zip(unseen).filter(|(v, unseen)| *unseen && **v > 0.0).for_each(|(v, _)| *v = FAR_IN);
         out
+    }
+    /// Hears how many metres deep the cubes in and around this box lie in something.
+    fn deepen(&self, walls: &mut [f32], [mid, wide]: [V; 2], deep: impl Fn(V) -> f64) {
+        let range = [0, 1, 2].map(|k| {
+            let x = |v: f64| ((v - self.lo[k]) / self.step).clamp(0.0, self.n[k] as f64) as usize;
+            let far = wide[k] + 4.0 * self.step;
+            x(mid[k] - far)..x(mid[k] + far)
+        });
+        for k in range[2].clone() {
+            for j in range[1].clone() {
+                for i in range[0].clone() {
+                    let c = i + self.n[0] * (j + self.n[1] * k);
+                    walls[c] = walls[c].max((deep(self.middle(c)) / self.step) as f32);
+                }
+            }
+        }
     }
     /// A wall thinner than a cube may lie between two middles, and nothing would hold the melt there. Then the cube behind
     /// it becomes a wall.
@@ -202,6 +269,21 @@ impl Basin {
                 }
             }
         }
+    }
+    /// Above its rim a cup goes on unseen, so that a splash falls back into it. Tells where nothing real is in the way there.
+    fn go_on(&self, walls: &mut [f32], w: &World, me: usize) -> Vec<bool> {
+        let mut unseen = vec![false; walls.len()];
+        let Some(cup) = self.cup else { return unseen };
+        let ([mid, wide], layer, b) = (span(&w.bodies[cup]), self.n[0] * self.n[1], &w.bodies[me]);
+        let first = ((mid[2] + wide[2] - self.lo[2]) / self.step - 0.5).ceil().max(1.0) as usize;
+        for c in first * layer..walls.len() {
+            unseen[c] = walls[c] <= 0.0;
+            let own = || away(&b.part.solid, b.pose.inner(self.middle(c)), |_, _| false) < 0.0;
+            if walls[c - layer] > walls[c] && !own() {
+                walls[c] = walls[c - layer];
+            }
+        }
+        unseen
     }
     /// Into a wall the surface of the melt goes on as it comes to it, however thin the wall is. So the depth has to grow on
     /// through it, measured from the side where the melt is: also behind the wall, in whatever the melt could only reach by
@@ -256,7 +338,7 @@ impl Basin {
         for c in (0..wall.len()).filter(|c| wall[*c] || behind[*c]) {
             // Close to the melt's side the wall itself knows better.
             if deep[c] > walls[c] + 0.4 {
-                walls[c] = deep[c].min(9.0);
+                walls[c] = deep[c].min(FAR_IN);
             }
         }
     }
@@ -274,7 +356,12 @@ impl Basin {
 fn away(s: &Solid, p: V, free: impl Fn(V, V) -> bool) -> f64 {
     let far = |q: &crate::shape::Side| {
         let g = q.gradient(p);
-        (q.value(p) / len(g).max(0.3), g)
+        let v = q.value(p) / len(g).max(0.3);
+        match q.tip.map(|(tip, way)| (sub(p, tip), way)) {
+            // Behind the tip of a cone.
+            Some((d, way)) if dot(d, way) < 0.0 => (v.max(len(d)), g),
+            _ => (v, g),
+        }
     };
     let mut most = f64::MIN;
     for q in &s.keep {
@@ -291,6 +378,25 @@ fn away(s: &Solid, p: V, free: impl Fn(V, V) -> bool) -> f64 {
     most
 }
 
+/// By how much a body has to be thicker than it is, so that a melt in cubes of this size finds no way through it.
+pub fn thicker(s: &Solid, step: f64) -> f64 {
+    let [volume, area] = s.size();
+    (0.6 * step - volume / area).max(0.0)
+}
+/// Whether body `j` may move about in the melt `b` that cup `c` holds. That has to wet things and be liquid from the start,
+/// nothing may hold the body, and the cup must not stand on it.
+fn swims(w: &World, b: &Body, c: usize, j: usize) -> bool {
+    let (m, o) = (b.part.material, &w.bodies[j]);
+    m.wets().is_some()
+        && m.melts().is_some_and(|t| b.kelvin > t)
+        && c != j
+        && !std::ptr::eq(o, b)
+        && !o.fixed
+        && !o.ghost
+        && o.blob.is_none()
+        && from(o) > from(&w.bodies[c]) - 1e-4
+}
+
 /// The form itself.
 #[derive(Clone, Debug)]
 pub struct Blob {
@@ -299,8 +405,9 @@ pub struct Blob {
     pub phi: Vec<f32>,
     /// Where the surface is less than a cube away. That cannot be seen from `phi` beside a wall, into which it goes on.
     open: Vec<bool>,
-    /// How deep every cube lies in something else.
+    /// How deep every cube lies in something else; and in what always stays where it is, if anything moves about in it.
     pub walls: Vec<f32>,
+    still: Vec<f32>,
     /// A box around what is inside.
     pub low: V,
     pub high: V,
@@ -351,10 +458,32 @@ impl Blob {
         spread(&mut phi, basin.n);
         let lean = meets(b).map(|a| a.to_radians().cos());
         let open = near(&phi);
-        let mut me =
-            Self { basin, phi, open, walls, low: [0.0; 3], high: [0.0; 3], version: 0, lean, film: 0.0 };
+        let mut me = Self {
+            basin,
+            phi,
+            open,
+            walls,
+            still: vec![],
+            low: [0.0; 3],
+            high: [0.0; 3],
+            version: 0,
+            lean,
+            film: 0.0,
+        };
         me.bound();
         me
+    }
+    /// Hears where the things are now that move about in it.
+    pub fn mind(&mut self, things: &[&Body]) {
+        if self.still.is_empty() {
+            self.still = self.walls.clone();
+        }
+        self.walls.copy_from_slice(&self.still);
+        for b in things.iter().filter(|b| self.basin.near(b, 0.0)) {
+            let thick = thicker(&b.part.solid, self.basin.step);
+            let deep = |p: V| thick - away(&b.part.solid, b.pose.inner(p), |_, _| false);
+            self.basin.deepen(&mut self.walls, span(b), deep);
+        }
     }
     /// News from the card.
     pub fn renew(&mut self, mut phi: Vec<f32>) {

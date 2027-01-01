@@ -6,6 +6,7 @@
 //! for it. Resting, sliding and rolling bodies push on each other just as hard as it takes to keep them apart, with dry
 //! friction after Coulomb.
 use crate::{
+    bath::{Bath, Hull, cushioned},
     form::*,
     magnet::{Field, Mover, Push},
     shape::{Side, Solid},
@@ -68,6 +69,15 @@ struct Thing {
     /// What magnets do to it in this step, and what everything it touches did in the last one, in N and Nm.
     push: Push,
     leans: Push,
+    /// Kilograms and moments of inertia of the body alone, without any water that goes along.
+    mass: f64,
+    lazy: V,
+    /// What a liquid does to it in this step; the share of it that is under, m³ of that, and how high the liquid stood
+    /// when it came to rest.
+    float: Push,
+    under: f64,
+    aside: f64,
+    level: f64,
 }
 impl Thing {
     fn pose(&self) -> Pose {
@@ -216,6 +226,9 @@ pub struct Motion {
     pub knocks: Vec<Knock>,
     /// Magnets, and what feels them.
     pub field: Option<Field>,
+    /// Liquids that things may fall into, and what those have to know about every body.
+    pub baths: Vec<Bath>,
+    hulls: Vec<Option<Hull>>,
 }
 
 /// Share of its speed with which a body leaves after hitting another one: `v` in m/s, `stiff` that of both together in Pa,
@@ -274,6 +287,12 @@ impl Motion {
                     asleep: held,
                     push: NONE,
                     leans: NONE,
+                    mass,
+                    lazy: mul(spread, mass),
+                    float: NONE,
+                    under: 0.0,
+                    aside: 0.0,
+                    level: 0.0,
                 };
                 t.warm(b.kelvin, 0.0);
                 t
@@ -299,6 +318,8 @@ impl Motion {
             bumps: vec![],
             knocks: vec![],
             field: Field::new(w),
+            baths: vec![],
+            hulls: vec![],
         };
         me.lead();
         me
@@ -410,6 +431,77 @@ impl Motion {
         let t = &mut self.things[body];
         (t.speed, t.turn, t.light, t.easy, t.asleep) = ([0.0; 3], [0.0; 3], 0.0, [0.0; 3], true);
     }
+    /// There is a liquid that things may fall into, or float on.
+    pub fn pour(&mut self, w: &World, mut bath: Bath) {
+        if self.hulls.is_empty() {
+            self.hulls = w.bodies.iter().map(|b| b.blob.is_none().then(|| Hull::of(&b.part.solid))).collect();
+        }
+        if let Some(h) = self.hulls.get_mut(bath.body) {
+            *h = None;
+        }
+        let things: Vec<(&Hull, Pose)> =
+            self.hulls.iter().zip(&self.things).filter_map(|(h, t)| Some((h.as_ref()?, t.pose()))).collect();
+        bath.settle(&things);
+        self.baths.push(bath);
+        self.wake();
+    }
+    /// Share of a body that is under water.
+    pub fn under(&self, body: usize) -> f64 {
+        self.things[body].under
+    }
+    /// What liquids do to everything in the coming step.
+    fn soak(&mut self, h: f64) {
+        let mut wet = vec![false; self.things.len()];
+        for b in &mut self.baths {
+            let mut taken = 0.0;
+            for (i, t) in self.things.iter_mut().enumerate() {
+                let Some(hull) = self.hulls[i].as_ref().filter(|_| !t.ghost && !wet[i]) else { continue };
+                if t.asleep && t.level == b.level {
+                    (wet[i], taken) = (t.under > 0.0, taken + t.aside);
+                    continue;
+                }
+                let s = b.soaks(hull, &t.pose(), t.at, t.speed, t.whirl(t.turn), self.pull);
+                taken += s.volume;
+                wet[i] = s.share > 0.0;
+                if t.light == 0.0 {
+                    (t.under, t.aside, t.level) = (s.share, s.volume, b.level);
+                    continue;
+                }
+                if t.asleep {
+                    // What floats goes up and down with the liquid.
+                    if wet[i] && (b.level - t.level).abs() > 3e-5 {
+                        (t.asleep, t.quiet) = (false, 0.0);
+                    } else {
+                        continue;
+                    }
+                }
+                // Whatever dips in shares its speed with what it pushes along. What comes out leaves that behind.
+                let whirl = t.whirl(t.turn);
+                let (light, easy) =
+                    (1.0 / (t.mass + s.aside), [0, 1, 2].map(|k| 1.0 / (t.lazy[k] + s.around[k])));
+                if s.share > t.under {
+                    let before = t.mass + s.aside * t.under / s.share;
+                    t.speed = mul(t.speed, before * light);
+                } else {
+                    t.turn = (0..3).fold([0.0; 3], |l, k| mad(l, t.axes[k], dot(t.axes[k], whirl) / easy[k]));
+                }
+                (t.light, t.easy, t.under, t.aside) = (light, easy, s.share, s.volume);
+                let (push, turn) = s.push(&t.axes, mul(self.pull, t.mass), light, easy, h);
+                // Its weight is counted with what goes along, which has none.
+                t.float = (mad(push, self.pull, -s.aside), turn);
+                t.level = b.level;
+            }
+            b.take(taken);
+        }
+        for (t, wet) in self.things.iter_mut().zip(wet) {
+            if !wet && t.under > 0.0 && t.light > 0.0 {
+                let whirl = t.whirl(t.turn);
+                (t.light, t.easy) = (1.0 / t.mass, t.lazy.map(|j| 1.0 / j));
+                t.turn = (0..3).fold([0.0; 3], |l, k| mad(l, t.axes[k], dot(t.axes[k], whirl) * t.lazy[k]));
+                (t.float, t.under, t.aside) = (NONE, 0.0, 0.0);
+            }
+        }
+    }
     /// Put a body somewhere else, at rest.
     pub fn place(&mut self, body: usize, pose: &Pose) {
         let t = &mut self.things[body];
@@ -444,7 +536,8 @@ impl Motion {
     }
     /// Kilograms; endless for what is held.
     pub fn mass(&self, body: usize) -> f64 {
-        1.0 / self.things[body].light
+        let t = &self.things[body];
+        if t.light > 0.0 { t.mass } else { f64::INFINITY }
     }
     pub fn angular_momentum(&self, body: usize) -> V {
         self.things[body].turn
@@ -480,11 +573,7 @@ impl Motion {
     }
     /// Joules of all bodies together, above the bench.
     pub fn energy(&self) -> f64 {
-        self.things
-            .iter()
-            .filter(|t| t.light > 0.0)
-            .map(|t| t.energy() - dot(self.pull, t.at) / t.light)
-            .sum()
+        self.things.iter().filter(|t| t.light > 0.0).map(|t| t.energy() - dot(self.pull, t.at) * t.mass).sum()
     }
     /// Go on for this many seconds, but for no more than `most` steps. Returns how far it got.
     pub fn go(&mut self, seconds: f64, most: u64) -> f64 {
@@ -814,7 +903,12 @@ impl Motion {
                     });
                     let stiff = 1.0 / (1.0 / q[0][0] + 1.0 / q[1][0]);
                     let (hard, r, m) = (q[0][1].min(q[1][1]), 1.0 / t.round, 1.0 / ease[0]);
-                    let e = RING * share * rebound(-came, stiff, hard, r, m);
+                    let mut e = RING * share * rebound(-came, stiff, hard, r, m);
+                    // Under water it has to squeeze that out first.
+                    if let Some(b) = self.baths.iter().find(|b| b.holds(t.at)) {
+                        let slow = 6.0 * std::f64::consts::PI * b.liquid.viscosity * r * r;
+                        e *= cushioned(-came * m / slow);
+                    }
                     back = back.max(e);
                     want = -e * came;
                     blow = Some([-came, stiff, hard, r]);
@@ -968,13 +1062,17 @@ impl Motion {
             t.group = if self.things[t.a].light > 0.0 { group[t.a] } else { group[t.b] };
         }
         touches.sort_by_key(|t| t.group);
+        if !self.baths.is_empty() {
+            self.soak(h);
+        }
         let before: Vec<(V, V)> = self.things.iter().map(|t| (t.speed, t.turn)).collect();
         self.tug(h);
         self.press(&mut touches, h);
         if self.field.is_some() {
             for (t, (v, l)) in self.things.iter_mut().zip(&before).filter(|t| t.0.light > 0.0) {
                 let f = mul(sub(sub(t.speed, *v), mul(self.pull, h)), 1.0 / (t.light * h));
-                t.leans = (sub(f, t.push.0), sub(mul(sub(t.turn, *l), 1.0 / h), t.push.1));
+                let given = (add(t.push.0, t.float.0), add(t.push.1, t.float.1));
+                t.leans = (sub(f, given.0), sub(mul(sub(t.turn, *l), 1.0 / h), given.1));
             }
         }
         // Everybody moves with the mean of the old and the new speed.
@@ -1010,7 +1108,8 @@ impl Motion {
         let mut rest = vec![true; group.len()];
         for (i, t) in self.things.iter_mut().enumerate() {
             let slow = len(t.speed) + len(t.whirl(t.turn)) * t.form.reach < 1e-3;
-            t.quiet = if slow && carried[i] && hand != Some(i) { t.quiet + h } else { 0.0 };
+            t.quiet =
+                if slow && (carried[i] || t.under > 0.0) && hand != Some(i) { t.quiet + h } else { 0.0 };
             rest[group[i]] &= t.quiet > 0.25 || t.light == 0.0;
         }
         for (i, t) in self.things.iter_mut().enumerate() {
@@ -1046,7 +1145,7 @@ impl Motion {
             .zip(&tugs)
             .map(|(t, p)| {
                 let weight = if t.light > 0.0 { mul(self.pull, 1.0 / t.light) } else { [0.0; 3] };
-                (add(add(weight, t.leans.0), p.0), add(t.leans.1, p.1))
+                (add(add(add(weight, t.leans.0), t.float.0), p.0), add(add(t.leans.1, t.float.1), p.1))
             })
             .collect();
         let brakes = field.brakes(&movers, &given, h);
@@ -1112,8 +1211,8 @@ impl Motion {
         let pull = self.pull;
         for t in &mut self.things {
             if !t.asleep {
-                t.speed = mad(mad(t.speed, pull, h), t.push.0, h * t.light);
-                t.turn = mad(t.turn, t.push.1, h);
+                t.speed = mad(mad(t.speed, pull, h), add(t.push.0, t.float.0), h * t.light);
+                t.turn = mad(t.turn, add(t.push.1, t.float.1), h);
             }
         }
         if let Some(hand) = self.hand {
@@ -1126,7 +1225,14 @@ impl Motion {
             // As stiff as an arm, damped so that it does not swing, and pulling harder until it is where it wants to be:
             // what is held may be full of other things.
             const FAST: f64 = 25.0;
-            let off = sub(hand.to, v.0);
+            let mut off = sub(hand.to, v.0);
+            // Out of water and into it a hand moves slowly, or that would splash over the rim: at 0.2 m/s.
+            let wet = |b: &Bath| {
+                let low = q.at[2] - q.form.reach;
+                low < b.level + 0.01 && (q.at[0] - b.mid[0]).hypot(q.at[1] - b.mid[1]) < b.far
+            };
+            let far = if self.baths.iter().any(wet) { 0.2 / FAST } else { f64::MAX };
+            off = mul(off, (far / len(off).max(1e-12)).min(1.0));
             let mut a = add(sub(mul(off, 3.0 * FAST * FAST), mul(v.1, 3.0 * FAST)), self.strain);
             // And not faster off than somebody who is careful.
             let l = len(a);

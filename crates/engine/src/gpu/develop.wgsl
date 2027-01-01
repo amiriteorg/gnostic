@@ -11,7 +11,9 @@ struct Settings {
   // all is to be remembered there.
   brief: f32,
   // Size of the last picture, which may have been another.
-  before: vec2u, forget: u32, q: u32,
+  before: vec2u, forget: u32,
+  // Clear bodies, one bit for each, while something moves that may be seen through them.
+  clear: u32,
   stirs: vec4f,
 }
 @group(0) @binding(0) var<uniform> P: Settings;
@@ -36,6 +38,7 @@ fn place(e: Eye, id: vec2f, size: vec2u, t: f32) -> vec3f {
   return e.eye + normalize(e.into + e.right * p.x - e.up * p.y) * t;
 }
 
+const REACH = 0.7;
 // Which body a pixel shows; -1 for none.
 fn whose(s: vec4f) -> i32 { return select(i32(s.w) >> 1u, -1, s.w < 0.0); }
 
@@ -57,6 +60,10 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
   var low = vec3f(1e30);
   var high = vec3f(0.0);
   var same = vec4f(0.0);
+  // What is seen through something clear does not move as that does, and its past stays behind.
+  let glass = s.w >= 0.0 && ((P.clear >> (u32(s.w) >> 1u)) & 1u) == 1u;
+  var mean = vec3f(0.0);
+  var wide = vec3f(0.0);
   if (P.still == 0u) {
     for (var k = 0; k < 9; k++) {
       let g = vec2i(id.xy) + vec2i(k % 3, k / 3) - 1;
@@ -114,6 +121,16 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
         w += m;
       }
       if (w > 0.02) { past = vec4f(past.xyz / w, past.w / w * min(w * 1.5, 1.0)); past2 /= w; } else { past = vec4f(0.0); past2 = 0.0; }
+      if (glass && !border) {
+        for (var k = 0; k < 25; k++) {
+          let g = clamp(vec2i(id.xy) + vec2i(k % 5, k / 5) - 2, vec2i(0), vec2i(P.size) - 1);
+          let l = min(a[u32(g.x) + P.size.x * u32(g.y)].xyz, vec3f(select(1e30, P.cap, P.cap > 0.0)));
+          mean += l / 25.0;
+          wide += l * l / 25.0;
+        }
+        wide = REACH * sqrt(max(wide - mean * mean, vec3f(0.0)));
+        past = vec4f(clamp(past.xyz, mean - wide, mean + wide), past.w);
+      }
       if (border) { past = vec4f(clamp(past.xyz, low, high), past.w); past2 = past.y * past.y; }
     }
   }

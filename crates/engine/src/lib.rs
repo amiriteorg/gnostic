@@ -1,4 +1,5 @@
 //! One engine for physical things: what they are made of, what happens to them, and instruments that look at them.
+pub mod bath;
 pub mod blob;
 pub mod chime;
 pub mod choir;

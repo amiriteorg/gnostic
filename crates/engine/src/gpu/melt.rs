@@ -1,11 +1,15 @@
 //! Bodies that melt, on the card: their flow, and how it hangs together with their heat. See `melt.wgsl`.
-use super::{Fetch, Flow, FlowPrograms, Gpu, Heater, Pool, Told};
+use super::{Fetch, Flow, FlowPrograms, Gpu, Heater, Pool, STEPS, Stride, Told, Wade};
 use crate::{
-    blob::{Blob, MEETS},
+    blob::{Basin, Blob, MEETS},
+    shape::Solid,
     vec::*,
     world::{Body, Drive, World},
 };
 use bytemuck::{Pod, Zeroable};
+
+/// Steps in one picture for a melt that hardly stirs.
+pub const REST: usize = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -118,6 +122,20 @@ pub struct Melt {
     rest: Vec<f32>,
     /// Seconds that the flow is behind.
     pub late: f64,
+    /// Bodies that move about in it.
+    pub swims: Vec<usize>,
+    /// Seconds in a step if nothing is in a hurry; how long one was that the news is about; and how fast it was then, in m/s.
+    usual: f64,
+    asked: f64,
+    quick: f64,
+}
+/// Where a body is on its way from one place to another.
+fn between(a: &Pose, b: &Pose, f: f64) -> Pose {
+    let mix = |a: V, b: V| add(mul(a, 1.0 - f), mul(b, f));
+    let x = unit(mix(a.axes[0], b.axes[0]));
+    let y = mix(a.axes[1], b.axes[1]);
+    let y = unit(mad(y, x, -dot(x, y)));
+    Pose { at: mix(a.at, b.at), axes: [x, y, cross(x, y)] }
 }
 /// Whether a body can melt and flow: nothing holds it at one end, no current runs through it, and what heats it does so from
 /// below.
@@ -189,7 +207,7 @@ impl Melt {
             gravity: w.gravity,
             speed: {
                 // As far as it falls, and what is liquid from the start falls into itself unless it is held together.
-                let liquid = !g.cup && m.melts().is_some_and(|t| b.kelvin > t);
+                let liquid = g.cup.is_none() && m.melts().is_some_and(|t| b.kelvin > t);
                 let from = if liquid { blob.high[2] } else { blob.low[2] };
                 let falls = if g.floor { w.gravity * (from - blob.ground()).max(0.0) } else { 0.0 };
                 (dot(b.speed, b.speed) + 2.0 * falls).sqrt()
@@ -204,7 +222,7 @@ impl Melt {
         let speed = v.map(|v| (v * beat / g.step).clamp(-0.6, 0.6) as f32);
         let speed = vec![[speed[0], speed[1], speed[2], 1.0]; g.cubes()];
         let mut flow = Flow::new(gpu, &p.flow, pool, &blob.phi, &speed, &blob.walls);
-        if g.cup {
+        if g.cup.is_some() {
             // What stands in it takes up its room, and the melt stands higher for it.
             flow.fill(gpu, kilograms / pool.solid / g.step.powi(3));
         }
@@ -226,6 +244,10 @@ impl Melt {
             still: 0.0,
             rest: vec![],
             late: 0.0,
+            swims: vec![],
+            usual: beat,
+            asked: beat,
+            quick: 0.0,
             flow,
         }
     }
@@ -293,6 +315,93 @@ impl Melt {
         self.pass(encoder, &[(&p.weigh, all)]);
         self.flow.run(&p.flow, encoder, steps, 1);
         self.pass(encoder, &[(&p.tally, all), (&p.even_out, [1; 3]), (&p.write, all)]);
+    }
+    /// These bodies move about in it from now on. `still` says how deep each cube lies in what never moves.
+    pub fn wades(
+        &mut self,
+        gpu: &Gpu,
+        p: &MeltPrograms,
+        w: &World,
+        swims: Vec<usize>,
+        g: &Basin,
+        still: &[f32],
+    ) {
+        let solids: Vec<&Solid> = swims.iter().map(|j| &w.bodies[*j].part.solid).collect();
+        let wade = Wade::new(gpu, &p.flow.wade, &self.flow, &solids, g.lo, still);
+        self.flow.wades(gpu, wade);
+        self.swims = swims;
+    }
+    /// Seconds in the next step while something in it goes this fast, in m/s: no more than a quarter of a cube on, neither
+    /// for that nor for the liquid itself. And not all at once longer again.
+    pub fn next(&self, quick: f64) -> f64 {
+        (0.25 * self.flow.pool.step / self.quick.max(quick).max(1e-9))
+            .min(self.usual)
+            .min(1.5 * self.flow.beat)
+    }
+    /// Go on for so many seconds while things move in it: `trail` says where they all were after how many seconds, the first
+    /// time at 0. `lively` if it has to keep up with them. Says how many steps that took.
+    pub fn swim(
+        &mut self,
+        gpu: &Gpu,
+        p: &MeltPrograms,
+        encoder: &mut wgpu::CommandEncoder,
+        trail: &[(f64, Vec<Pose>)],
+        seconds: f64,
+        lively: bool,
+    ) -> usize {
+        let reach: Vec<f64> = self.flow.wade.iter().flat_map(|w| w.reach()).collect();
+        let quick = trail.windows(2).flat_map(|t| {
+            let time = (t[1].0 - t[0].0).max(1e-9);
+            t[0].1.iter().zip(&t[1].1).zip(&reach).map(move |((a, b), reach)| {
+                let turns = (0..3).fold([0.0; 3], |w, k| mad(w, cross(a.axes[k], b.axes[k]), 0.5));
+                (len(sub(b.at, a.at)) + len(turns) * reach) / time
+            })
+        });
+        let mut beat = self.next(quick.fold(0.0, f64::max));
+        let mut steps = ((seconds / beat).ceil() as usize).clamp(1, STEPS);
+        if lively {
+            beat = seconds / steps as f64;
+        } else {
+            steps = steps.min(REST);
+        }
+        self.flow.pace(gpu, beat);
+        let mut from = 0;
+        let mut at = |time: f64| -> Vec<Pose> {
+            while from + 2 < trail.len() && trail[from + 1].0 < time {
+                from += 1;
+            }
+            let Some([a, b]) = trail.get(from..from + 2) else { return trail[from].1.clone() };
+            let f = ((time - a.0) / (b.0 - a.0).max(1e-12)).clamp(0.0, 1.0);
+            a.1.iter().zip(&b.1).map(|(a, b)| between(a, b, f)).collect()
+        };
+        let mut was = at(0.0);
+        let strides: Vec<Vec<Stride>> = (1..=steps)
+            .map(|i| {
+                let now = at(seconds * i as f64 / steps as f64);
+                let all = was.iter().zip(&now).map(|(a, b)| [*a, *b]).collect();
+                was = now;
+                all
+            })
+            .collect();
+        self.fresh = true;
+        let all = self.cubes();
+        self.pass(encoder, &[(&p.weigh, all)]);
+        self.flow.swim(gpu, &p.flow, encoder, &strides, 1);
+        self.pass(encoder, &[(&p.tally, all), (&p.even_out, [1; 3]), (&p.write, all)]);
+        steps
+    }
+    /// Asks how it is.
+    pub fn ask(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        if self.news.send(encoder, self.flow.note()) {
+            self.asked = self.flow.beat;
+        }
+    }
+    pub fn hear(&mut self) {
+        if let Some(note) = self.news.take::<u32>() {
+            self.told = Told::of(&note);
+            // What is heard is some pictures old, and may have been the calm between two splashes.
+            self.quick = (self.told.fast * self.flow.pool.step / self.asked).max(0.7 * self.quick);
+        }
     }
     /// How far the surface of the melt or its solid piece goes on average in one step, in cubes, as last heard.
     pub fn stir(&self) -> f64 {

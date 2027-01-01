@@ -510,3 +510,103 @@ fn ice_sinks_as_fast_as_its_film_lets_it() {
     assert!(went > 0.95 * slow && went < 1.15 * fast, "{went:.2} mm instead of {slow:.2} to {fast:.2}");
     assert!(lost.abs() < 0.03 * passed, "{lost:.1} J of {passed:.0} are missing");
 }
+/// What falls into a glass of water sinks or floats as Archimedes says, the water makes room for it, and none of it is lost.
+/// A hand reaches it where it is seen, not where it is, and takes it out again.
+#[test]
+fn things_sink_and_float_in_a_glass() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let text = "cup 60 x 60 x 1.5 mm silica at 0 0
+disc 56.8 x 36 mm water 20 C at 0 0 1.6
+ball 16 mm copper at 8 4 80
+cube 14 mm ice -2 C at -12 -6 65";
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+    let put = 1e9 * d.world.bodies[1].part.solid.size()[0];
+    let height = |d: &Desk, i: usize| 1e3 * d.world.bodies[i].pose.at[2];
+    // How high the card says that the water stands, between the things in it.
+    let level = |d: &Desk| {
+        let b = d.world.bodies[1].blob.as_ref().unwrap();
+        (0..600).map(|k| 1e-4 * k as f64).rfind(|z| b.away([0.0, 0.017, *z]) < 0.0).unwrap_or(0.0) * 1e3
+    };
+    let (mut least, mut most, mut deepest) = (f64::MAX, 0.0f64, f64::MAX);
+    watch(&mut d, |d| {
+        if let Some((v, ..)) = form(d, 1).filter(|_| d.time > 0.05) {
+            (least, most) = (least.min(v), most.max(v));
+        }
+        deepest = deepest.min(height(d, 3));
+        d.time > 3.0
+    });
+    let (fills, ..) = form(&d, 1).expect("it is a liquid");
+    let under = d.motion().under(3);
+    let bath = 1e3 * d.motion().baths[0].level;
+    println!(
+        "ball {:.2} mm high, ice {:.2} mm after {deepest:.1}, {under:.4} of it under; water {fills:.0} mm³ of {put:.0}, \
+         {least:.0} to {most:.0} on the way, {:.2} mm high for {bath:.2}",
+        height(&d, 2),
+        height(&d, 3),
+        level(&d)
+    );
+    // 917 kg/m³ in 998.
+    assert!((under - 0.9187).abs() < 2e-3 && (height(&d, 2) - 9.5).abs() < 0.05);
+    assert!((fills / put - 1.0).abs() < 5e-3 && least > 0.96 * put && most < 1.02 * put);
+    // What creeps up the glass and the ice is missing in the middle: 0.6 mm of it at 25°, less at 55°.
+    let creeps = |d: &Desk| 1e3 * d.motion().baths[0].level - level(d);
+    assert!((0.2..1.1).contains(&creeps(&d)), "{} mm lower", creeps(&d));
+
+    // A hand on the camera, or the bench would choose the view.
+    d.turn(0.0, 0.0);
+    (d.target, d.pitch, d.yaw, d.far) = ([0.0, 0.0, 0.03], 0.35, 0.0, 0.42);
+    let all = look(&mut d, [640, 400], 40);
+    // Copper is redder than everything else. Below it is seen once more, in the ground of the glass.
+    let at = |i: usize| [(i as f64 % 640.0 + 0.5) / 640.0, ((i / 640) as f64 + 0.5) / 400.0];
+    let red = |i: &usize| *i < 270 * 640 && all[*i][0] as f64 > 1.12 * all[*i][2] as f64;
+    let seen: Vec<[f64; 2]> = (0..all.len()).filter(red).map(at).collect();
+    let hits = seen.iter().filter(|p| d.pick(p[0], p[1]).is_some_and(|s| s.body == 2)).count();
+    println!("{} pixels show copper, and the pointer finds it in {hits} of them", seen.len());
+    assert!(seen.len() > 600 && hits as f64 > 0.85 * seen.len() as f64);
+
+    let mid = [0, 1].map(|k| seen.iter().map(|p| p[k]).sum::<f64>() / seen.len() as f64);
+    assert!(d.grab(mid[0], mid[1]));
+    let wait = |d: &mut Desk, seconds: f64| {
+        let from = d.time;
+        watch(d, |d| d.time > from + seconds);
+    };
+    wait(&mut d, 1.0);
+    assert!(height(&d, 2) > 60.0, "the ball is {:.1} mm high", height(&d, 2));
+    for k in 1..=20 {
+        d.drag(mid[0] + 0.0125 * k as f64, mid[1]);
+        wait(&mut d, 0.04);
+    }
+    d.drop();
+    wait(&mut d, 2.0);
+    let (fills, ..) = form(&d, 1).expect("it is a liquid");
+    let at = d.world.bodies[2].pose.at;
+    println!(
+        "the ball lies at {at:.4?}; water {fills:.0} mm³, {:.2} mm lower than without an edge",
+        creeps(&d)
+    );
+    assert!((height(&d, 2) - 8.0).abs() < 0.05 && at[0].hypot(at[1]) > 0.038);
+    assert!((fills / put - 1.0).abs() < 5e-3 && (0.2..1.1).contains(&creeps(&d)));
+    assert!((d.motion().under(3) - 0.9187).abs() < 2e-3);
+}
+/// A glass that is full nearly to its rim is still a glass: its wall stops the water, in cubes fine enough to have it.
+#[test]
+fn a_tall_glass_keeps_what_is_in_it() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let text = "cup 60 x 100 x 2 mm silica at 0 0\ndisc 55.8 x 90 mm water 20 C at 0 0 2.1";
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+    let put = 1e9 * d.world.bodies[1].part.solid.size()[0];
+    watch(&mut d, |d| d.time > 1.0 && form(d, 1).is_some());
+    let (fills, off, size) = form(&d, 1).expect("it is a liquid");
+    let step = 1e3 * d.world.bodies[1].blob.as_ref().unwrap().basin.step;
+    println!(
+        "cubes of {step:.2} mm; water {fills:.0} mm³ of {put:.0}, {size:.1?} mm, {off:.2} mm off the middle"
+    );
+    assert!(step < 2.5 && (fills / put - 1.0).abs() < 0.01 && off < 0.3);
+    assert!(size[0] < 60.0 && size[1] < 60.0, "it came through the wall");
+}

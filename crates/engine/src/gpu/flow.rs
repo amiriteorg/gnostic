@@ -1,5 +1,5 @@
 //! Melts that flow, on the card: see `flow.wgsl`.
-use super::Gpu;
+use super::{Gpu, Stride, Wade, WadePrograms};
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::Liquid;
 use std::f64::consts::PI;
@@ -180,6 +180,7 @@ pub struct FlowPrograms {
     all: [wgpu::ComputePipeline; 7],
     press_layout: wgpu::BindGroupLayout,
     press: [wgpu::ComputePipeline; 2],
+    pub wade: WadePrograms,
 }
 impl FlowPrograms {
     pub fn new(gpu: &Gpu) -> Self {
@@ -190,7 +191,7 @@ impl FlowPrograms {
         let press_layout = gpu.group("urrw", wgpu::ShaderStages::COMPUTE);
         let shader = gpu.shader("press", include_str!("press.wgsl"));
         let press = ["blocks", "between"].map(|n| gpu.program(&press_layout, &shader, n));
-        Self { layout, all, press_layout, press }
+        Self { layout, all, press_layout, press, wade: WadePrograms::new(gpu) }
     }
 }
 pub struct Flow {
@@ -206,9 +207,16 @@ pub struct Flow {
     phi: [wgpu::Buffer; 2],
     /// Speed in cubes per step, and heat in heats of fusion above where melting begins.
     speed: [wgpu::Buffer; 2],
-    uniform: wgpu::Buffer,
+    pub(super) uniform: wgpu::Buffer,
     pub(super) work: wgpu::Buffer,
-    note: wgpu::Buffer,
+    pub(super) press: wgpu::Buffer,
+    pub(super) note: wgpu::Buffer,
+    /// What moves about in it.
+    pub wade: Option<Wade>,
+    /// By how much a step is longer now than those before, which the card has not heard of yet.
+    longer: f64,
+    /// Whether the steps that come next have to look where things are.
+    moves: bool,
     bound: [wgpu::BindGroup; 2],
     balance: [wgpu::BindGroup; 2],
     pub(super) turn: usize,
@@ -266,7 +274,11 @@ impl Flow {
             speed,
             uniform,
             work,
+            press,
             note,
+            wade: None,
+            longer: 1.0,
+            moves: false,
             bound,
             balance,
             turn: 0,
@@ -293,8 +305,34 @@ impl Flow {
     }
     fn tell(&self, gpu: &Gpu) {
         let [sinks, drags] = self.sinks.map(|v| v as f32);
-        let all = Uniform { sinks, drags, ..self.pool.uniform(self.full, self.beat) };
+        let mut all = Uniform { sinks, drags, ..self.pool.uniform(self.full, self.beat) };
+        all.base |= u32::from(self.wade.is_some()) << 2;
         gpu.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&all));
+    }
+    /// Things move about in it from now on: see [`Wade::new`].
+    pub fn wades(&mut self, gpu: &Gpu, wade: Wade) {
+        (self.wade, self.walled) = (Some(wade), true);
+        self.tell(gpu);
+    }
+    /// Steps are this long from now on, in seconds. Only while things move about in it.
+    pub fn pace(&mut self, gpu: &Gpu, beat: f64) {
+        self.longer *= beat / self.beat;
+        self.beat = beat;
+        self.tell(gpu);
+    }
+    /// Go on by some steps in which everything moves like that: see [`Wade::tell`].
+    pub fn swim(
+        &mut self,
+        gpu: &Gpu,
+        p: &FlowPrograms,
+        encoder: &mut wgpu::CommandEncoder,
+        strides: &[Vec<Stride>],
+        twice: usize,
+    ) {
+        let wade = self.wade.as_mut().expect("something that moves in it");
+        self.moves = wade.tell(gpu, strides, std::mem::replace(&mut self.longer, 1.0));
+        self.run(p, encoder, strides.len(), twice);
+        self.moves = false;
     }
     /// Go on by some steps. In each the pressure is balanced `twice` times two rounds.
     pub fn run(&mut self, p: &FlowPrograms, encoder: &mut wgpu::CommandEncoder, steps: usize, twice: usize) {
@@ -305,25 +343,31 @@ impl Flow {
         // Half a block farther on it takes one more to reach the end.
         let between = [(n[0] + 4).div_ceil(8), (n[1] + 4).div_ceil(8), (n[2] + 2).div_ceil(4)];
         let [go, walls, bend, aim, turn, count, hold] = &p.all;
-        let mut run = |p: &wgpu::ComputePipeline, g: &wgpu::BindGroup, [x, y, z]: [u32; 3]| {
+        let run = |pass: &mut wgpu::ComputePass,
+                   p: &wgpu::ComputePipeline,
+                   g: &wgpu::BindGroup,
+                   [x, y, z]: [u32; 3]| {
             pass.set_pipeline(p);
             pass.set_bind_group(0, g, &[]);
             pass.dispatch_workgroups(x, y, z);
         };
-        for _ in 0..steps {
+        for i in 0..steps {
             let all = &self.bound[self.turn];
-            run(go, all, cubes);
+            if let Some(w) = self.wade.as_ref().filter(|_| self.moves) {
+                w.run(&p.wade, &mut pass, self.turn, i, cubes);
+            }
+            run(&mut pass, go, all, cubes);
             if self.walled {
-                run(walls, all, cubes);
+                run(&mut pass, walls, all, cubes);
             }
-            [bend, aim].into_iter().for_each(|p| run(p, all, cubes));
+            [bend, aim].into_iter().for_each(|p| run(&mut pass, p, all, cubes));
             for _ in 0..twice {
-                run(&p.press[0], &self.balance[0], blocks);
-                run(&p.press[1], &self.balance[1], between);
+                run(&mut pass, &p.press[0], &self.balance[0], blocks);
+                run(&mut pass, &p.press[1], &self.balance[1], between);
             }
-            run(turn, all, cubes);
-            run(count, all, [1, 1, 1]);
-            run(hold, all, cubes);
+            run(&mut pass, turn, all, cubes);
+            run(&mut pass, count, all, [1, 1, 1]);
+            run(&mut pass, hold, all, cubes);
             self.turn = 1 - self.turn;
         }
     }

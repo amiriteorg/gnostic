@@ -14,7 +14,7 @@ struct Pool {
   // Cubes that all of it fills as a solid, and by which share it grows when it melts; by how much the solid is heavier than
   // the melt, as a share of its weight.
   full: f32, swell: f32, heavy: f32,
-  // 1 if the lowest layer stands on the bench, 2 if something holds the solid piece.
+  // 1 if the lowest layer stands on the bench, 2 if something holds the solid piece, 4 if things move about in the melt.
   base: u32,
   // Share of its speed that what flows along the bench or another wall loses to it in one step.
   rub: f32,
@@ -85,6 +85,8 @@ const EDGE = 48u;
 
 
 const BAND = 4.5;
+// Said by `wade` of a cube that something has just left.
+const BARED = 1e30;
 // Waves only two cubes long are more than the grid can follow. Without these they grow; longer ones hardly notice.
 const CALM = 0.02;
 // The surface needs far less: together with the swing of such waves in a thin top layer more of it makes them grow.
@@ -160,6 +162,13 @@ fn wall(q: vec3i, fixed: bool) -> bool {
   return work[c].w > 0.0 || (stiff(c) && (fixed || stuck(c)));
 }
 
+// How fast a wall goes along one axis; then it is no wall that stands still.
+fn rides(q: vec3i, a: i32) -> f32 {
+  if ((P.base & 4u) == 0u || outside(q)) { return 0.0; }
+  let c = at(q);
+  return select(0.0, went[c][a], work[c].w > 0.0);
+}
+
 // What a value changes by when everything moves on by `s` cubes, from the two values behind, the one here, and the next.
 fn slide(b2: f32, b1: f32, a: f32, f1: f32, f2: f32, s: f32) -> f32 {
   let x = -abs(s);
@@ -189,9 +198,13 @@ fn distance_again(low: vec3f, high: vec3f, here: f32, solid: bool) -> f32 {
   let g = max(a, b);
   return -0.3 * side * (length(g) - 1.0);
 }
-// The distance as the neighbours know it, for places away from the liquid.
+// The distance as the neighbours know it, for places away from the liquid. In a wall that moves it goes on from one of its
+// sides, and this may be the other.
+fn known(q: vec3i) -> f32 {
+  return select(old(q), BAND + 3.0, (P.base & 4u) != 0u && work[at(within(q))].w > 0.0);
+}
 fn far_off(q: vec3i) -> f32 {
-  var d = vec3f(min(old(q - X), old(q + X)), min(old(q - Y), old(q + Y)), min(old(q - Z), old(q + Z)));
+  var d = vec3f(min(known(q - X), known(q + X)), min(known(q - Y), known(q + Y)), min(known(q - Z), known(q + Z)));
   // From the smallest to the largest.
   if (d.x > d.y) { d = d.yxz; }
   if (d.y > d.z) { d = d.xzy; }
@@ -237,10 +250,34 @@ fn move_on(@builtin(global_invocation_id) id: vec3u) {
   if (any(id >= P.n)) { return; }
   let q = vec3i(id);
   let c = at(q);
-  let here = was[c];
+  var here = was[c];
   let own = went[c];
-  // Walls follow in the next pass.
-  if (work[c].w > 0.0) { work[c].x = here; phi[c] = here; goes[c] = vec4f(0.0, 0.0, 0.0, 1.0); return; }
+  // Walls follow in the next pass. Those that move keep their speed, and are as warm as the melt beside them: they may
+  // leave their place to it in the next step.
+  if (work[c].w > 0.0) {
+    work[c].x = here;
+    phi[c] = here;
+    if ((P.base & 4u) == 0u) { goes[c] = vec4f(0.0, 0.0, 0.0, 1.0); return; }
+    var warm = vec2f(own.w, 1.0) * 1e-6;
+    for (var k = 0; k < 6; k++) {
+      let e = at(within(q + select(-1, 1, k > 2) * axis(k % 3)));
+      if (work[e].w <= 0.0 && was[e] < 0.0) { warm += vec2f(went[e].w, 1.0); }
+    }
+    goes[c] = vec4f(own.xyz, warm.x / warm.y);
+    return;
+  }
+  // Something has just left this cube. In it the surface went on aslant, as the angle of its edge says; where the open side
+  // is dry nothing of that turns into melt.
+  if ((P.base & 4u) != 0u && work[c].x > 0.5 * BARED) {
+    var most = -1e9;
+    var open = vec3i(0);
+    for (var k = 0; k < 6; k++) {
+      let a = select(-1, 1, k > 2) * axis(k % 3);
+      let shallow = -work[at(within(q + a))].w;
+      if (shallow > most) { most = shallow; open = a; }
+    }
+    here = max(here, min(old(q + open), 1.0));
+  }
   let fixed = stays();
   work[c].x = 0.0;
   var border = 0.0;
@@ -395,12 +432,14 @@ fn move_on(@builtin(global_invocation_id) id: vec3u) {
       u[a] = v[a] + change + P.thick * round - CALM * jag;
       // What flows along a wall is slowed down by it.
       var walls = 0.0;
+      var along = 0.0;
       for (var k = 0; k < 4; k++) {
-        let o = at(within(q + select(-1, 1, k > 1) * axis(select(b, e, (k & 1) == 1))));
-        walls += select(0.0, 1.0, work[o].w > 0.0);
+        let o = within(q + select(-1, 1, k > 1) * axis(select(b, e, (k & 1) == 1)));
+        walls += select(0.0, 1.0, work[at(o)].w > 0.0);
+        along += rides(o, a);
       }
       let floors = select(0.0, 1.0, a < 2 && q.z == 0 && (P.base & 1u) != 0u);
-      u[a] -= min(P.rub * (walls + floors), 1.0) * v[a];
+      u[a] -= min(P.rub * (walls + floors), 1.0) * v[a] - min(P.rub, 0.2) * along;
       if (a == 2) {
         let solid = here < 0.0 && own.w < 0.5 && behind.z < 0.0 && near[0][2].w < 0.5;
         // The weight comes in the next pass, by the new surface.
@@ -424,7 +463,7 @@ fn move_on(@builtin(global_invocation_id) id: vec3u) {
       let ways = may(q, here) & may(q - axis(a), behind[a]);
       if (!select(ways.y, ways.x, u[a] * (here - behind[a]) > 0.0)) { u[a] = 0.0; }
     }
-    if (wall_before(q - axis(a), fixed)) { u[a] = 0.0; if (a == 2) { work[c].x = 0.0; } }
+    if (wall_before(q - axis(a), fixed)) { u[a] = rides(q - axis(a), a); if (a == 2) { work[c].x = 0.0; } }
   }
   goes[c] = vec4f(u[0], u[1], u[2], sound(heat, 1.0));
 }
@@ -455,14 +494,45 @@ fn pushed(c: u32, e: u32) -> f32 {
   let t = clamp(was[i] / (was[i] - was[o]), 0.02, 1.0);
   return select(1.0, -1.0, wet.x) * (press[i] - P.pull * mix(work[i].z, work[o].z, t)) / t;
 }
+// No air gets between water and a thing that it wets, however the thing moves on the bench: water takes air down with
+// it only from some 7 m/s on (Duez and others, 2007). The edge would have to run along the thing as fast as that goes,
+// through a film thinner than any cube; so the water next to a wall that moves away goes along with it instead. Molten metal,
+// which wets nothing here, keeps its hole.
+const BESIDE = 4.0;
+fn stays_on(q: vec3i, c: u32) {
+  let deep = -work[c].w;
+  if ((P.base & 4u) == 0u || P.back <= 0.0 || deep > BESIDE || phi[c] > 2.0 || phi[c] < -6.0 || goes[c].w < 0.5) { return; }
+  var n = vec3f(0.0);
+  for (var k = 0; k < 3; k++) { n += (work[at(within(q - axis(k)))].w - work[at(within(q + axis(k)))].w) * vec3f(axis(k)); }
+  if (dot(n, n) < 1e-6) { return; }
+  n = normalize(n);
+  let o = q - vec3i(round(n * (deep + 0.8)));
+  // On what is round. From an edge or from a flat side it comes off.
+  if (!walled(o) || work[at(o)].z < 0.5) { return; }
+  let ride = goes[at(o)].xyz;
+  let v = goes[c].xyz;
+  let leaves = clamp(dot(v - ride, n), 0.0, 2.0 * length(ride));
+  goes[c] = vec4f(v - clamp(BESIDE - deep, 0.0, 1.0) * leaves * n, goes[c].w);
+}
+// The unseen wall above the rim of a cup is said to be this deep everywhere, and holds nothing.
+fn seen(q: vec3i) -> bool { return walled(q) && work[at(q)].w < 8.5; }
 // The edge clings to a wall, as hard as the angles for creeping on and for drawing back are apart: what is too weak to move
 // it does not. The pressure has to know of that, so it comes before it, against what the last step says is going to push. On
 // the bench `may` does the same.
 fn clings(q: vec3i, c: u32) {
   if (P.back == P.on || abs(phi[c]) > 2.5 || goes[c].w < 0.5) { return; }
-  let next_ = vec3f(vec3<bool>(walled(q - X) || walled(q + X), walled(q - Y) || walled(q + Y), walled(q - Z) || walled(q + Z)));
+  let next_ = vec3f(vec3<bool>(seen(q - X) || seen(q + X), seen(q - Y) || seen(q + Y), seen(q - Z) || seen(q + Z)));
   if (all(next_ == vec3f(0.0))) { return; }
   let sides = next_.yzx + next_.zxy;
+  // Against a wall that moves it clings to that.
+  var ride = vec4f(0.0);
+  if ((P.base & 4u) != 0u) {
+    for (var k = 0; k < 6; k++) {
+      let o = q + select(-1, 1, k > 2) * axis(k % 3);
+      if (walled(o)) { ride += vec4f(goes[at(o)].xyz, 1.0); }
+    }
+    ride /= max(ride.w, 1.0);
+  }
   var v = goes[c].xyz;
   for (var k = 0; k < 3; k++) {
     let o = q - axis(k);
@@ -480,7 +550,7 @@ fn clings(q: vec3i, c: u32) {
     }
     let part = max(abs(ahead) / sqrt(max(way, 1e-6)), 0.3);
     let grip = 0.5 * abs(P.back - P.on) * P.pull * dot(sides, vec3f(axis(k))) * smoothstep(1.5, 1.0, abs(far)) * part;
-    let goes_on = dot(v, vec3f(axis(k))) + pushed(c, e) + select(0.0, work[c].x, k == 2);
+    let goes_on = dot(v - ride.xyz, vec3f(axis(k))) + pushed(c, e) + select(0.0, work[c].x, k == 2);
     v -= clamp(goes_on, -grip, grip) * vec3f(axis(k));
   }
   goes[c] = vec4f(v, goes[c].w);
@@ -493,7 +563,7 @@ fn in_walls(@builtin(global_invocation_id) id: vec3u) {
   let q = vec3i(id);
   let c = at(q);
   let deep = work[c].w;
-  if (deep <= 0.0) { clings(q, c); return; }
+  if (deep <= 0.0) { clings(q, c); stays_on(q, c); return; }
   phi[c] = BAND + 3.0;
   if (deep > 3.5) { return; }
   var g: vec3f;
@@ -503,11 +573,14 @@ fn in_walls(@builtin(global_invocation_id) id: vec3u) {
   if (length(g) < 0.85) {
     var most = -1e9;
     var way = vec3f(0.0);
-    for (var k = 0; k < 3; k++) {
-      if (abs(g[k]) < 0.2) { continue; }
-      let to_ = i32(sign(g[k])) * axis(k);
+    for (var k = 0; k < 6; k++) {
+      let to_ = select(-1, 1, k > 2) * axis(k % 3);
+      let slope = dot(g, vec3f(to_));
+      let free = work[at(within(q - to_))].w <= 0.0;
+      // A plate as thin as a cube is free on both sides.
+      if (!free || (slope < 0.2 && work[at(within(q + to_))].w > 0.0)) { continue; }
       let there = just_now(q - to_);
-      if (work[at(within(q - to_))].w <= 0.0 && there > most) { most = there; way = vec3f(to_); }
+      if (there > most) { most = there; way = vec3f(to_); }
     }
     if (most > -1e9) { g = way; }
   }
@@ -618,7 +691,11 @@ fn aim(@builtin(global_invocation_id) id: vec3u) {
   for (var k = 0; k < 3; k++) {
     for (var s = -1; s <= 1; s += 2) {
       let o = q + s * axis(k);
-      if (wall(o, fixed)) { continue; }
+      if (wall(o, fixed)) {
+        // One that moves pushes the melt or draws it along.
+        if ((P.base & 4u) != 0u && walled(o)) { gone += f32(s) * goes[at(q + max(s, 0) * axis(k))][k]; }
+        continue;
+      }
       let e = at(o);
       if (held && k < 2 && phi[e] >= 0.0) { continue; }
       gone += f32(s) * select(low[k], goes[e][k], s > 0);
@@ -669,6 +746,8 @@ const PI = 3.14159265;
 const FINE = 16384.0;
 const FINER = 1048576.0;
 const PARTS = 1024.0;
+// Of whole cubes there are so many that their sum needs coarser parts from 262,144 on.
+fn fine() -> f32 { return FINE / f32(1u + P.count / 262144u); }
 // Whatever will go at the speed of the piece gives it the speed that it would have had alone, also where the piece ends in
 // the air: so no push gets lost between the two. Only the difference, which keeps more digits.
 fn gives(k: u32, c: u32, speed: f32, share: f32) {
@@ -736,7 +815,7 @@ fn turn(@builtin(global_invocation_id) id: vec3u) {
     goes[c] = vec4f(v, heat);
     if (here < 0.0 && !solid) {
       atomicMax(&note[TOP], u32(1e6 * length(v)));
-      atomicAdd(&note[PACE], u32(FINE * length(v) + 0.5));
+      atomicAdd(&note[PACE], u32(fine() * length(v) + 0.5));
     }
   }
   // Of what the ground carries nobody can tell what is left for the piece: up and down the pull is summed along the line.
@@ -764,8 +843,8 @@ fn turn(@builtin(global_invocation_id) id: vec3u) {
   }
   let f = filled(q);
   if (f.x > 0.0) {
-    atomicAdd(&note[FULL], u32(f.x * FINE));
-    atomicAdd(&note[MOLTEN], u32(f.x * clamp(heat, 0.0, 1.0) * FINE));
+    atomicAdd(&note[FULL], u32(f.x * fine()));
+    atomicAdd(&note[MOLTEN], u32(f.x * clamp(heat, 0.0, 1.0) * fine()));
   }
   if (f.y > 0.0 && heat >= 0.5) {
     atomicAdd(&note[AREA], u32(f.y * FINE));
@@ -776,14 +855,14 @@ fn tell(i: u32, v: f32) { atomicStore(&note[i], bitcast<u32>(v)); }
 fn taken(i: u32) -> u32 { return atomicExchange(&note[i], 0u); }
 @compute @workgroup_size(1)
 fn count() {
-  let full = f32(taken(FULL)) / FINE;
+  let full = f32(taken(FULL)) / fine();
   let area = f32(taken(AREA)) / FINE;
-  let molten = f32(taken(MOLTEN)) / FINE;
+  let molten = f32(taken(MOLTEN)) / fine();
   let share = molten / max(full, 1.0);
   tell(FILLED, full);
   tell(SURFACE, area);
   tell(SHARE, share);
-  tell(MEAN, f32(taken(PACE)) / FINE / max(molten, 1.0));
+  tell(MEAN, f32(taken(PACE)) / fine() / max(molten, 1.0));
   tell(WAVES, f32(taken(MOVES)) / FINER / max(area, 1.0));
   tell(FAST, 1e-6 * f32(taken(TOP)));
   tell(SHIFT, clamp((full - P.full * (1.0 + P.swell * share)) / max(area, 1.0), -0.01, 0.01));

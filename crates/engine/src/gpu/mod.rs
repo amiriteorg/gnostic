@@ -7,6 +7,7 @@ mod glow;
 mod heat;
 mod laser;
 mod melt;
+mod wade;
 
 pub use eye::*;
 pub use fetch::*;
@@ -16,6 +17,7 @@ pub use glow::*;
 pub use heat::*;
 pub use laser::*;
 pub use melt::*;
+pub use wade::*;
 
 /// The card. Copies stand for the same one.
 #[derive(Clone)]

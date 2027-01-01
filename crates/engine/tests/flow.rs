@@ -833,3 +833,205 @@ fn a_block_stands_on_a_thin_film_of_its_melt() {
         }
     }
 }
+
+/// A ball dips into a glass of water, stays there and comes out again: the water rises by as much as the ball pushes aside,
+/// none of it gets lost, and it comes to rest. While the ball is fast the steps are shorter.
+#[test]
+fn water_makes_room_for_a_ball() {
+    use gnostic_engine::{shape::Solid, vec::Pose};
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let p = FlowPrograms::new(&gpu);
+    let liquid = Material::find("water").unwrap().liquid(293.15).unwrap();
+    let (step, n) = (1.2e-3, [48, 48, 48]);
+    let layer = n[0] * n[1];
+    let (low, deep) = (3.0 * step, 22.3);
+    let (places, walls) = cup(n, step, 20.0 * step, low);
+    let phi: Vec<f32> = places.iter().map(|q| (q[2] / step - 3.0 - deep) as f32).collect();
+    let pool = Pool {
+        n,
+        step,
+        liquid,
+        solid: liquid.density,
+        cast: liquid.density,
+        gravity: 9.81,
+        speed: 0.1,
+        angles: [25.0, 55.0],
+        floor: true,
+        held: false,
+    };
+    let mut f = Flow::new(&gpu, &p, pool, &phi, &vec![[0.0, 0.0, 0.0, 1.0]; phi.len()], &walls);
+    let area = walls[10 * layer..11 * layer].iter().filter(|w| **w <= 0.0).count() as f64;
+    let r = 7.0;
+    let wade = Wade::new(&gpu, &p.wade, &f, &[&Solid::ball(2.0 * r * step)], [0.0; 3], &walls);
+    f.wades(&gpu, wade);
+    let at = |z: f64| Pose { at: [25.7 * step, 23.6 * step, z * step], ..Pose::default() };
+    let usual = f.beat;
+    let (above, under) = (3.0 + deep + 1.3 * r, 3.0 + 0.45 * deep);
+    let mut z = above;
+    let mut most = 0.0f64;
+    let mut water = 0.0f64;
+    // Goes there at so many m/s and stays until so many seconds are over. Says how high the water stands in the middle, how
+    // fast it got, and how many cubes below its level hold air.
+    let mut go_on = |to: f64, fast: f64, seconds: f64| {
+        let (mut time, mut quick, mut level, mut air) = (0.0, 0.0f64, 0.0, 0);
+        while time < seconds {
+            let quickest = water.max(if z == to { 0.0 } else { fast });
+            let beat = (0.25 * step / quickest).min(usual).min(1.5 * f.beat);
+            f.pace(&gpu, beat);
+            let strides: Vec<Vec<Stride>> = (0..16)
+                .map(|_| {
+                    let was = z;
+                    z += (to - z).clamp(-fast * beat / step, fast * beat / step);
+                    vec![[at(was), at(z)]]
+                })
+                .collect();
+            let mut e = gpu.device.create_command_encoder(&Default::default());
+            f.swim(&gpu, &p, &mut e, &strides, 1);
+            gpu.queue.submit([e.finish()]);
+            time += 16.0 * beat;
+            let t = told(&gpu, &f);
+            most = most.max((t.filled / (deep * area) - 1.0).abs());
+            water = t.fast * step / beat;
+            quick = quick.max(water);
+            if time >= seconds {
+                let phi: Vec<f32> = wait_for(&gpu, f.surface()).unwrap();
+                assert!(phi.iter().all(|v| v.is_finite()));
+                let open = (0..layer).filter(|c| walls[c + 10 * layer] < -4.0);
+                let mut all: Vec<f64> = open.map(|c| top(&phi, n, c % n[0], c / n[0])).collect();
+                // Here and there a drop hangs on the ball.
+                all.sort_by(f64::total_cmp);
+                level = all[all.len() / 2];
+                air = (0..phi.len())
+                    .filter(|c| {
+                        let q = [c % n[0], c / n[0] % n[1], c / layer].map(|v| v as f64 + 0.5);
+                        let far = ((q[0] - 25.7).powi(2) + (q[1] - 23.6).powi(2) + (q[2] - z).powi(2)).sqrt();
+                        walls[*c] <= 0.0 && phi[*c] > 0.0 && q[2] < 2.0 + deep && far > r
+                    })
+                    .count();
+                println!(
+                    "{:.2} s, ball at {z:.1}: water at {level:.3} cubes, at most {quick:.3} m/s, now {water:.4}, {air} cubes of air in it",
+                    time
+                );
+            }
+        }
+        (level, quick, air)
+    };
+    let (calm, ..) = go_on(above, 1.0, 0.8);
+    let (_, splash, behind) = go_on(under, 0.7, 0.04);
+    let (_, back, closed) = go_on(under, 0.7, 0.06);
+    let (full, ..) = go_on(under, 0.7, 1.5);
+    let (_, still, _) = go_on(under, 0.7, 0.2);
+    go_on(above, 0.3, 0.15);
+    let (again, ..) = go_on(above, 0.3, 1.5);
+    let rises = 4.0 / 3.0 * PI * r.powi(3) / area;
+    println!(
+        "{:.3} ms a step; splashes with {splash:.2} and {back:.2} m/s, rises by {:.3} cubes instead of {rises:.3}, falls back to {:+.3}; {:.2} % off at most",
+        1e3 * usual,
+        full - calm,
+        again - calm,
+        100.0 * most
+    );
+    // Its edge clings to the glass, and stands steeper after the water has gone up and down than before.
+    assert!((full - calm - rises).abs() < 0.2 && (again - calm).abs() < 0.2);
+    assert!(splash.max(back) > 0.5 && splash.max(back) < 2.5 && still < 0.03 && most < 0.04);
+    // Water wets the ball, and lets no air down behind it: the ball itself has 1,437 cubes.
+    assert!(behind.max(closed) < 60);
+}
+
+/// A disc that is pushed into water at a steady speed leaves a hole behind it, which closes about half way down. That takes
+/// 2.3 (Glasheen and McMahon, 1996) or 2.49 (Bergmann and others, 2009) times the root of its radius over gravity; the place
+/// is 1.10 radii times the root of the Froude number deep, and the hole gets about 1.3 times as wide as the disc.
+#[test]
+fn a_hole_closes_behind_a_disc() {
+    use gnostic_engine::{shape::Solid, vec::Pose};
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let p = FlowPrograms::new(&gpu);
+    let liquid = Material::find("water").unwrap().liquid(293.15).unwrap();
+    let (gravity, fast) = (9.81f64, 1.0);
+    for wide in [0.02f64, 0.01] {
+        let step = wide / 8.0;
+        let froude = fast * fast / (gravity * wide);
+        let unit = (wide / gravity).sqrt();
+        let deep = (2.9 * fast * unit / step).ceil() + 4.0;
+        let n = [96, 96, (16usize + deep as usize).next_multiple_of(4)];
+        let layer = n[0] * n[1];
+        let (places, walls) = cup(n, step, 45.5 * step, 3.0 * step);
+        let phi: Vec<f32> = places.iter().map(|q| (q[2] / step - 3.0 - deep) as f32).collect();
+        let pool = Pool {
+            n,
+            step,
+            liquid,
+            solid: liquid.density,
+            cast: liquid.density,
+            gravity,
+            speed: 0.1,
+            angles: [25.0, 55.0],
+            floor: true,
+            held: false,
+        };
+        let mut f = Flow::new(&gpu, &p, pool, &phi, &vec![[0.0, 0.0, 0.0, 1.0]; phi.len()], &walls);
+        let thick = 1.5 * step;
+        let disc = Solid::disc(2.0 * wide, thick);
+        let wade = Wade::new(&gpu, &p.wade, &f, &[&disc], [0.0; 3], &walls);
+        f.wades(&gpu, wade);
+        // By how much its underside is below the level of the water.
+        let at = |down: f64| {
+            let high = (3.0 + deep) * step - down + 0.5 * thick;
+            Pose { at: [48.0 * step, 48.0 * step, high], ..Pose::default() }
+        };
+        let holds = deep * walls[4 * layer..5 * layer].iter().filter(|w| **w <= 0.0).count() as f64;
+        let (mut water, mut down, mut off) = (0.0, -step, 0.0f64);
+        let usual = f.beat;
+        // When the hole was as narrow as this, in radii, how far down, and how wide it ever got below the level.
+        let (mut neck, mut most) = ((0.0, 1.0, 0.0), 0.0f64);
+        while neck.1 > 0.0 {
+            assert!(down < 2.8 * fast * unit, "it does not close");
+            let beat = (0.25 * step / f64::max(water, fast)).min(usual).min(1.5 * f.beat);
+            f.pace(&gpu, beat);
+            let strides: Vec<Vec<Stride>> = (0..4)
+                .map(|_| {
+                    let was = down;
+                    down += fast * beat;
+                    vec![[at(was), at(down)]]
+                })
+                .collect();
+            let mut e = gpu.device.create_command_encoder(&Default::default());
+            f.swim(&gpu, &p, &mut e, &strides, 1);
+            gpu.queue.submit([e.finish()]);
+            let t = told(&gpu, &f);
+            water = t.fast * step / beat;
+            off = off.max((t.filled / holds - 1.0).abs());
+            if down < 1.2 * fast * unit {
+                continue;
+            }
+            let phi: Vec<f32> = wait_for(&gpu, f.surface()).unwrap();
+            // From half a radius below the level to a little above the disc.
+            let holes = (4..(down / step) as usize - 4).map(|k| {
+                let low = (2 + deep as usize - k) * layer;
+                let air = (low..low + layer).filter(|c| walls[*c] <= 0.0 && phi[*c] > 0.0).count();
+                ((air as f64 / PI).sqrt() * step / wide, (k as f64 + 0.5) * step)
+            });
+            let holes: Vec<(f64, f64)> = holes.collect();
+            most = holes.iter().map(|h| h.0).fold(most, f64::max);
+            let least = holes.iter().map(|h| h.0).fold(f64::MAX, f64::min);
+            // Where it closes along a stretch at once, the middle of that.
+            let all: Vec<f64> = holes.iter().filter(|h| h.0 == least).map(|h| h.1).collect();
+            neck = (down / fast, least, all.iter().sum::<f64>() / all.len() as f64);
+        }
+        let (time, place) = (neck.0 / unit, neck.2 / (wide * froude.sqrt()));
+        println!(
+            "Fr {froude:.1}: closes after {:.1} ms, {time:.2} times the root, {:.1} mm down, {place:.2} times the other; at most {most:.2} radii wide, {:.2} % of the water off",
+            1e3 * neck.0,
+            1e3 * neck.2,
+            100.0 * off
+        );
+        assert!(time > 2.15 && time < 2.6 && place > 0.8 && place < 1.25);
+        assert!(most > 1.2 && most < 1.7 && off < 0.01);
+    }
+}
