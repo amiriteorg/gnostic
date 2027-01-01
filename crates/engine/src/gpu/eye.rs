@@ -1,5 +1,5 @@
 //! Instruments on the card: an eye behind a lens, a heat camera and X-rays, all looking at the same bodies.
-use super::{Air, Atlas, Drift, Fetch, Films, Gpu, Heater, Laser, SLOWS, Slab, Swings};
+use super::{Air, Atlas, Drift, Fetch, Films, Gpu, Heater, Laser, SLOWS, Slab, Strains, Swings};
 use crate::{
     MOST, World,
     blob::Blob,
@@ -31,6 +31,8 @@ pub enum Band {
     Laser,
     /// Level light past a blade, which shows how air bends it.
     Air,
+    /// Daylight between two filters that let nothing through both, unless stress turns it.
+    Stress,
 }
 /// How much brighter a schlieren camera gets where air bends its light by one radian: how many times as far its second mirror
 /// is from the blade as the image of its lamp is high above it.
@@ -291,6 +293,8 @@ pub struct EyePrograms {
     shine: OnceLock<wgpu::ComputePipeline>,
     /// Made when somebody wants to see the air.
     bend: OnceLock<wgpu::ComputePipeline>,
+    /// Made when somebody wants to see stress.
+    cross: OnceLock<wgpu::ComputePipeline>,
     look_group: wgpu::BindGroupLayout,
     blend: wgpu::ComputePipeline,
     blend_group: wgpu::BindGroupLayout,
@@ -317,6 +321,8 @@ pub struct Eye {
     layers: Vec<[f32; 2]>,
     /// The air in a picture, its corner and how many cubes lie along a centimetre, and how many there are.
     air: Option<(wgpu::TextureView, [f32; 4], [u32; 4])>,
+    /// Pulls in clear things, and where in them each of these lies.
+    stress: Option<([wgpu::TextureView; 2], wgpu::Buffer)>,
     /// Which bodies light goes through, and which heat, one bit for each; the lowest is the bench's.
     clear: [u32; 2],
     /// What the laser lights, how that moves as a whole, and what swings.
@@ -378,6 +384,7 @@ impl Eye {
             inks: None,
             layers: vec![],
             air: None,
+            stress: None,
             clear: [0; 2],
             swings: Swings::default(),
             drifts: vec![],
@@ -435,6 +442,12 @@ impl Eye {
         });
         self.stale = true;
     }
+    /// These are the pulls in everything clear, or nobody wants to see them any more.
+    pub fn strain(&mut self, gpu: &Gpu, strains: Option<&Strains>) {
+        self.programs.cross(gpu);
+        self.stress = strains.map(|s| ([0, 1].map(|i| s.pictures[i].view.clone()), s.table.clone()));
+        self.stale = true;
+    }
     /// The laser will be wanted.
     pub fn warm_up(&self, gpu: &Gpu) {
         self.programs.shine(gpu);
@@ -451,7 +464,7 @@ impl Eye {
         self.prepare(gpu);
         self.base = base(w);
         (self.lux, self.room) = (w.lux, w.room);
-        self.air = None;
+        (self.air, self.stress) = (None, None);
         self.hottest = w.bodies.iter().map(|b| b.kelvin).collect();
         self.metered = false;
         self.stale = true;
@@ -612,6 +625,7 @@ impl Eye {
             Band::Heat => (1, HEAT_BAND[0], HEAT_BAND[1]),
             Band::Xray(_) => (2, 0.0, 0.0),
             Band::Laser => (3, 0.0, 0.0),
+            Band::Stress => (5, 0.0, 0.0),
             Band::Air => (4, self.keen * BLADE * SLOWS * 293.15 / self.room, 0.0),
         };
         // From 500 °C on a body can light others.
@@ -691,8 +705,12 @@ impl Eye {
             })
         };
         let p = &self.programs;
-        let inks = self.inks.as_ref().unwrap_or(&heater.atlas);
-        let air = self.air.as_ref().map_or(&heater.atlas.view, |a| &a.0);
+        let mut inks = &self.inks.as_ref().unwrap_or(&heater.atlas).view;
+        let mut air = self.air.as_ref().map_or(&heater.atlas.view, |a| &a.0);
+        let mut table = &self.laser.room;
+        if let (Band::Stress, Some(([pulls, shears], all))) = (f.band, &self.stress) {
+            (inks, air, table) = (pulls, shears, all);
+        }
         let look = gpu.bind(
             &p.look_group,
             &[
@@ -702,8 +720,8 @@ impl Eye {
                     wgpu::BindingResource::TextureView(&heater.atlas.view),
                     wgpu::BindingResource::Sampler(&heater.atlas.soft),
                     wgpu::BindingResource::TextureView(&self.films.view),
-                    self.laser.room.as_entire_binding(),
-                    wgpu::BindingResource::TextureView(&inks.view),
+                    table.as_entire_binding(),
+                    wgpu::BindingResource::TextureView(inks),
                     wgpu::BindingResource::TextureView(air),
                 ],
             ]
@@ -734,6 +752,7 @@ impl Eye {
             Band::Xray(_) => &p.expose,
             Band::Laser => p.shine(gpu),
             Band::Air => p.bend(gpu),
+            Band::Stress => p.cross(gpu),
             _ => p.look(gpu, self.films.any(), self.water, self.dyed || self.inks.is_some()),
         };
         go(program, &look, tiles);
@@ -825,7 +844,12 @@ impl Eye {
         let show = Show {
             out: out.map(|v| v as f32),
             size: k.size.map(|v| v as f32),
-            exposure: if band == 3 { 1.7 } else { self.exposure } * 2f32.powf(d.stops),
+            exposure: match self.band {
+                Some(Band::Laser) => 1.7,
+                // All the light that comes from the lamp is as bright as white paper.
+                Some(Band::Stress) => 1.0,
+                _ => self.exposure,
+            } * 2f32.powf(d.stops),
             band,
             low: d.scale[0] as f32,
             high: high as f32,
@@ -1005,6 +1029,10 @@ impl EyePrograms {
     pub fn bend(&self, gpu: &Gpu) -> &wgpu::ComputePipeline {
         self.bend.get_or_init(|| gpu.program(&self.look_group, &self.eye, "bend"))
     }
+    /// And this one.
+    pub fn cross(&self, gpu: &Gpu) -> &wgpu::ComputePipeline {
+        self.cross.get_or_init(|| gpu.program(&self.look_group, &self.eye, "cross_"))
+    }
     fn look(&self, gpu: &Gpu, film: bool, water: bool, ink: bool) -> &wgpu::ComputePipeline {
         let (water, high) = (water || ink, 2 * usize::from(water || ink) + 2 * usize::from(ink));
         let Some(which) = (usize::from(film) + high).checked_sub(1) else {
@@ -1034,6 +1062,7 @@ impl EyePrograms {
             expose: gpu.program(&look_group, &eye, "expose"),
             shine: OnceLock::new(),
             bend: OnceLock::new(),
+            cross: OnceLock::new(),
             blend: gpu.program(&blend_group, &develop, "blend"),
             smooth: gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some("smooth"),

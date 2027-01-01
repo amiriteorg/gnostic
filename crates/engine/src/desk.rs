@@ -5,7 +5,7 @@ use crate::{
     choir::{News, Swing},
     gpu::*,
     heat::{FLAME, Grid, LIT, Torch, simple_step},
-    motion::{BENCH, Bump, Motion, Pull},
+    motion::{BENCH, Bump, Motion, Press, Pull},
     shape::Solid,
     share::{Piece, Shared, Watch, conductance, squeezed},
     thaw::{Thaw, thaws},
@@ -167,6 +167,18 @@ pub struct Desk {
     stirred: bool,
     aired: f64,
     airing: OnceLock<AirPrograms>,
+    /// Stress in clear things, from when somebody first looks at it, and what works it out.
+    strains: Option<Strains>,
+    straining: OnceLock<StrainPrograms>,
+    /// What presses on the bench all the time, and what share of that by now.
+    vice: Vec<Press>,
+    tight: f64,
+    /// A finger that presses: on what, how hard it is to get, and what share of that by now.
+    finger: Option<(Press, f64)>,
+    /// Seconds on the bench when that was looked at last.
+    leant: f64,
+    /// Where somebody wants to know the stress.
+    felt: Option<Spot>,
     fetch: Fetch,
     state: Vec<[f32; 4]>,
     /// What bodies radiate at each other, and what they share where they lie close together.
@@ -382,6 +394,13 @@ impl Desk {
             stirred: false,
             aired: 0.0,
             airing: OnceLock::new(),
+            strains: None,
+            straining: OnceLock::new(),
+            vice: vec![],
+            tight: 0.0,
+            finger: None,
+            leant: 0.0,
+            felt: None,
             fetch,
             world,
         };
@@ -418,7 +437,9 @@ impl Desk {
         self.time = 0.0;
         self.state.clear();
         self.torch = None;
-        (self.grip, self.carry) = (None, None);
+        (self.grip, self.carry, self.finger, self.felt, self.strains) = (None, None, None, None, None);
+        (self.vice, self.tight, self.leant) = (self.world.presses(), 0.0, 0.0);
+        self.motion.press_on(vec![]);
         self.blows = vec![None; self.world.bodies.len()];
         self.done = false;
         self.scale = self.colours();
@@ -461,6 +482,7 @@ impl Desk {
         self.forget();
         self.seat = None;
         self.breathe(true);
+        self.strain();
         self.arrange();
         self.expect_ink();
         Ok(())
@@ -564,7 +586,7 @@ impl Desk {
     fn arrange(&mut self) {
         let kev = if let Band::Xray(k) = self.band { k } else { 80.0 };
         // Nobody sees into things against the light.
-        let section = self.section.filter(|_| self.band != Band::Air);
+        let section = self.section.filter(|_| !matches!(self.band, Band::Air | Band::Stress));
         self.eye.place(&self.gpu, &self.world, &self.heater, section, kev);
         self.done = false;
     }
@@ -607,6 +629,7 @@ impl Desk {
         if band == Band::Laser {
             self.eye.warm_up(&self.gpu);
         }
+        self.strain();
         self.arrange();
         if again {
             self.eye.forget();
@@ -652,6 +675,86 @@ impl Desk {
             self.eye.breathe(&self.gpu, self.air.as_ref());
             self.eye.keen = self.keen();
         }
+    }
+    /// Stress is worked out as long as somebody looks at it.
+    fn strain(&mut self) {
+        if self.band != Band::Stress {
+            return;
+        }
+        if self.strains.is_none() {
+            let programs = self.straining.get_or_init(|| StrainPrograms::new(&self.gpu));
+            let boxes = if self.gpu.basic() { Strains::BOXES / 8 } else { Strains::BOXES };
+            self.strains = Some(Strains::new(&self.gpu, programs, &self.world, &self.heater, boxes));
+        }
+        self.eye.strain(&self.gpu, self.strains.as_ref());
+    }
+    /// The stress in clear things, if somebody has looked at it.
+    pub fn strains(&self) -> Option<&Strains> {
+        self.strains.as_ref()
+    }
+    /// From now on, tell the stress here.
+    pub fn feel(&mut self, at: Option<Spot>) {
+        self.felt = at;
+        self.done &= self.band != Band::Stress;
+    }
+    /// A finger presses with so many newtons where the pointer shows something, or no more. Straight into it on what looks
+    /// up. What is seen from the side is pressed down from above, or it would only slide away. `false` if there is nothing
+    /// that it could press on.
+    pub fn press(&mut self, at: Option<(f64, f64)>, newton: f64) -> bool {
+        let found = at.and_then(|(x, y)| {
+            let (o, d) = self.ray(x, y);
+            let (i, at, _) = point_at(&self.world, o, d, None)?;
+            let b = self.world.bodies.get(i).filter(|b| b.blob.is_none())?;
+            let (solid, p) = (&b.part.solid, &b.pose);
+            let (from, along) = (p.inner(o), p.inner_way(d));
+            let m = solid.meet(from, along, 0.0, false)?;
+            let out = p.outer_way(m.normal);
+            let (at, way) = if out[2] > 0.5 {
+                (at, mul(out, -1.0))
+            } else {
+                let far = solid.meet(from, along, m.t, true)?.t;
+                let middle = p.outer(mad(from, along, 0.5 * (m.t + far)));
+                let (high, down) = ([middle[0], middle[1], middle[2] + 1.0], [0.0, 0.0, -1.0]);
+                let (from, along) = (p.inner(high), p.inner_way(down));
+                (mad(from, along, solid.meet(from, along, 0.0, false)?.t), down)
+            };
+            // Who slides along with a finger goes on pressing.
+            let now = self.finger.filter(|f| f.0.body == i).map_or(0.0, |f| f.1);
+            Some((Press { body: i, at, force: mul(way, newton) }, now))
+        });
+        self.finger = found;
+        self.done = false;
+        found.is_some()
+    }
+    /// Whatever presses does so harder and harder until it is as hard as it is to be, like a vice that somebody tightens, and
+    /// gives in as soon as something slips away.
+    fn lean_on(&mut self) {
+        let seconds = (self.time - self.leant).clamp(0.0, 0.05);
+        self.leant = self.time;
+        let lean = |presses: &[Press], share: f64| {
+            let (mut goal, mut first, mut fast) = (0.0, 0.0, 0.0f64);
+            for p in presses {
+                let [mid, v, w] = self.motion.goes(p.body);
+                let at = self.world.bodies[p.body].pose.outer(p.at);
+                fast = fast.max(len(add(v, cross(w, sub(at, mid)))));
+                goal += len(p.force);
+                first += (3.0 * self.motion.mass(p.body)).min(0.3 * len(p.force));
+            }
+            let first = first / goal.max(1e-9);
+            let next = if fast > 0.03 {
+                share * (-60.0 * seconds).exp()
+            } else {
+                share * (18.0 * seconds).exp() + 30.0 * seconds * first
+            };
+            next.clamp(first, 1.0)
+        };
+        let share = lean(&self.vice, self.tight);
+        let finger = self.finger.map(|(p, now)| (p, lean(&[p], now)));
+        (self.tight, self.finger) = (share, finger);
+        let press = |p: &Press, share: f64| Press { force: mul(p.force, share), ..*p };
+        let all =
+            self.vice.iter().map(|p| press(p, share)).chain(finger.iter().map(|(p, now)| press(p, *now)));
+        self.motion.press_on(all.collect());
     }
     /// How finely the blade has to stand for the hottest or coldest thing to show well: whoever photographs air sets it so.
     fn keen(&self) -> f64 {
@@ -745,7 +848,7 @@ impl Desk {
         let clear = match self.band {
             Band::Light => self.eye.clear()[0],
             Band::Heat => self.eye.clear()[1],
-            Band::Xray(_) | Band::Laser | Band::Air => 0,
+            Band::Xray(_) | Band::Laser | Band::Air | Band::Stress => 0,
         };
         let through =
             |i: usize| clear >> (i + 1) & 1 == 1 && (self.world.bodies[i].blob.is_some() || self.fast[i]);
@@ -1860,7 +1963,7 @@ impl Desk {
             Band::Heat => {
                 self.drift.iter().map(|d| d / (self.scale[1] - self.scale[0]) * 3.0).fold(0.0, f64::max)
             }
-            Band::Xray(_) | Band::Laser | Band::Air => 0.0,
+            Band::Xray(_) | Band::Laser | Band::Air | Band::Stress => 0.0,
         }
     }
     /// The next picture. Returns `false` when the one on the screen may stay.
@@ -1890,6 +1993,9 @@ impl Desk {
             && self.tint < 1e-3 * self.speed.min(1.0)
             && self.drift.iter().all(|d| *d < 1e-3 * self.speed.min(1.0));
         self.follow();
+        if self.running {
+            self.lean_on();
+        }
         let moves = self.running && self.motion.moving();
         self.warm = self.heats();
         let before = self.time;
@@ -2101,6 +2207,20 @@ impl Desk {
                 (self.stirred, self.aired) = (false, self.time);
             }
         }
+        let mut strained = false;
+        if let Some(s) = self.strains.as_mut().filter(|_| self.band == Band::Stress) {
+            let room = 0.6 * self.patience / self.price.cost[1] * 1e6;
+            let steps = (room / s.toil().max(1.0)).clamp(8.0, 200.0) as u32;
+            let warm = self.warm && !steady && self.time > before;
+            let mut e = self.gpu.device.create_command_encoder(&Default::default());
+            s.feel(self.felt.map(|f| (f.body, f.at)));
+            let work = s.run(&self.gpu, &mut e, &self.world, &self.motion, &self.heater, real, warm, steps);
+            self.gpu.queue.submit([e.finish()]);
+            let work = work.unwrap_or(0.0);
+            worked += work;
+            strained = work > 0.0;
+            s.ask();
+        }
         // Where nothing moves and nothing cools time still goes on: what hangs there can be knocked on.
         if self.running && real > 0.0 && !moves {
             if !self.warm && !flows {
@@ -2113,7 +2233,7 @@ impl Desk {
         // The laser does not care for heat.
         let alive = if self.band == Band::Laser { self.swung } else { self.running && !steady && self.warm };
         let alive = alive || self.moved || creep.max(inks) > 0.0 || self.carry.is_some();
-        let alive = alive || airy && self.time > before;
+        let alive = alive || airy && self.time > before || strained;
         self.choose(worked);
         // Where nothing changes nobody minds a slower picture, but everybody sees a sharper one.
         let view = (self.yaw, self.pitch, self.far, self.target);
@@ -2124,7 +2244,7 @@ impl Desk {
             share = 1.0;
             self.samples = 1;
         }
-        if airy {
+        if airy || self.band == Band::Stress {
             self.samples = 1;
         }
         let full = [window[0] as f64, window[1] as f64];
@@ -2132,7 +2252,10 @@ impl Desk {
         let size = full.map(|v| (v * k).round().max(16.0) as u32);
         // A pixel remembers for as long as its light hardly changes: by a twelfth.
         let change = self.change();
-        let mut memory = if self.moved || self.band == Band::Laser {
+        let mut memory = if strained {
+            // Its noise is small, and colours that run must not smear.
+            if self.moved { 2.0 } else { 5.0 }
+        } else if self.moved || self.band == Band::Laser {
             8.0
         } else if change < 1e-4 {
             1e5
@@ -2162,7 +2285,7 @@ impl Desk {
             memory: memory as f32,
             smooth: match self.band {
                 Band::Light => 5,
-                Band::Laser | Band::Air => 0,
+                Band::Laser | Band::Air | Band::Stress => 0,
                 _ => 3,
             },
             moves: self.moved || brief < 200.0,

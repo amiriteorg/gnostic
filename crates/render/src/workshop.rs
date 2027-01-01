@@ -287,6 +287,11 @@ mod tests {
         // Something new to make, later on.
         assert_eq!(*w.make("late".into(), || Ok(3)).wait(), 3);
         until(&w, &State::Ready);
+        // It counts a part first and tells of it a moment later.
+        let clock = Instant::now();
+        while told.load(Relaxed) < 4 && clock.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         assert_eq!(told.load(Relaxed), 4);
     }
     #[test]

@@ -342,6 +342,38 @@ def water():
     return dict(enthalpy=heat, phases=[["ice", 200.0, 273.15], ["liquid", 273.15, 620.0]], vapour=steam, conductivity=leads, flows=flows)
 
 
+NIELSEN = "J. H. Nielsen: Tempered Glass, thesis, Technical University of Denmark (2009)"
+GAUR = "Gaur, Lau, Wunderlich: Heat Capacity and Other Thermodynamic Properties of Linear Macromolecules VIII, J. Phys. Chem. Ref. Data 12, 91 (1983)"
+ZHANG = ["X. Zhang, J. Qiu, X. Li, J. Zhao, L. Liu. Complex refractive indices measurements of polymers in visible and near-infrared bands. Appl. Opt. 59, 2337-2344 (2020) (0.4 to 2 µm)",
+         "X. Zhang, J. Qiu, J. Zhao, X. Li, L. Liu. Complex refractive indices measurements of polymers in infrared bands. J. Quant. Spectrosc. Radiat. Transf. 252, 107063 (2020) (2 to 19.9 µm, kept beyond)"]
+# What is neither in a table of elements nor in one of standards: heat capacity in J/kg/K by its formulas between two
+# temperatures, W/m/K, what each stretch is called, and where that comes from. Nothing melts here; glass and plastic soften.
+SOFT = dict(
+    glass=dict(cp=[(200, 850, lambda t: 893 + .4 * t - 1.8e7 / t**2), (850, 1500, lambda t: 1433 + 6.5e-3 * t)],
+               k=[[float(t), round(.741 + 8.58e-4 * t, 3)] for t in range(200, 1501, 100)], names=["glass", "soft"],
+               heat=[NIELSEN], conductivity=[NIELSEN]),
+    polycarbonate=dict(cp=[(200, 418, lambda t: float(np.interp(t, [200, 250, 300, 350, 400, 418], [206.8, 256.8, 306.8, 358.1, 411.1, 430.6])) / .25429),
+                           (418, 600, lambda t: (.579 * t + 237.08) / .25429)],
+                       k=[[283.0, .2], [373.0, .21]], names=["glass", "soft"], heat=[GAUR],
+                       conductivity=["Netzsch: thermal properties of polymers, 0.19 to 0.21 W/m/K; how it grows with heat is assumed"]),
+)
+
+
+def soft(cp, names):
+    """T, h in J/kg, zero at 293.15 K."""
+    rows, h = [], 0.0
+    for lo, hi, f in cp:
+        t = lo
+        while t < hi:
+            rows.append([float(t), h])
+            to = min(hi, (t // 20 + 1) * 20)
+            h += (to - t) * (f(t) + 4 * f((t + to) / 2) + f(to)) / 6
+            t = to
+    rows.append([float(cp[-1][1]), h])
+    zero = float(np.interp(293.15, [r[0] for r in rows], [r[1] for r in rows]))
+    return [[t, float(f"{h - zero:.7g}")] for t, h in rows], [[n, float(lo), float(hi)] for n, (lo, hi, _) in zip(names, cp)]
+
+
 def xray(mix):
     grid = [0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3]
     total = np.zeros(len(grid))
@@ -421,6 +453,7 @@ STIFF = dict(
     ice=([9.58, .33, .03, .03], 0, [0, 0], ["Elvin: Number of grains required to homogenize elastic properties of polycrystalline ice, Mechanics of Materials 22, 51 (1996), at -16 °C; hardness assumed"]),
     silica=([71.7, .17, 8.8, 8.8], 0, [0, 0], ["Fused quartz, Wikipedia, read in December 2026"]),
     glass=([72, .21, 5.74, 5.74], 0, [0, 0], ["Soda-lime glass, Wikipedia, read in December 2026 (Knoop hardness)"]),
+    polycarbonate=([2.3, .37, .2, .2], 0, [0, 0], ["Polycarbonate, Wikipedia, read in January 2027: 2.0 to 2.4 GPa; hardness taken as three times its strength"]),
     sapphire=([356, .30, 22.5, 22.5], .35, MEAN, ["Goodfellow (AZoM 1721): stiffness; Kyocera SA100: hardness; Frost, Ashby: Deformation-Mechanism Maps (1982): how stiffness falls with heat"]),
     magnetite=([165, .26, 8.7, 8.7], 0, [0, 0], ["Nanoindentation of single crystals, arXiv 2606.06001 (2026); Poisson's ratio assumed"]),
     neodymium=([160, .24, 6.08, 6.08], 0, [0, 0], [ECLIPSE + ": stiffness", ARNOLD + ": hardness"]),
@@ -469,7 +502,10 @@ M = [
          nk=[("SiO2_nk_Malitson", "main", 0.2, 2.5), ("SiO2_nk_Franta-25C", "main", 2.5, 125)], cea=[("SiO2(a-qz)", "glass"), ("SiO2(b-qz)", "glass")], top=2700,
          note="The heat capacity is that of quartz, which has the same atoms and bonds; glass differs by a few percent."),
     dict(id="glass", name="Window glass", formula="soda-lime glass", density=2500, z=[(14, .335), (8, .46), (11, .104), (20, .0715), (12, .024), (13, .005)],
-         nk=[("soda-lime_nk_Rubin-clear", "glass", 0.31, 4.6), ("soda-lime_nk_Rubin-IR", "glass", 4.6, 300)]),
+         nk=[("soda-lime_nk_Rubin-clear", "glass", 0.31, 4.6), ("soda-lime_nk_Rubin-IR", "glass", 4.6, 300)], soft="glass"),
+    dict(id="polycarbonate", name="Polycarbonate", formula="C16H14O3", density=1200, z=[(6, .75575), (1, .0555), (8, .18875)],
+         nk=[("(C16H14O3)n - polycarbonate_nk_Zhang", "organic", 0.4, 20)], refs=ZHANG, soft="polycarbonate",
+         note="It gets soft at 145 °C. Here it keeps its shape."),
     dict(id="sapphire", name="Sapphire", formula="Al2O3", density=3987, z=[(13, .529251), (8, .470749)], k="alumina",
          nk=[("Al2O3_nk_Malitson-o", "main", 0.2, 3.0), ("Al2O3_nk_Querry-o", "main", 3.0, 56)], cea=[("AL2O3(a)", SOLID), ("AL2O3(L)", "liquid")], top=3200),
     # The same stuff twice: what is called ice starts as ice, with its density and its light, and becomes water.
@@ -491,7 +527,7 @@ def main():
         nk, refs = assemble(m["nk"])
         r = dict(id=m["id"], name=m["name"], formula=m["formula"], density=m["density"], metal=bool(m.get("metal")))
         r["nk"] = nk
-        sources = dict(optics=refs)
+        sources = dict(optics=m.get("refs", refs))
         if "cea" in m:
             phases = cea(m["id"], m["cea"])
             if m["id"] == "silica":
@@ -512,6 +548,10 @@ def main():
             sources.update(heat=[IAPWS, IAPWS_P], conductivity=[WOLF, IAPWS], melt=[IAPWS_L])
             if "molten" in m:
                 r["molten"] = m["molten"]
+        if "soft" in m:
+            a = SOFT[m["soft"]]
+            (r["enthalpy"], r["phases"]), r["conductivity"] = soft(a["cp"], a["names"]), a["k"]
+            sources.update(heat=a["heat"], conductivity=a["conductivity"])
         if "sheet" in m:  # what its maker says, measured near room temperature
             a = m["sheet"]
             r["enthalpy"] = [[t, round(a["cp"] * (t - 293.15), 1)] for t in (200, 293.15, a["top"])]

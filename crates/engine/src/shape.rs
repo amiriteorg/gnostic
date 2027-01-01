@@ -1,7 +1,7 @@
 //! The form of things. A solid is what several simple bodies have in common, minus pieces of the same kind. Its surfaces
 //! are exact: a ball is a sphere, not many small triangles, however close one looks.
 use crate::vec::*;
-use std::f64::consts::PI;
+use std::{f64::consts::PI, sync::Mutex};
 
 /// All points where a second-degree polynomial is not positive: half spaces, balls, cylinders, cones. The polynomial is
 /// scaled so that it counts metres close to the surface.
@@ -354,9 +354,20 @@ impl Solid {
     }
     /// Volume and surface once and for all, where no formula is at hand.
     fn counted(self) -> Self {
+        // That takes a while, and the same few come again and again.
+        static KNOWN: Mutex<Vec<Solid>> = Mutex::new(vec![]);
+        let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(k) = known.iter().find(|k| k.keep == self.keep && k.cut == self.cut) {
+            return k.clone();
+        }
         let [volume, area] = self.measure(72);
         let [middle, spread] = self.weigh(300);
-        self.with(volume, area).weighing(middle, spread)
+        let me = self.with(volume, area).weighing(middle, spread);
+        if known.len() == 16 {
+            known.remove(0);
+        }
+        known.push(me.clone());
+        me
     }
 
     pub fn holds(&self, p: V) -> bool {
@@ -370,6 +381,9 @@ impl Solid {
         let (m, h) = (mul(add(lo, hi), 0.5), mul(sub(hi, lo), 0.5));
         // What a side holds is convex: with all corners it holds the box.
         let within = |s: &Side| {
+            if !s.curved() {
+                return s.value(m) + (0..3).map(|k| s.b[k].abs() * h[k]).sum::<f64>() <= 0.0;
+            }
             (0..8).all(|i| s.holds([0, 1, 2].map(|k| if i >> k & 1 == 0 { lo[k] } else { hi[k] })))
         };
         // Flat, or bent upwards everywhere, as all but cones are, it is nowhere below its tangent plane.
@@ -455,6 +469,38 @@ impl Solid {
         let g = unit(self.side(side).gradient(mad(o, d, at)));
         Some(Meet { t: at, side, normal: if side < self.keep.len() { g } else { mul(g, -1.0) } })
     }
+    /// Every border that a way meets which starts outside, one after another.
+    pub fn meets(&self, o: V, d: V, mut each: impl FnMut(Meet)) {
+        if self.cut.len() > 1 {
+            let (mut from, mut inside) = (0.0, false);
+            while let Some(m) = self.meet(o, d, from, inside) {
+                each(m);
+                (from, inside) = (m.t, !inside);
+            }
+            return;
+        }
+        let Some((t, who)) = Self::common(&self.keep, 0, o, d) else { return };
+        let mut tell = |t: f64, side: usize, turn: f64| {
+            each(Meet { t, side, normal: mul(unit(self.side(side).gradient(mad(o, d, t))), turn) });
+        };
+        let hole = self.cut.first().and_then(|c| Self::common(c, self.keep.len(), o, d));
+        match hole.filter(|(c, _)| c[0] < t[1] && c[1] > t[0]) {
+            None => {
+                tell(t[0], who[0], 1.0);
+                tell(t[1], who[1], 1.0);
+            }
+            Some((c, w)) => {
+                if c[0] > t[0] {
+                    tell(t[0], who[0], 1.0);
+                    tell(c[0], w[0], -1.0);
+                }
+                if c[1] < t[1] {
+                    tell(c[1], w[1], -1.0);
+                    tell(t[1], who[1], 1.0);
+                }
+            }
+        }
+    }
     pub fn side(&self, i: usize) -> &Side {
         self.sides().nth(i).expect("a side of this solid")
     }
@@ -473,7 +519,7 @@ impl Solid {
             o[j] = self.lo[j] + size[j] * ((c / n) as f64 + 0.5) / n as f64;
             o[k] = self.lo[k] - size[k];
             let (mut from, mut inside) = (0.0, false);
-            while let Some(m) = self.meet(o, d, from, inside) {
+            self.meets(o, d, |m| {
                 if inside {
                     let (a, b) = (o[k] + from, o[k] + m.t);
                     let l = b - a;
@@ -486,7 +532,7 @@ impl Solid {
                     second[k] += (b * b * b - a * a * a) / 3.0;
                 }
                 (from, inside) = (m.t, !inside);
-            }
+            });
         }
         let middle = mul(first, 1.0 / all);
         let s = [0, 1, 2].map(|k| second[k] / all - middle[k] * middle[k]);
@@ -510,13 +556,13 @@ impl Solid {
                 let o = mad(mad(mad(c, u, x), v, y), d, -2.0 * r);
                 ways += 1.0;
                 let (mut from, mut inside) = (0.0, false);
-                while let Some(m) = self.meet(o, d, from, inside) {
+                self.meets(o, d, |m| {
                     if inside {
                         volume += m.t - from;
                     }
                     crossings += 1.0;
                     (from, inside) = (m.t, !inside);
-                }
+                });
             }
         }
         let area = 4.0 * r * r / ways;

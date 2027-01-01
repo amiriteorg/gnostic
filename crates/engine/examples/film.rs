@@ -42,6 +42,7 @@ fn main() -> Result<(), String> {
             "see" => d.look_with(match v {
                 "heat" => Band::Heat,
                 "air" => Band::Air,
+                "stress" => Band::Stress,
                 _ => Band::Xray(80.0),
             }),
             "cut" => d.cut(Some(n[0])),

@@ -1,3 +1,16 @@
+// Something round between two jaws that press on it from above and from below.
+const vice = (what, newtons) => `light 700 lux
+${what} stand turn 90 fixed at 0 0 20
+block 30 x 16 x 20 mm iron fixed at 0 0 0
+block 30 x 16 x 20 mm iron fixed at 0 0 80
+${[[80.01, ''], [19.99, ' along 0 0 1']].flatMap(([z, way]) => [-3, 0, 3].map(y => `press ${newtons / 3} N from 0 ${y} ${z}${way}`)).join('\n')}`;
+// Discs of two sizes between two walls, under a bar that presses.
+const pile = newtons => `light 700 lux
+block 10 x 24 x 100 mm iron fixed at -44 0
+block 10 x 24 x 100 mm iron fixed at 44 0
+${[[26, 22, 26], [22, 26, 22], [26, 22, 26], [22, 26, 22]].flatMap((row, i) => { let x = i % 2 ? -32.5 : -38.5; return row.map(d => { x += d + 1; return `disc ${d} x 20 mm polycarbonate stand turn 90 at ${x - d / 2 - 1} 0 ${27 * i}`; }); }).join('\n')}
+block 76 x 18 x 12 mm iron at 0 0 108
+press ${newtons} N from 0 0 168`;
 // Benches to start from: what is on them, what to notice, and what to try. `speed` is how fast time runs at first.
 export const SCENES = [
   { group: 'Heat', name: 'Out of the furnace', world: `light 500 lux
@@ -150,6 +163,26 @@ ball 20 mm iron at 23 6 finish polished
 ball 20 mm aluminium at 46 0 finish polished`,
     text: ['Gold, silver, copper, iron and aluminium, all polished the same way.', 'Most metals reflect every colour alike and look white or grey. Gold and copper swallow blue and green: light of that energy can lift their electrons from one level to another. In gold the levels lie closer than simple theory says, because its inner electrons move at half the speed of light.', 'What reflects well shines badly. Heat all five to the same temperature, and iron glows most.'],
     acts: [['Heat them to 640 °C in the dark', e => { e.rewrite(t => t.split('\n').map(l => l.startsWith('ball') ? l.replace(/( \d+ C)? at /, ' 640 C at ') : 'light 1').join('\n')); e.see('light'); }], ['Which looks hottest to a heat camera?', e => { e.see('heat'); }], ['Cold and bright again', e => { e.reset(); }]] },
+  { group: 'Stress', name: 'Where a beam bends', see: 'stress', face: true, near: .9, world: `light 700 lux
+block 120 x 10 x 10 mm polycarbonate at 0 0 20
+block 8 x 30 x 20 mm iron fixed at -50 0
+block 8 x 30 x 20 mm iron fixed at 50 0
+cube 36 mm tungsten at 0 0 30`,
+    text: ['A beam of clear plastic on two iron feet. The cube of tungsten on it weighs 900 grams. In ordinary light nothing seems to happen.', 'This view shows what happens inside. When something clear is pushed or pulled, light that swings along the push goes through it at another speed than light that swings across. Two filters turn that difference into colour: black where there is none, then white, yellow, purple, blue, green, and round again.', 'The upper half of the beam is squeezed, the lower half is stretched. Along the dark line in the middle it is neither. What lies there hardly helps to carry, so builders leave most of it out: that is the shape of a steel girder. And a beam twice as high is strained a quarter as much.'],
+    acts: [['Look in ordinary light', e => { e.see('light'); }], ['Back to the stress', e => { e.see('stress'); }], ['Make the beam twice as high', e => { e.rewrite(t => t.replace('120 x 10 x 10', '120 x 10 x 20').replace(/0 0 30$/m, '0 0 40').replace('0 0 80', '0 0 90')); }], ['Push on top with 20 newtons', e => { e.rewrite(t => t + '\npress 20 N from 0 0 80'); }], ['Take the weight away', e => { e.rewrite(t => t.split('\n').filter(l => !l.startsWith('cube')).join('\n')); }], ['Press on it yourself', e => { e.use('press'); }], ['Start again', e => { e.reset(); }]] },
+  { group: 'Stress', name: 'In the vice', see: 'stress', face: true, near: .8, world: vice('disc 60 x 8 mm polycarbonate', 600),
+    text: ['A disc of clear plastic between two iron jaws. They press with 600 newtons, about what a grown person weighs.', 'Every band of colour joins places with the same stress. They crowd together where the jaws touch, because there all of the force goes through a narrow strip.', 'In the middle something odd happens: the disc is pulled apart sideways, though nothing pulls at it. Concrete is tested in just this way. It bears being pushed far better than being pulled, so a cylinder of it is pressed from two sides until it splits.'],
+    acts: [['A tenth of the force', e => { e.rewrite(() => vice('disc 60 x 8 mm polycarbonate', 60)); }], ['Drill a hole', e => { e.rewrite(() => vice('ring 60 x 24 x 8 mm polycarbonate', 180)); }], ['Make it of glass', e => { e.rewrite(() => vice('disc 60 x 8 mm glass', 600)); }], ['How hard is it pulled in the middle?', e => { e.reset(); e.probe(0, [0, 0, .004]); }], ['Start again', e => { e.reset(); }]] },
+  { group: 'Stress', name: 'Who carries the load', see: 'stress', face: true, near: .84, world: pile(100),
+    text: ['Twelve discs of clear plastic in a box, pressed from above with 100 newtons. Does each of them carry its share?', 'No. The force runs from disc to disc in a few chains, and right beside them lie discs that carry next to nothing. Press harder, and the same chains carry more. A little push to one disc, and others take over.', 'Sand, grain and snow do the same. So a silo can burst in one place while the wall beside it bears little, and a slope can hold for years and then slide. Physicists study it with discs like these, in this very light (Majmudar and Behringer, 2005).'],
+    acts: [['Press five times as hard', e => { e.rewrite(() => pile(500)); }], ['Take one disc out', e => { e.rewrite(t => t.split('\n').filter((l, i) => i !== 7).join('\n')); }], ['Who carries next to nothing?', e => { e.use('look'); }], ['Look in ordinary light', e => { e.see('light'); }], ['Start again', e => { e.reset(); }]] },
+  { group: 'Stress', name: 'Why glass cracks', see: 'stress', face: true, near: .8, speed: 2, world: `light 700 lux
+cube 24 mm glass at -24 0
+cube 24 mm silica at 24 0
+cube 14 mm iron 700 C at -24 0 24 skin magnetite finish matte
+cube 14 mm iron 700 C at 24 0 24 skin magnetite finish matte`,
+    text: ['Two clear cubes, and on each of them a piece of iron at 700 °C. On the left is window glass, on the right silica glass, melted from pure quartz.', 'What gets hot wants to grow. The cold glass around it does not let it, and so the one is squeezed and the other pulled. Window glass grows by 8 millionths for every degree, silica glass by half a millionth. That is why the right one stays nearly dark.', 'Glass bears being pushed, but not being pulled. Soon the left cube is pulled harder than it can bear. A real one would crack; on this bench nothing breaks.'],
+    acts: [['Look with a heat camera', e => { e.see('heat'); }], ['Back to the stress', e => { e.see('stress'); }], ['Point a torch at a pane', e => { e.rewrite(() => 'light 700 lux\nblock 60 x 6 x 40 mm glass at 0 0'); e.speed(1); e.see('stress'); e.use('heat'); }], ['The same with silica glass', e => { e.rewrite(() => 'light 700 lux\nblock 60 x 6 x 40 mm silica at 0 0'); e.speed(1); e.see('stress'); e.use('heat'); }], ['Start again', e => { e.reset(); }]] },
   { group: 'Motion', name: 'What bounces', speed: .15, world: `light 800 lux
 ball 14 mm gold at -52 0 100 finish polished
 ball 14 mm copper at -26 0 100 finish polished
@@ -272,4 +305,4 @@ ring 66 x 60 x 14 mm silica fixed finish polished`,
     text: ['Three iron balls hang from a magnet and from each other: next to a magnet, iron becomes one too. The magnet is being heated from above.', 'The best magnets are the ones that heat ruins first. Above roughly 100 °C this one begins to lose strength for good: part after part of it turns over, and cooling does not bring it back. At 310 °C nothing is left.', 'Click the magnet to see how strong it still is.'],
     acts: [['How strong is it still?', e => { e.probe(0, [0, -.012, 0]); }], ['Again', e => { e.again(); }], ['Look with a heat camera', e => { e.see('heat'); }]] },
 ];
-export const THINGS = [['Ball', 'ball 16 mm copper'], ['Cube', 'cube 14 mm iron'], ['Rod', 'rod 6 x 50 mm copper'], ['Tube', 'tube 14 x 10 x 30 mm aluminium'], ['Cup', 'cup 20 x 20 x 1.5 mm silver'], ['Coin', 'disc 24 x 2 mm gold'], ['Ice cube', 'cube 14 mm ice -18 C'], ['Cone', 'cone 16 x 20 mm titanium'], ['Ring', 'ring 20 x 14 x 5 mm gold'], ['Nut', 'nut 13 x 6.8 x 6.5 mm iron'], ['Magnet', 'disc 16 x 6 mm neodymium'], ['Prism', 'prism 16 x 30 mm glass'], ['Lens', 'lens 24 x 20 mm silica'], ['Glass ball', 'ball 18 mm silica']];
+export const THINGS = [['Ball', 'ball 16 mm copper'], ['Cube', 'cube 14 mm iron'], ['Rod', 'rod 6 x 50 mm copper'], ['Tube', 'tube 14 x 10 x 30 mm aluminium'], ['Cup', 'cup 20 x 20 x 1.5 mm silver'], ['Coin', 'disc 24 x 2 mm gold'], ['Ice cube', 'cube 14 mm ice -18 C'], ['Cone', 'cone 16 x 20 mm titanium'], ['Ring', 'ring 20 x 14 x 5 mm gold'], ['Nut', 'nut 13 x 6.8 x 6.5 mm iron'], ['Magnet', 'disc 16 x 6 mm neodymium'], ['Prism', 'prism 16 x 30 mm glass'], ['Lens', 'lens 24 x 20 mm silica'], ['Clear plastic bar', 'block 60 x 10 x 12 mm polycarbonate'], ['Glass ball', 'ball 18 mm silica']];

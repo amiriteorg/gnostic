@@ -10,6 +10,7 @@ mod magnet;
 mod optics;
 mod oxide;
 mod ring;
+mod strain;
 mod table;
 
 pub use dye::*;
@@ -18,6 +19,7 @@ pub use magnet::*;
 pub use optics::*;
 pub use oxide::*;
 pub use ring::*;
+pub use strain::*;
 pub use table::*;
 
 use serde::Deserialize;

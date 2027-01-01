@@ -10,6 +10,7 @@ mod heat;
 mod ink;
 mod laser;
 mod melt;
+mod strain;
 mod thaw;
 mod wade;
 
@@ -24,6 +25,7 @@ pub use heat::*;
 pub use ink::*;
 pub use laser::*;
 pub use melt::*;
+pub use strain::*;
 pub use thaw::*;
 pub use wade::*;
 

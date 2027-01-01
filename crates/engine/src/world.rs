@@ -2,7 +2,7 @@
 use crate::{
     blob::Blob,
     magnet::{Pole, Way},
-    motion::EARTH,
+    motion::{EARTH, Press},
     shape::Solid,
     vec::*,
 };
@@ -99,11 +99,23 @@ pub fn inked(m: &Material) -> bool {
 /// More dye than that in a litre of water would fall out of it again.
 pub const DARKEST: f64 = 20_000.0;
 
+/// Something that presses from outside on whatever it meets first, always as hard.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Poke {
+    pub from: V,
+    /// Its direction, and N.
+    pub along: V,
+    pub newton: f64,
+}
+/// More would break everything here.
+pub const HARDEST: f64 = 100_000.0;
+
 #[derive(Clone, Debug)]
 pub struct World {
     pub bodies: Vec<Body>,
     /// Drops of ink in its water at the start.
     pub inks: Vec<Drop>,
+    pub pokes: Vec<Poke>,
     /// Temperature of the room: its walls, its bench and its air.
     pub room: f64,
     /// `false` for a vacuum.
@@ -123,6 +135,7 @@ impl Default for World {
         Self {
             bodies: vec![],
             inks: vec![],
+            pokes: vec![],
             room: ZERO + 20.0,
             air: true,
             lux: 600.0,
@@ -348,6 +361,7 @@ impl World {
                     }
                 }
                 "ink" => world.inks.push(Self::ink(&mut w).map_err(told)?),
+                "press" => world.pokes.push(Self::poke(&mut w).map_err(told)?),
                 kind => {
                     let mut b = Self::body(kind, &mut w, world.room).map_err(told)?;
                     b.line = i;
@@ -382,6 +396,42 @@ impl World {
         let hi: V = std::array::from_fn(|k| balls.iter().map(|b| b.0[k] + b.1).fold(f64::MIN, f64::max));
         let mid = mul(add(lo, hi), 0.5);
         (mid, balls.iter().map(|b| len(sub(b.0, mid)) + b.1).fold(0.0, f64::max))
+    }
+    /// Such as `press 300 N from 0 0 80`, or `press 300 N from 80 0 20 along -1 0 0`.
+    fn poke(w: &mut Words) -> Result<Poke, String> {
+        let newton = w.need("N")?;
+        w.at += usize::from(w.peek() == Some("N"));
+        if !(0.0..=HARDEST).contains(&newton) {
+            return Err(format!("from 0 to {HARDEST} N can press on something"));
+        }
+        let (mut from, mut along) = (None, [0.0, 0.0, -1.0]);
+        while let Some(word) = w.next() {
+            let mut three = || -> Result<V, String> {
+                Ok([w.need("three numbers")?, w.need("three numbers")?, w.need("three numbers")?])
+            };
+            match word {
+                "from" => from = Some(mul(three()?, 1e-3)),
+                "along" => along = three()?,
+                _ => return Err(format!("“{word}” means nothing here")),
+            }
+        }
+        if len(along) < 1e-9 {
+            return Err("along needs a direction, such as 0 0 -1".into());
+        }
+        let from = from.ok_or("where does it press from? Say from and three numbers in mm")?;
+        Ok(Poke { from, along: unit(along), newton })
+    }
+    /// Which places of which bodies are pressed on.
+    pub fn presses(&self) -> Vec<Press> {
+        let meets = |p: &Poke| {
+            let met = self.bodies.iter().enumerate().filter_map(|(body, b)| {
+                let (o, d) = (b.pose.inner(p.from), b.pose.inner_way(p.along));
+                let m = b.part.solid.meet(o, d, 0.0, false)?;
+                Some((m.t, Press { body, at: mad(o, d, m.t), force: mul(p.along, p.newton) }))
+            });
+            met.min_by(|a, b| a.0.total_cmp(&b.0)).map(|m| m.1)
+        };
+        self.pokes.iter().filter_map(meets).collect()
     }
     /// Such as `ink 6 mm 500 mg/L at 0 0 40`.
     fn ink(w: &mut Words) -> Result<Drop, String> {
@@ -628,6 +678,24 @@ mod tests {
         assert!((w.bodies[1].pose.at[2] - 0.005).abs() < 1e-6, "{:?}", w.bodies[1].pose);
     }
     #[test]
+    fn a_press_finds_the_first_thing_in_its_way() {
+        let w = World::read(
+            "cube 20 mm iron\ncube 10 mm copper at 0 0 20\npress 300 N from 2 0 80\npress 5 N from 80 0 7 along -2 0 0\npress 9 N from 50 0 80",
+        );
+        let p = w.unwrap().presses();
+        assert_eq!(p.iter().map(|p| p.body).collect::<Vec<_>>(), [1, 0]);
+        assert!(
+            len(sub(p[0].at, [0.002, 0.0, 0.005])) < 1e-9 && len(sub(p[0].force, [0.0, 0.0, -300.0])) < 1e-9,
+            "{:?}",
+            p[0]
+        );
+        assert!(
+            len(sub(p[1].at, [0.01, 0.0, -0.003])) < 1e-9 && len(sub(p[1].force, [-5.0, 0.0, 0.0])) < 1e-9,
+            "{:?}",
+            p[1]
+        );
+    }
+    #[test]
     fn mistakes_are_explained() {
         for (text, word) in [
             ("bal 20 mm iron", "not a shape"),
@@ -640,6 +708,8 @@ mod tests {
             ("ball 20 mm iron nonsense", "nonsense"),
             ("ball 20 mm iron moving 1 2", "speeds"),
             ("ball 20 mm iron spinning 2", "around"),
+            ("press 300 N", "from"),
+            ("press 300 N from 0 0 80 along 0 0 0", "direction"),
         ] {
             let e = World::read(text).unwrap_err();
             assert!(e.contains(word) && e.starts_with("Line 1"), "{text}: {e}");

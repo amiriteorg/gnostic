@@ -188,6 +188,14 @@ impl Engine {
     pub fn air(&mut self) {
         self.desk.look_with(Band::Air);
     }
+    /// Stress in clear things, by what it does to light.
+    pub fn stress(&mut self) {
+        self.desk.look_with(Band::Stress);
+    }
+    /// A finger presses on what is there with this many newtons; 0 takes it away.
+    pub fn press(&mut self, x: f64, y: f64, newton: f64) -> bool {
+        self.desk.press((newton > 0.0).then_some((x, y)), newton)
+    }
     /// What a [`Listener`] says of what swings.
     pub fn swing(&mut self, rows: &[f64]) {
         let one = |r: &[f64; 6]| Swing {
@@ -216,12 +224,14 @@ impl Engine {
     /// Put the thermometer on what is there.
     pub fn touch(&mut self, x: f64, y: f64) -> bool {
         self.probe = self.desk.pick(x, y);
+        self.desk.feel(self.probe);
         self.probe.is_some()
     }
     /// Put the thermometer on a place of a body, in metres in the body's own directions.
     pub fn probe_at(&mut self, body: usize, x: f64, y: f64, z: f64) {
         self.probe =
             (body < self.desk.world.bodies.len()).then_some(Spot { body, at: [x, y, z], room: false });
+        self.desk.feel(self.probe);
     }
     /// Whether the last body stands inside another one.
     pub fn crowded(&self) -> bool {

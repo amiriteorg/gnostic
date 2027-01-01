@@ -728,6 +728,129 @@ fn bend(@builtin(global_invocation_id) id: vec3u) {
   fresh[at] = vec4f(vec3f(light * free), 0.0);
 }
 
+// Light between two filters that let only light through that turns to one side: nothing gets past both, until something
+// between them makes light slower that swings along a pull than light that swings across it. Everything lies as if in a bath
+// that bends light just as much, so that all ways are straight.
+// Three textures and tables have another meaning for this program: `inks` and `air` hold pulls along the axes of each body
+// and across them in MPa, `laser` says where: first how large these pictures are, then for every body its lower corner and
+// its place in the pictures, the size of its boxes, how many there are, and by how much each MPa along each centimetre sets
+// one kind of light behind the other, in radians, every ten nanometres from 380 nm on.
+const ROWS = 14u;
+const HUES = 41.0;
+fn turning(body: u32, nm: vec4f) -> vec4f {
+  let x = clamp((nm - 380.0) * 0.1, vec4f(0.0), vec4f(HUES - 1.001));
+  let i = vec4u(x);
+  let f = fract(x);
+  let at = 1u + ROWS * body + 3u;
+  let j = i + 1u;
+  let a = vec4f(laser[at + i.x / 4u][i.x % 4u], laser[at + i.y / 4u][i.y % 4u], laser[at + i.z / 4u][i.z % 4u], laser[at + i.w / 4u][i.w % 4u]);
+  let b = vec4f(laser[at + j.x / 4u][j.x % 4u], laser[at + j.y / 4u][j.y % 4u], laser[at + j.z / 4u][j.z % 4u], laser[at + j.w / 4u][j.w % 4u]);
+  return mix(a, b, f);
+}
+// What is left of the light of four colours in each part, as a point on a ball: its poles are light that turns to one side and
+// to the other, its equator light that swings along a line.
+struct Turn { a: vec4f, b: vec4f, c: vec4f }
+fn turned(t: Turn, way: vec2f, by: vec4f) -> Turn {
+  let s = sin(by);
+  let c = cos(by);
+  let along = (way.x * t.a + way.y * t.b) * (1.0 - c);
+  return Turn(t.a * c + way.y * t.c * s + way.x * along, t.b * c - way.x * t.c * s + way.y * along, t.c * c + (way.x * t.b - way.y * t.a) * s);
+}
+@compute @workgroup_size(8, 8)
+fn cross_(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= V.size)) { return; }
+  let at = id.x + V.size.x * id.y;
+  seed = vec4u(id.xy, V.frame, 0u);
+  var got = vec3f(0.0);
+  var faint = 0.0;
+  for (var s = 0u; s < V.samples; s++) {
+    let r = roll();
+    let o = V.eye;
+    let d = normalize(pixel(id.xy, r.xy));
+    // Two ways across the light, the same all along it.
+    let right = normalize(V.right - d * dot(V.right, d));
+    let up = cross(d, right);
+    let first = (vec4f(0.0, 1.0, 2.0, 3.0) + r.z) / 16.0;
+    var nm: array<vec4f, 4>;
+    for (var k = 0u; k < 4u; k++) { nm[k] = 400.0 + 300.0 * (first + f32(k) * 0.25); }
+    var light: array<Turn, 4>;
+    for (var k = 0u; k < 4u; k++) { light[k] = Turn(vec4f(0.0), vec4f(0.0), vec4f(1.0)); }
+    var t = 0.0;
+    var open = 1.0;
+    for (var hop = 0u; hop < 16u; hop++) {
+      let p = o + d * t;
+      let h = nearest(p, d, FAR, NONE, NONE);
+      if (h.side == NONE) { break; }
+      let n = normal(h);
+      let edge = 1.0 - abs(dot(n, d));
+      let b = bodies[h.body];
+      if ((b.clear & 1u) == 0u) {
+        // Nobody would see what lets no light through: the room is not quite dark.
+        faint += open * (0.006 + 0.03 * (1.0 - edge) * (0.6 + 0.4 * n.z));
+        open = 0.0;
+        break;
+      }
+      faint += 0.004 + 0.035 * edge * edge * edge;
+      let start = t + h.t;
+      let out = nearest(o + d * start, d, FAR, h.body, NONE);
+      if (out.side == NONE) { t = start; continue; }
+      let base = 1u + ROWS * h.body;
+      if (laser[base + 1u].w > 0.0) {
+        let size = laser[base + 1u].xyz;
+        let lo = laser[base].xyz;
+        let steps = clamp(ceil(out.t / (0.8 * min(size.x, min(size.y, size.z)))), 3.0, 48.0);
+        let ds = out.t / steps;
+        let u = inner(b, right);
+        let v = inner(b, up);
+        // How much more it is pulled one way than the other, seen along the light, and how much it is skewed.
+        let along = u * u - v * v;
+        let skew = vec3f(u.y * u.z - v.y * v.z, u.x * u.z - v.x * v.z, u.x * u.y - v.x * v.y) * 2.0;
+        let along2 = 2.0 * u * v;
+        let skew2 = 2.0 * vec3f(u.y * v.z + u.z * v.y, u.x * v.z + u.z * v.x, u.x * v.y + u.y * v.x);
+        var per: array<vec4f, 4>;
+        for (var k = 0u; k < 4u; k++) { per[k] = turning(h.body, nm[k]) * ds; }
+        let q0 = inner(b, o + d * start - b.at);
+        let w = inner(b, d);
+        for (var i = 0.0; i < steps; i += 1.0) {
+          let q = ((q0 + w * ((i + r.w) * ds) - lo) / size + vec3f(laser[base].w, 0.0, 0.0)) / laser[0].xyz;
+          let pulls = textureSampleLevel(inks, soft, q, 0.0);
+          let skews = textureSampleLevel(air, soft, q, 0.0);
+          if (pulls.w < 0.02) { continue; }
+          let x = (dot(pulls.xyz, along) + dot(skews.xyz, skew)) / pulls.w;
+          let y = (dot(pulls.xyz, along2) + dot(skews.xyz, skew2)) / pulls.w;
+          let m = length(vec2f(x, y));
+          if (m < 1e-7) { continue; }
+          for (var k = 0u; k < 4u; k++) { light[k] = turned(light[k], vec2f(x, y) / m, per[k] * m); }
+        }
+      }
+      // On from where it came in, not from where it goes out: what touches this may reach a hair into it.
+      t = start;
+    }
+    if (open > 0.0) {
+      var sum = vec3f(0.0);
+      var white = 0.0;
+      let base = arrayLength(&optic) - 2u * SEEN;
+      for (var k = 0u; k < 4u; k++) {
+        let past = 0.5 - 0.5 * light[k].c;
+        for (var c = 0u; c < 4u; c++) {
+          let x = (nm[k][c] - 380.0) * 0.2;
+          let i = base + 2u * u32(x);
+          let f = fract(x);
+          let day_ = mix(optic[i + 1u].y, optic[i + 3u].y, f);
+          let eye = vec3f(mix(optic[i], optic[i + 2u], f), mix(optic[i + 1u].x, optic[i + 3u].x, f)) * day_;
+          sum += eye * past[c];
+          white += eye.y;
+        }
+      }
+      got += sum / white;
+    }
+  }
+  // The outlines have the white of daylight.
+  let all = (got + faint * vec3f(0.9505, 1.0, 1.089)) / f32(V.samples);
+  fresh[at] = vec4f(all, 0.0);
+  seen[at] = vec4f(0.0, 0.0, FAR, -1.0);
+}
+
 @compute @workgroup_size(8, 8)
 fn look(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= V.size)) { return; }

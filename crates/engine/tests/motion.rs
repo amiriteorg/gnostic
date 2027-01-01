@@ -287,3 +287,113 @@ fn a_hand_carries_a_cup_and_what_is_in_it() {
     m.go(1.0, 10_000);
     near("back on the bench", m.pose(0).at[2], from[0][2], 1e-4);
 }
+/// Forty times as heavy as what it lies on, and the contacts between have to hold all the same.
+#[test]
+fn a_heavy_thing_comes_to_rest_on_a_light_beam() {
+    let (_, mut m) = world(
+        "block 120 x 10 x 16 mm polycarbonate at 0 0 20\nblock 8 x 30 x 20 mm iron fixed at -50 0\n\
+         block 8 x 30 x 20 mm iron fixed at 50 0\ncube 36 mm tungsten at 0 0 36",
+    );
+    let from = [m.pose(0).at, m.pose(3).at];
+    m.go(2.0, 10_000);
+    assert!(m.rests(0) && m.rests(3), "still moving: {:?} {:?}", m.speed(0), m.speed(3));
+    assert!(len(sub(m.pose(0).at, from[0])) < 1e-4 && len(sub(m.pose(3).at, from[1])) < 1e-4);
+    // What carries it pushes back as hard as it weighs, and so it does while everything sleeps.
+    let weight = 9.81 * m.mass(3);
+    let under: f64 = m.pushes().iter().filter(|p| p.0.contains(&3)).map(|p| p.2[2].abs()).sum();
+    near("carries", under, weight, 0.01 * weight);
+}
+/// The same with a push from above, twenty times as hard as the cube weighs and nine hundred times as hard as the beam.
+#[test]
+fn a_hard_push_through_a_light_beam_moves_nothing() {
+    let (w, mut m) = world(
+        "block 120 x 10 x 16 mm polycarbonate at 0 0 20\nblock 8 x 30 x 20 mm iron fixed at -50 0\n\
+         block 8 x 30 x 20 mm iron fixed at 50 0\ncube 36 mm tungsten at 0 0 36\npress 200 N from 0 0 80",
+    );
+    let from = [m.pose(0).at, m.pose(3).at];
+    let mut share = 0.1;
+    while m.time < 3.0 && !(share == 1.0 && m.rests(3)) {
+        m.press_on(w.presses().iter().map(|p| Press { force: mul(p.force, share), ..*p }).collect());
+        m.go(1.0 / 60.0, 10_000);
+        share = f64::min(1.0, share * 1.3);
+    }
+    println!("at rest after {:.2} s", m.time);
+    assert!(m.rests(0) && m.rests(3), "still moving: {:?} {:?}", m.speed(0), m.speed(3));
+    assert!(len(sub(m.pose(0).at, from[0])) < 2e-5 && len(sub(m.pose(3).at, from[1])) < 2e-5);
+    let all = 200.0 + 9.81 * (m.mass(0) + m.mass(3));
+    let under: f64 =
+        m.pushes().iter().filter(|p| p.0.iter().any(|i| [1, 2].contains(i))).map(|p| p.2[2].abs()).sum();
+    near("the feet carry", under, all, 0.01 * all);
+}
+/// Up to seven thousand times as hard as the beam weighs, in many places, and never quite in the middle.
+#[test]
+fn hard_pushes_come_to_rest_wherever_they_are() {
+    let text = "block 120 x 10 x 10 mm polycarbonate at 0 0 20\nblock 8 x 30 x 20 mm iron fixed at -50 0\n\
+                block 8 x 30 x 20 mm iron fixed at 50 0\ncube 36 mm tungsten at 0 0 30";
+    for (i, push) in [50.0, 150.0, 300.0, 1000.0].into_iter().cycle().take(16).enumerate() {
+        // Places that are spread evenly, by the golden ratio and its like.
+        let [x, y] = [0.7549, 0.5698].map(|s| (0.5 + s * i as f64).fract() - 0.5);
+        let on_cube = i % 8 < 4;
+        let (body, at) =
+            if on_cube { (3, [0.03 * x, 0.004 * y, 0.018]) } else { (0, [0.08 * x, 0.004 * y, 0.005]) };
+        let (_, mut m) = world(text);
+        m.go(0.6, 10_000);
+        let (from, start) = (m.pose(0).at, m.time);
+        let mut share = 0.03;
+        while m.time < start + 1.5 && !(share == 1.0 && m.rests(0) && m.rests(3)) {
+            m.press_on(vec![Press { body, at, force: [0.0, 0.0, -share * push] }]);
+            m.go(1.0 / (50.0 + 4.0 * i as f64), 10_000);
+            share = f64::min(1.0, share * 1.35);
+        }
+        let off = len(sub(m.pose(0).at, from));
+        println!(
+            "{push} N at {:.1} {:.1} mm: at rest after {:.2} s",
+            1e3 * at[0],
+            1e3 * at[1],
+            m.time - start
+        );
+        assert!(m.rests(0) && m.rests(3), "still moving: {:?} {:?}", m.speed(0), m.speed(3));
+        assert!(off < 2e-5, "moved {off}");
+    }
+}
+/// Twelve discs of two sizes between two walls, pressed from above ever harder. Sixty places touch, and all have to agree.
+#[test]
+fn a_pile_under_a_press_comes_to_rest() {
+    let mut text = String::from(
+        "block 10 x 24 x 100 mm iron fixed at -44 0\nblock 10 x 24 x 100 mm iron fixed at 44 0\n",
+    );
+    for (row, [a, b, c]) in [[26, 22, 26], [22, 26, 22], [26, 22, 26], [22, 26, 22]].into_iter().enumerate() {
+        let mut x = if row % 2 == 0 { -38.5 } else { -31.5 };
+        for d in [a, b, c] {
+            let wide = f64::from(d);
+            text += &format!(
+                "disc {d} x 20 mm polycarbonate stand turn 90 at {} 0 {}\n",
+                x + 0.5 * wide,
+                27 * row
+            );
+            x += wide + 1.0;
+        }
+    }
+    text += "block 76 x 18 x 12 mm iron at 0 0 108\npress 100 N from 0 0 168";
+    for pictures in [60.0, 120.0, 33.0] {
+        let (w, mut m) = world(&text);
+        let mut share = 0.02;
+        while m.time < 3.0 && !(share == 1.0 && (0..15).all(|i| m.rests(i))) {
+            let now = w.presses().iter().map(|p| Press { force: mul(p.force, share), ..*p }).collect();
+            m.press_on(now);
+            m.go(1.0 / pictures, 10_000);
+            share = f64::min(1.0, share * f64::powf(1.3, 60.0 / pictures));
+        }
+        println!("at rest after {:.2} s", m.time);
+        assert!((0..15).all(|i| m.rests(i)), "still moving after {} s", m.time);
+        // Bench and walls carry all of it.
+        let weight: f64 = (2..15).map(|i| 9.81 * m.mass(i)).sum();
+        let up = |p: &([usize; 2], V, V)| match p.0 {
+            [0 | 1, b] if b > 1 => -p.2[2],
+            [_, 0 | 1 | BENCH] => p.2[2],
+            _ => 0.0,
+        };
+        let held: f64 = m.pushes().iter().map(up).sum();
+        near("bench and walls carry", held, weight + 100.0, 0.01 * weight + 1.0);
+    }
+}

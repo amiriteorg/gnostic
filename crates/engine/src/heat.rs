@@ -7,7 +7,7 @@
 //! grows with the square of their number. The same scheme runs on the graphics card; this one, in double precision, is
 //! what that is checked against.
 use crate::{
-    shape::Solid,
+    shape::{Side, Solid},
     share::{Shared, conductance},
     vec::*,
     world::{Body, Drive, World},
@@ -39,6 +39,17 @@ pub struct Patch {
     pub at: V,
     pub out: V,
     pub area: f64,
+}
+impl Patch {
+    /// Another piece of the same side in the same box.
+    fn join(&mut self, p: &Self) {
+        let w = self.area + p.area;
+        if w > 0.0 {
+            self.at = add(mul(self.at, self.area / w), mul(p.at, p.area / w));
+            self.out = add(mul(self.out, self.area / w), mul(p.out, p.area / w));
+            self.area = w;
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Cell {
@@ -136,17 +147,30 @@ impl Grid {
         }
         (g, to)
     }
-    /// The same for many, `boxes` for each. What is alike is worked out once.
+    /// The same for many, `boxes` for each. What was asked for before is not worked out again: worlds are set up anew
+    /// whenever somebody changes a word in them.
     pub fn all(bodies: &[Body], boxes: &[usize]) -> Vec<Self> {
-        let mut out: Vec<Self> = vec![];
-        for (i, b) in bodies.iter().enumerate() {
-            let alike = |j: &usize| {
-                let o = &bodies[*j];
-                boxes[*j] == boxes[i] && o.part.solid == b.part.solid && o.drives == b.drives
-            };
-            out.push((0..i).find(alike).map_or_else(|| Self::new(b, boxes[i]), |j| out[j].clone()));
-        }
-        out
+        type Known = (Solid, Vec<Drive>, usize, Arc<Grid>);
+        static KNOWN: Mutex<Vec<Known>> = Mutex::new(vec![]);
+        // Together no more than this many boxes, each of which takes some sixty bytes.
+        const MOST: usize = 400_000;
+        let known = |b: &Body, n: usize| {
+            let mut all = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+            let at = all.iter().position(|k| k.2 == n && k.0 == b.part.solid && k.1 == b.drives);
+            let one = at.map_or_else(
+                || (b.part.solid.clone(), b.drives.clone(), n, Arc::new(Self::new(b, n))),
+                |i| all.remove(i),
+            );
+            // Last comes what was asked for last.
+            let grid = one.3.clone();
+            all.push(one);
+            let mut room = MOST;
+            let fits = |k: &&Known| room.checked_sub(k.3.boxes.len()).inspect(|r| room = *r).is_some();
+            let old = all.len() - all.iter().rev().take_while(fits).count();
+            all.drain(..old);
+            grid
+        };
+        bodies.iter().zip(boxes).map(|(b, n)| (*known(b, *n)).clone()).collect()
     }
     pub fn at(&self, [i, j, k]: [usize; 3]) -> usize {
         i + self.n[0] * (j + self.n[1] * k)
@@ -196,30 +220,35 @@ impl Grid {
             if let Some(all) = s.whole(add(lo, edge), sub(hi, edge)) {
                 return f64::from(all);
             }
-            // What bulges outwards everywhere is met once by every straight way: half as many of those tell as much.
-            let bulges = s.cut.is_empty();
-            let fine = if bulges { FINE / 2 } else { FINE };
-            let count = [0, 1, 2].map(|k| if hi[k] > lo[k] { fine } else { 1 });
-            let at = |k: usize, i: usize| lo[k] + (hi[k] - lo[k]) * (i as f64 + 0.5) / count[k] as f64;
-            if bulges {
-                let along = if count[0] > 1 { 0 } else { 1 };
+            // A straight way meets what bulges outwards once, and the one hollow in it once more.
+            if s.cut.len() < 2 {
+                let fine = FINE / 2;
+                let along = if hi[0] > lo[0] { 0 } else { 1 };
                 let (i, j) = if along == 0 { (1, 2) } else { (0, 2) };
+                let count = [i, j].map(|k| if hi[k] > lo[k] { fine } else { 1 });
+                let at = |k: usize, i: usize, n: usize| lo[k] + (hi[k] - lo[k]) * (i as f64 + 0.5) / n as f64;
                 let mut d = [0.0; 3];
                 d[along] = hi[along] - lo[along];
                 let mut sum = 0.0;
-                for a in 0..count[i] {
-                    for b in 0..count[j] {
+                for a in 0..count[0] {
+                    for b in 0..count[1] {
                         let mut o = lo;
-                        (o[i], o[j]) = (at(i, a), at(j, b));
-                        let ends = s.keep.iter().try_fold([0.0f64, 1.0f64], |e, q| {
-                            let t = q.span(o, d)?;
-                            Some([e[0].max(t[0]), e[1].min(t[1])])
-                        });
-                        sum += ends.map_or(0.0, |e| (e[1] - e[0]).max(0.0));
+                        (o[i], o[j]) = (at(i, a, count[0]), at(j, b, count[1]));
+                        let within = |sides: &[Side], ends: [f64; 2]| {
+                            sides.iter().try_fold(ends, |e, q| {
+                                let t = q.span(o, d)?;
+                                Some([e[0].max(t[0]), e[1].min(t[1])]).filter(|e| e[1] > e[0])
+                            })
+                        };
+                        let Some(ends) = within(&s.keep, [0.0, 1.0]) else { continue };
+                        let hole = s.cut.first().and_then(|c| within(c, ends)).map_or(0.0, |e| e[1] - e[0]);
+                        sum += ends[1] - ends[0] - hole;
                     }
                 }
-                return sum / (count[i] * count[j]) as f64;
+                return sum / (count[0] * count[1]) as f64;
             }
+            let count = [0, 1, 2].map(|k| if hi[k] > lo[k] { FINE } else { 1 });
+            let at = |k: usize, i: usize| lo[k] + (hi[k] - lo[k]) * (i as f64 + 0.5) / count[k] as f64;
             let mut hits = 0;
             for i in 0..count[0] {
                 for j in 0..count[1] {
@@ -314,23 +343,32 @@ impl Grid {
             let fine = [i, j].map(|a| self.step[a] / FINE as f64);
             let mut d = [0.0; 3];
             d[k] = 1.0;
-            for q in 0..self.n[i] * self.n[j] * FINE * FINE {
-                let (a, b) = (q % (self.n[i] * FINE), q / (self.n[i] * FINE));
-                let mut o = self.lo;
-                o[i] += (a as f64 + 0.5) * fine[0];
-                o[j] += (b as f64 + 0.5) * fine[1];
-                o[k] -= self.step[k];
-                let (mut from, mut inside) = (0.0, false);
-                while let Some(m) = s.meet(o, d, from, inside) {
-                    let at = mad(o, d, m.t);
-                    // A side that runs along between two boxes belongs to the one that it closes.
-                    let within = mad(at, d, 1e-6 * self.step[k] * if inside { -1.0 } else { 1.0 });
-                    let p = [0, 1, 2].map(|a| {
-                        (((within[a] - self.lo[a]) / self.step[a]).max(0.0) as usize).min(self.n[a] - 1)
+            for q in 0..self.n[i] * self.n[j] {
+                // What sticks through the same column of boxes meet is mostly the same.
+                let first = all.len();
+                for r in 0..FINE * FINE {
+                    let a = q % self.n[i] * FINE + r % FINE;
+                    let b = q / self.n[i] * FINE + r / FINE;
+                    let mut o = self.lo;
+                    o[i] += (a as f64 + 0.5) * fine[0];
+                    o[j] += (b as f64 + 0.5) * fine[1];
+                    o[k] -= self.step[k];
+                    let mut inside = false;
+                    s.meets(o, d, |m| {
+                        let at = mad(o, d, m.t);
+                        // A side that runs along between two boxes belongs to the one that it closes.
+                        let within = mad(at, d, 1e-6 * self.step[k] * if inside { -1.0 } else { 1.0 });
+                        let p = [0, 1, 2].map(|a| {
+                            (((within[a] - self.lo[a]) / self.step[a]).max(0.0) as usize).min(self.n[a] - 1)
+                        });
+                        let area = m.normal[k].abs() * fine[0] * fine[1];
+                        let p = Patch { cell: self.at(p), side: m.side, at, out: m.normal, area };
+                        match all[first..].iter_mut().find(|o| (o.cell, o.side) == (p.cell, p.side)) {
+                            Some(o) => o.join(&p),
+                            None => all.push(p),
+                        }
+                        inside = !inside;
                     });
-                    let area = m.normal[k].abs() * fine[0] * fine[1];
-                    all.push(Patch { cell: self.at(p), side: m.side, at, out: m.normal, area });
-                    (from, inside) = (m.t, !inside);
                 }
             }
         }
@@ -338,14 +376,7 @@ impl Grid {
         let mut out: Vec<Patch> = vec![];
         for p in all {
             match out.last_mut().filter(|o| (o.cell, o.side) == (p.cell, p.side)) {
-                Some(o) => {
-                    let w = o.area + p.area;
-                    if w > 0.0 {
-                        o.at = add(mul(o.at, o.area / w), mul(p.at, p.area / w));
-                        o.out = add(mul(o.out, o.area / w), mul(p.out, p.area / w));
-                        o.area = w;
-                    }
-                }
+                Some(o) => o.join(&p),
                 None => out.push(p),
             }
         }
@@ -658,6 +689,25 @@ impl Black {
         let part = (0..many).map(|i| um.iter().map(|um| share(*um, spot(i))).collect()).collect();
         Self { part, um }
     }
+    /// For a body whose ways through are this long on average, in metres.
+    fn of(m: &'static Material, chord: f64) -> Arc<Self> {
+        // Slow to work out, and the same for every piece that lets nothing through.
+        type Known = (&'static str, f64, bool, Arc<Black>);
+        static KNOWN: Mutex<Vec<Known>> = Mutex::new(vec![]);
+        const MOST: usize = 48;
+        let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(k) = known.iter().find(|k| k.0 == m.id && (k.1 == chord || k.2 && chord >= k.1)) {
+            return k.3.clone();
+        }
+        let all = Arc::new(Self::new(Self::COARSE, |um, k| m.emittance(um, k, chord)));
+        let passes = |um: f64| [COLD, 300.0, 1000.0, HOT].iter().any(|k| m.absorption(um, *k) * chord < 40.0);
+        let thick = !all.um.iter().any(|um| passes(*um));
+        if known.len() == MOST {
+            known.remove(0);
+        }
+        known.push((&m.id, chord, thick, all.clone()));
+        all
+    }
     fn weights(&self, source: f64) -> Vec<f64> {
         let w: Vec<f64> = self.um.iter().map(|um| planck(um * 1e-6, source) * um).collect();
         let all: f64 = w.iter().sum();
@@ -677,7 +727,7 @@ impl Law {
         let [volume, area] = b.part.solid.size();
         let chord = if b.part.skin.is_some() { 1.0 } else { 4.0 * volume / area };
         let face = b.part.face();
-        let black = Black::new(Black::COARSE, |um, k| face.emittance(um, k, chord));
+        let black = Black::of(face, chord);
         let cross = b.part.solid.wire.map_or(1.0, |w| w[1]);
         let mut law = Self::of(
             m,

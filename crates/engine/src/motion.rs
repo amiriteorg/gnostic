@@ -8,6 +8,7 @@
 use crate::{
     bath::{Bath, Hull, cushioned},
     form::*,
+    hold::{Flow, Grip, hold},
     magnet::{Field, Mover, Push},
     shape::{Side, Solid},
     vec::*,
@@ -35,10 +36,13 @@ const TOUCH: f64 = 1e-6;
 /// A light hammer with a round steel head: its weight in kilograms, radius, speed, stiffness and hardness.
 const HAMMER: [f64; 5] = [0.004, 0.004, 0.5, 230e9, 4e9];
 const NONE: Push = ([0.0; 3], [0.0; 3]);
-/// Contacts between two bodies that are kept.
 /// How many steps ahead the search for contacts looks, so that not every step needs one.
 const WIDER: f64 = 3.0;
+/// Contacts between two bodies that are kept.
 const KEPT: usize = 8;
+/// Metres that count as not having gone anywhere, and for how many seconds that has to last.
+const STILL: f64 = 1e-4;
+const CALM: f64 = 0.25;
 /// Number of the bench among the bodies.
 pub const BENCH: usize = usize::MAX;
 
@@ -66,6 +70,8 @@ struct Thing {
     /// Seconds since it last moved, and whether it is left alone until something touches it.
     quiet: f64,
     asleep: bool,
+    /// Where it was when it last went anywhere.
+    stood: (V, [V; 3]),
     /// What magnets do to it in this step, and what everything it touches did in the last one, in N and Nm.
     push: Push,
     leans: Push,
@@ -189,6 +195,16 @@ pub struct Pull {
     pub to: V,
 }
 
+/// A push from outside on one place of a body, always as hard and the same way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Press {
+    pub body: usize,
+    /// In the body's own directions.
+    pub at: V,
+    /// N, in the room.
+    pub force: V,
+}
+
 /// What two bodies could touch each other with, as long as they have not moved much since somebody looked.
 struct Look {
     poses: [Pose; 2],
@@ -208,6 +224,10 @@ pub struct Motion {
     strain: V,
     /// How the held body was turned when the hand took it.
     level: [V; 3],
+    /// What presses on bodies from outside.
+    presses: Vec<Press>,
+    /// Who presses on whom among those at rest: nobody works that out again until they wake up.
+    still: Vec<([usize; 2], V, V)>,
     touches: Vec<Touch>,
     old: HashMap<(usize, usize, Kind, usize), Touch>,
     /// What pressed on which side of what in the last step.
@@ -285,6 +305,7 @@ impl Motion {
                     ghost: known.is_none(),
                     quiet: 0.0,
                     asleep: held,
+                    stood: ([0.0; 3], [[0.0; 3]; 3]),
                     push: NONE,
                     leans: NONE,
                     mass,
@@ -307,6 +328,8 @@ impl Motion {
             hand: None,
             strain: [0.0; 3],
             level: [[0.0; 3]; 3],
+            presses: w.presses(),
+            still: vec![],
             touches: vec![],
             old: HashMap::new(),
             held: HashMap::new(),
@@ -393,6 +416,16 @@ impl Motion {
             self.level = hand.and_then(|h| self.things.get(h.body)).map_or([[0.0; 3]; 3], |t| t.axes);
         }
         self.hand = hand.filter(|h| self.things.get(h.body).is_some_and(|t| t.light > 0.0));
+    }
+    /// Press on bodies like this from now on, and no other way.
+    pub fn press_on(&mut self, presses: Vec<Press>) {
+        if presses != self.presses {
+            self.presses = presses;
+            self.wake();
+        }
+    }
+    pub fn presses(&self) -> &[Press] {
+        &self.presses
     }
     /// A body has another temperature now, and this share of it has melted.
     pub fn warm(&mut self, body: usize, kelvin: f64, liquid: f64) {
@@ -627,6 +660,21 @@ impl Motion {
             .map(|t| ([t.a, t.b], t.at, t.n, t.push / self.last))
             .collect()
     }
+    /// The same with what rubs there, as a force on the first in N, and also between things at rest.
+    pub fn pushes(&self) -> Vec<([usize; 2], V, V)> {
+        let still = self.still.iter().filter(|p| self.rest_both(p.0)).copied();
+        self.pressing().filter(|p| !self.rest_both(p.0)).chain(still).collect()
+    }
+    fn pressing(&self) -> impl Iterator<Item = ([usize; 2], V, V)> + '_ {
+        self.touches.iter().filter(|t| t.push > 0.0).map(|t| {
+            let (u, v) = frame(t.n);
+            let force = add(mul(t.n, t.push), add(mul(u, t.rub[0]), mul(v, t.rub[1])));
+            ([t.a, t.b], t.at, mul(force, 1.0 / self.last))
+        })
+    }
+    fn rest_both(&self, pair: [usize; 2]) -> bool {
+        pair.iter().all(|i| *i == BENCH || self.things[*i].asleep)
+    }
     /// Whatever presses on a body at rest or in motion.
     pub fn leans(&self) -> Vec<Lean> {
         let stiff = |i: usize| if i == BENCH { STONE[0] } else { self.things[i].stiff };
@@ -817,11 +865,6 @@ impl Motion {
                 }
                 self.looks.insert((i, j), look);
                 self.thin(first);
-            }
-        }
-        for t in &mut self.touches {
-            if let Some(o) = self.old.get(&(t.a, t.b, t.near.kind, t.near.side)) {
-                (t.push, t.rub, t.roll, t.twist) = (o.push, o.rub, o.roll, o.twist);
             }
         }
     }
@@ -1134,6 +1177,18 @@ impl Motion {
                 t.bend = t.bend.clamp(-limit, limit);
             }
         }
+        // Nearly the same pushes as a step ago.
+        for t in &mut touches {
+            if let Some(o) = self.old.get(&(t.a, t.b, t.near.kind, t.near.side)) {
+                // The two ways along the surface are found anew each time, and may be others than before.
+                let ([u, v], [x, y]) = (<[V; 2]>::from(frame(o.n)), <[V; 2]>::from(frame(t.n)));
+                let same = |p: [f64; 2]| {
+                    let way = add(mul(u, p[0]), mul(v, p[1]));
+                    [dot(way, x), dot(way, y)]
+                };
+                (t.push, t.rub, t.roll, t.twist) = (o.push, same(o.rub), same(o.roll), o.twist);
+            }
+        }
         let group = self.groups(&touches);
         for t in &mut touches {
             t.group = if self.things[t.a].light > 0.0 { group[t.a] } else { group[t.b] };
@@ -1173,7 +1228,8 @@ impl Motion {
             }
         }
         self.touches = touches;
-        // Rest is when nothing has moved for a while, in everything that hangs together.
+        // Rest is when nothing has moved for a while, in everything that hangs together. Where many places carry the same
+        // load they take turns, and everything trembles without going anywhere: that is rest, too.
         let mut carried = vec![self.pull == [0.0; 3]; group.len()];
         for t in self.touches.iter().filter(|t| t.push > 0.0) {
             carried[t.a] = true;
@@ -1184,15 +1240,36 @@ impl Motion {
         let hand = self.hand.map(|h| h.body);
         let mut rest = vec![true; group.len()];
         for (i, t) in self.things.iter_mut().enumerate() {
-            let slow = len(t.speed) + len(t.whirl(t.turn)) * t.form.reach < 1e-3;
-            t.quiet =
-                if slow && (carried[i] || t.under > 0.0) && hand != Some(i) { t.quiet + h } else { 0.0 };
-            rest[group[i]] &= t.quiet > 0.25 || t.light == 0.0;
+            let fast = len(t.speed) + len(t.whirl(t.turn)) * t.form.reach;
+            let turned = (0..3).map(|k| len(sub(t.axes[k], t.stood.1[k]))).fold(0.0, f64::max);
+            let gone = len(sub(t.at, t.stood.0)) + turned * t.form.reach;
+            // What floats bobs slowly, and is not at rest before it has stopped.
+            let still = fast < 1e-3 || t.under <= 0.0 && fast < 0.03 && gone < STILL;
+            if still && (carried[i] || t.under > 0.0) && hand != Some(i) {
+                t.quiet += h;
+                // Who trembles wanders a little. Only where that leads in a short while counts.
+                if (t.quiet / CALM).floor() > ((t.quiet - h) / CALM).floor() {
+                    t.stood = (t.at, t.axes);
+                }
+            } else {
+                (t.quiet, t.stood) = (0.0, (t.at, t.axes));
+            }
+            rest[group[i]] &= t.quiet > CALM || t.light == 0.0;
         }
+        let mut tired = vec![];
         for (i, t) in self.things.iter_mut().enumerate() {
             if t.light > 0.0 && rest[group[i]] {
+                if !t.asleep {
+                    tired.push(i);
+                }
                 (t.asleep, t.speed, t.turn) = (true, [0.0; 3], [0.0; 3]);
             }
+        }
+        if !tired.is_empty() {
+            let of = |p: [usize; 2]| p.iter().any(|i| tired.contains(i));
+            self.still.retain(|p| !of(p.0));
+            let new: Vec<_> = self.pressing().filter(|p| of(p.0) && self.rest_both(p.0)).collect();
+            self.still.extend(new);
         }
         h
     }
@@ -1292,6 +1369,14 @@ impl Motion {
                 t.turn = mad(t.turn, add(t.push.1, t.float.1), h);
             }
         }
+        for p in &self.presses {
+            let t = &mut self.things[p.body];
+            if !t.asleep && t.light > 0.0 {
+                let arm = sub(t.pose().outer(p.at), t.at);
+                t.speed = mad(t.speed, p.force, h * t.light);
+                t.turn = mad(t.turn, cross(arm, p.force), h);
+            }
+        }
         if let Some(hand) = self.hand {
             let v = {
                 let q = &self.things[hand.body];
@@ -1332,156 +1417,44 @@ impl Motion {
             q.turn = (0..3).fold(q.turn, |t, k| mad(t, q.axes[k], h * dot(q.axes[k], a) / q.easy[k]));
         }
         // Speeds of all bodies and what one push does to them; the last one is the bench.
-        #[derive(Clone, Copy, Default)]
-        struct Flow {
-            v: V,
-            w: V,
-            light: f64,
-            easy: [V; 3],
-        }
         let n = self.things.len();
-        let index = |i: usize| i.min(n);
-        let mut flows: Vec<Flow> = self
-            .things
-            .iter()
-            .map(|t| Flow {
-                v: t.speed,
-                w: t.whirl(t.turn),
-                light: t.light,
-                easy: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|d| t.whirl(d)),
-            })
-            .collect();
-        flows.push(Flow::default());
-        struct Row {
-            a: usize,
-            b: usize,
-            /// Out of the other body, then along its surface.
-            ways: [V; 3],
-            /// Leverage on both bodies, and how fast it turns them.
-            lever: [[V; 3]; 2],
-            spin: [[V; 3]; 2],
-            ease: V,
-            want: V,
-            /// How fast 1 Nms around each way turns both.
-            whirl: [[V; 3]; 2],
-            roll: V,
-            /// Radius of the disc where a round contact touches, per cube root of the push.
-            disc: f64,
-            wide: f64,
-        }
-        let mut rows: Vec<Row> = touches
+        let flow = |t: &Thing| Flow {
+            v: t.speed,
+            w: t.whirl(t.turn),
+            light: t.light,
+            easy: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|d| t.whirl(d)),
+        };
+        let mut flows: Vec<Flow> = self.things.iter().map(flow).chain([Flow::default()]).collect();
+        let mut grips: Vec<Grip> = touches
             .iter()
             .zip(came)
             .map(|(t, came)| {
-                let (u, v) = frame(t.n);
-                let ways = [t.n, u, v];
-                let (a, b) = (index(t.a), index(t.b));
-                let arm =
-                    [t.a, t.b].map(|i| if i == BENCH { [0.0; 3] } else { sub(t.at, self.things[i].at) });
-                let lever = arm.map(|r| ways.map(|d| cross(r, d)));
-                let spin = [leaned(&flows[a].easy, &lever[0]), leaned(&flows[b].easy, &lever[1])];
-                let whirl = [leaned(&flows[a].easy, &ways), leaned(&flows[b].easy, &ways)];
-                let light = flows[a].light + flows[b].light;
-                let ease = [0, 1, 2].map(|k| {
-                    (light + dot(lever[0][k], spin[0][k]) + dot(lever[1][k], spin[1][k])).max(1e-30)
-                });
-                let roll =
-                    [0, 1, 2].map(|k| (dot(ways[k], whirl[0][k]) + dot(ways[k], whirl[1][k])).max(1e-30));
-                let q = [t.a, t.b].map(|i| if i == BENCH { STONE[0] } else { self.things[i].stiff });
+                let pair = [t.a, t.b];
+                let arms = pair.map(|i| if i == BENCH { [0.0; 3] } else { sub(t.at, self.things[i].at) });
+                let mut g = Grip::new(&flows, pair.map(|i| i.min(n)), arms, t.n);
+                let q = pair.map(|i| if i == BENCH { STONE[0] } else { self.things[i].stiff });
                 let stiff = 1.0 / (1.0 / q[0] + 1.0 / q[1]);
-                Row {
-                    a,
-                    b,
-                    ways,
-                    lever,
-                    spin,
-                    ease,
-                    want: [
-                        (-2.0 * t.gap / h - came).min(0.0) - t.bend * 0.5 * h,
-                        -dot(t.skew, u),
-                        -dot(t.skew, v),
-                    ],
-                    whirl,
-                    roll,
-                    disc: (0.75 / h / t.round / stiff).cbrt(),
-                    wide: 0.0,
-                }
+                g.want = [
+                    (-2.0 * t.gap / h - came).min(0.0) - t.bend * 0.5 * h,
+                    -dot(t.skew, g.ways[1]),
+                    -dot(t.skew, g.ways[2]),
+                ];
+                (g.ahead, g.disc) = (t.lever, (0.75 / h / t.round / stiff).cbrt());
+                g.push = [t.push, t.rub[0], t.rub[1], t.twist, t.roll[0], t.roll[1]];
+                g
             })
             .collect();
-        let speed = |f: &[Flow], r: &Row, k: usize| {
-            let (a, b) = (&f[r.a], &f[r.b]);
-            dot(r.ways[k], sub(a.v, b.v)) + dot(r.lever[0][k], a.w) - dot(r.lever[1][k], b.w)
-        };
-        let kick = |f: &mut [Flow], r: &Row, k: usize, push: f64| {
-            let a = &mut f[r.a];
-            a.v = mad(a.v, r.ways[k], push * a.light);
-            a.w = mad(a.w, r.spin[0][k], push);
-            let b = &mut f[r.b];
-            b.v = mad(b.v, r.ways[k], -push * b.light);
-            b.w = mad(b.w, r.spin[1][k], -push);
-        };
-        let wring = |f: &mut [Flow], r: &Row, k: usize, push: f64| {
-            f[r.a].w = mad(f[r.a].w, r.whirl[0][k], push);
-            f[r.b].w = mad(f[r.b].w, r.whirl[1][k], -push);
-        };
-        for (t, r) in touches.iter().zip(&rows) {
-            for (k, p) in [t.push, t.rub[0], t.rub[1]].into_iter().enumerate() {
-                kick(&mut flows, r, k, p);
-            }
-            for (k, p) in [t.twist, t.roll[0], t.roll[1]].into_iter().enumerate() {
-                wring(&mut flows, r, k, p);
-            }
-        }
         // Everything that hangs together is solved together; `advance` put it side by side.
         let mut first = 0;
-        while first < touches.len() {
-            let group = touches[first].group;
-            let last = first + touches[first..].iter().take_while(|t| t.group == group).count();
-            let part = first..last;
-            first = last;
-            for round in 0..if part.len() < 3 { 12 } else { 40 } {
-                let mut most = 0.0f64;
-                for (t, r) in touches[part.clone()].iter_mut().zip(&mut rows[part.clone()]) {
-                    let new = (t.push + (r.want[0] - speed(&flows, r, 0)) / r.ease[0]).max(0.0);
-                    let d = new - t.push;
-                    t.push = new;
-                    kick(&mut flows, r, 0, d);
-                    most = most.max((d * r.ease[0]).abs());
-                    let v = [1, 2].map(|k| (r.want[k] - speed(&flows, r, k)) / r.ease[k]);
-                    let new = held([t.rub[0] + v[0], t.rub[1] + v[1]], self.rubs * t.push);
-                    for (k, new) in new.into_iter().enumerate() {
-                        let d = new - t.rub[k];
-                        kick(&mut flows, r, k + 1, d);
-                        most = most.max((d * r.ease[k + 1]).abs());
-                    }
-                    t.rub = new;
-                    if t.lever > 0.0 {
-                        let turn = sub(flows[r.a].w, flows[r.b].w);
-                        let new = held(
-                            [0, 1].map(|k| t.roll[k] - dot(turn, r.ways[k + 1]) / r.roll[k + 1]),
-                            t.lever * t.push,
-                        );
-                        // A round contact presses on a small disc, which rubs against being twisted.
-                        if round % 8 == 0 {
-                            r.wide = r.disc * t.push.cbrt();
-                        }
-                        let limit = 3.0 * std::f64::consts::PI / 16.0 * self.rubs * r.wide * t.push;
-                        let twist = (t.twist - dot(turn, t.n) / r.roll[0]).clamp(-limit, limit);
-                        wring(&mut flows, r, 0, twist - t.twist);
-                        wring(&mut flows, r, 1, new[0] - t.roll[0]);
-                        wring(&mut flows, r, 2, new[1] - t.roll[1]);
-                        (t.roll, t.twist) = (new, twist);
-                    }
-                }
-                if most < 3e-6 {
-                    break;
-                }
-            }
+        for part in touches.chunk_by(|a, b| a.group == b.group) {
+            hold(&mut flows, &mut grips[first..][..part.len()], self.rubs);
+            first += part.len();
         }
         // The pushes themselves, so that momentum is kept to the last digit.
-        for (t, r) in touches.iter().zip(&rows) {
-            self.kick(t, add(mul(t.n, t.push), add(mul(r.ways[1], t.rub[0]), mul(r.ways[2], t.rub[1]))));
-            self.wring(t, add(mul(t.n, t.twist), add(mul(r.ways[1], t.roll[0]), mul(r.ways[2], t.roll[1]))));
+        for (t, g) in touches.iter_mut().zip(&grips) {
+            [t.push, t.rub[0], t.rub[1], t.twist, t.roll[0], t.roll[1]] = g.push;
+            self.kick(t, add(mul(t.n, t.push), add(mul(g.ways[1], t.rub[0]), mul(g.ways[2], t.rub[1]))));
+            self.wring(t, add(mul(t.n, t.twist), add(mul(g.ways[1], t.roll[0]), mul(g.ways[2], t.roll[1]))));
         }
     }
     /// Move bodies apart that sank into each other, without making them faster.
@@ -1519,15 +1492,6 @@ impl Thing {
         self.stiff = m.stiffness(kelvin).unwrap_or(1e9);
         self.hard = m.hardness(kelvin, self.worked).unwrap_or(0.0) * (1.0 - liquid).max(0.0);
     }
-}
-/// Three directions turned by a symmetric table.
-fn leaned(table: &[V; 3], ways: &[V; 3]) -> [V; 3] {
-    ways.map(|d| table.map(|r| dot(r, d)))
-}
-/// Not more than this in any direction.
-fn held(v: [f64; 2], most: f64) -> [f64; 2] {
-    let l = (v[0] * v[0] + v[1] * v[1]).sqrt();
-    if l <= most { v } else { v.map(|x| x * most / l) }
 }
 /// The sides of a body at `q` as another at `p` sees them.
 fn as_seen(o: &Form, p: &Pose, q: &Pose) -> Vec<Side> {
