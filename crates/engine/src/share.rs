@@ -7,8 +7,8 @@
 //!
 //! What bodies radiate at each other is worked out on the card, in `gpu/glow.wgsl`.
 use crate::{
-    blob::Blob,
-    heat::{Grid, air, over_plate, still_air},
+    blob::{Blob, Touch, WALL},
+    heat::{Grid, air, over_plate, still_air, still_skin},
     shape::Solid,
     vec::*,
     world::{Body, World},
@@ -155,6 +155,8 @@ pub struct Piece<'a> {
     pub solid: Option<&'a Solid>,
     /// Its form if it has begun to melt; the solid is then a box around it.
     pub blob: Option<&'a Blob>,
+    /// How often it has lost some of its surface: see [`Body::worn`].
+    pub worn: u32,
     pub grid: &'a Grid,
     /// Number of its first box among those of all bodies.
     pub first: u32,
@@ -164,6 +166,7 @@ pub struct Piece<'a> {
     pub rough: f64,
     /// Metres of still air around it that its warmth has to cross.
     pub film: f64,
+    pub gravity: f64,
 }
 impl<'a> Piece<'a> {
     pub fn of(b: &'a Body, grid: &'a Grid, first: u32, kelvin: f64, w: &World) -> Self {
@@ -171,6 +174,7 @@ impl<'a> Piece<'a> {
         Self {
             solid: Some(&b.part.solid),
             blob: b.blob.as_deref(),
+            worn: b.worn,
             grid,
             first,
             pose: b.pose,
@@ -178,6 +182,7 @@ impl<'a> Piece<'a> {
             kelvin,
             rough: b.part.rough,
             film,
+            gravity: w.gravity,
         }
     }
     pub fn bench(grid: &'a Grid, first: u32, kelvin: f64, w: &World) -> Self {
@@ -186,6 +191,7 @@ impl<'a> Piece<'a> {
         Self {
             solid: None,
             blob: None,
+            worn: 0,
             grid,
             first,
             pose: Pose::default(),
@@ -193,6 +199,7 @@ impl<'a> Piece<'a> {
             kelvin,
             rough: HONED,
             film,
+            gravity: w.gravity,
         }
     }
     /// The film under it, if this side of it faces down.
@@ -204,7 +211,7 @@ impl<'a> Piece<'a> {
         self.material.melts().filter(|_| self.material.wets().is_some()).unwrap_or(0.0)
     }
     fn version(&self) -> u32 {
-        self.blob.map_or(0, |b| b.version + 1)
+        self.blob.map_or(self.worn, |b| b.version + 1)
     }
     /// Middle and reach in the room.
     fn ball(&self) -> (V, f64) {
@@ -240,6 +247,10 @@ fn looks(all: &[Piece], i: usize, j: usize) -> bool {
     }
     let (a, b) = (all[i].grid.volume(), all[j].grid.volume());
     a < b || a == b && i < j
+}
+/// Whether `j` is a liquid in a cup, which the solid `i` may lie in or hold: where the two touch, [`soaked`] knows.
+fn wet(all: &[Piece], i: usize, j: usize) -> bool {
+    all[i].solid.is_some() && all[i].blob.is_none() && all[j].blob.is_some_and(|b| b.basin.cup.is_some())
 }
 /// How far heat finds its way through the air from one to the other.
 pub fn reach(a: &Piece, b: &Piece) -> f64 {
@@ -366,7 +377,7 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
             let Some((k, gap, there)) = before(q, p.out) else { continue };
             let o = &others[k];
             let other = &all[o.j];
-            if !o.mine {
+            if !o.mine || p.side == WALL && wet(all, o.j, i) || gap <= 0.0 && wet(all, i, o.j) {
                 continue;
             }
             let Some(cell) = other.at(there) else { continue };
@@ -419,6 +430,83 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
     out.covers.sort_unstable_by_key(|c| c.cell);
     out
 }
+/// What body `i` shares with a liquid in a cup that wets it: they touch wherever a cube of the one has the other beside it.
+/// Were every place of the body to look for the closest cube instead, those whose middle lies just before it would get
+/// nearly all of it, and too much heat would pass.
+pub fn soaked(all: &[Piece], i: usize, j: usize) -> Shared {
+    let (me, other) = (&all[i], &all[j]);
+    let (Some(own), Some(blob)) = (me.solid, other.blob) else { return Shared::default() };
+    // Its cubes know the surface to a part of their size: closer than that it touches.
+    let under = |p: V| blob.away(p) < 0.3 * blob.basin.step;
+    let mut touches = blob.touches(other.grid, own, &me.pose);
+    let sum: f64 = touches.iter().map(|t| t.area).sum();
+    let around = len(sub(own.hi, own.lo)) > 0.7 * blob.basin.n[0] as f64 * blob.basin.step;
+    let mut real = sum;
+    if !around {
+        let skin = me.grid.skin.iter().map(|p| (p, me.pose.outer(p.at))).filter(|p| under(p.1));
+        let skin: Vec<_> = skin.collect();
+        real = skin.iter().map(|p| p.0.area).sum();
+        if sum < 0.3 * real {
+            // It is too small for the cubes to see it.
+            touches = skin
+                .iter()
+                .filter_map(|(p, at)| {
+                    let (cell, out) = (other.at(*at)?, me.pose.outer_way(p.out));
+                    Some(Touch {
+                        cell,
+                        at: *at,
+                        out: mul(out, -1.0),
+                        area: p.area,
+                        way: 0.5 * blob.basin.step,
+                    })
+                })
+                .collect();
+        }
+    }
+    let sum: f64 = touches.iter().map(|t| t.area).sum();
+    let size = if sum > 0.0 { real / sum } else { 1.0 };
+    let high = uneven(me.rough)[1].hypot(uneven(other.rough)[1]);
+    let rest = apart(high, LIGHT, 0.5 * (me.kelvin + other.kelvin), 1.0);
+    // Where something is much warmer or colder than the liquid, the skin between the two is far thinner than a cube. What is
+    // known about such skins then says how much gets through.
+    let lies = me.pose.axes[0][2].abs() < 0.5;
+    let skin = still_skin(own, lies, me.kelvin, other.material, other.kelvin, me.gravity).unwrap_or(f64::MAX);
+    let mut ties: HashMap<(u32, u32), Tie> = HashMap::new();
+    let mut covers: HashMap<u32, Cover> = HashMap::new();
+    for t in &touches {
+        // The heat of a cube is what all of it holds on average, from the body to its far side, and across a skin warmth goes
+        // down along a parabola: to there is as far as this many metres on which it would go down evenly.
+        let far = t.way + 0.5 * blob.basin.step;
+        let x = far / (2.0 * skin);
+        let way = if x < 1.0 { 0.5 * far * (1.0 - x / 3.0) } else { skin * (1.0 - 1.0 / (3.0 * x)) };
+        // A face is flat, and lies the same way before several boxes of the body.
+        const N: usize = 4;
+        let (u, v) = frame(t.out);
+        let wide = t.area.sqrt().min(blob.basin.step);
+        let w = t.area / (N * N) as f64;
+        for s in 0..N * N {
+            let [a, b] = [(s % N) as f64, (s / N) as f64].map(|x| ((x + 0.5) / N as f64 - 0.5) * wide);
+            let Some(cell) = me.at(mad(mad(t.at, u, a), v, b)) else { continue };
+            let boxes = [me.first + cell as u32, other.first + t.cell as u32];
+            let tie = ties.entry((boxes[0], boxes[1])).or_insert_with(|| Tie {
+                boxes,
+                thin: 1.0 / rest,
+                way: [me.way(cell), way],
+                melts: [me.wets(), other.wets()],
+                films: [0.0, other.film_below(t.out[2] < -0.7)],
+                ..Default::default()
+            });
+            tie.area += w * size;
+            for (b, w) in [(boxes[0], w * size), (boxes[1], w)] {
+                covers.entry(b).or_insert(Cover { cell: b, ..Default::default() }).air += w;
+            }
+        }
+    }
+    let mut out = Shared { ties: ties.into_values().collect(), covers: covers.into_values().collect() };
+    out.ties.sort_unstable_by_key(|t| t.boxes);
+    out.covers.sort_unstable_by_key(|c| c.cell);
+    out
+}
 /// What goes through the spots where the tips of two rough surfaces are pressed into each other with this many newtons,
 /// nearly the same however large the surfaces are.
 pub fn press(all: &[Piece], i: usize, j: usize, at: V, newton: f64) -> Option<Tie> {
@@ -465,14 +553,18 @@ impl Watch {
         pushes: &[([usize; 2], V, f64)],
         mut more: impl FnMut() -> bool,
     ) -> bool {
-        self.seen.resize_with(all.len(), || None);
+        // First what each has through the air and by leaning on others, then what it has with a liquid that wets it.
+        self.seen.resize_with(2 * all.len(), || None);
         let mut changed = false;
-        for _ in 0..all.len() {
-            let i = self.turn % all.len();
-            let near: Vec<usize> = around(all, i).into_iter().filter(|j| looks(all, i, *j)).collect();
+        for _ in 0..2 * all.len() {
+            let turn = self.turn % (2 * all.len());
+            let (i, dips) = (turn / 2, turn % 2 == 1);
+            let near = around(all, i).into_iter();
+            let near: Vec<usize> =
+                near.filter(|j| if dips { wet(all, i, *j) } else { looks(all, i, *j) }).collect();
             let still = near.is_empty() || rests.get(i).copied().unwrap_or(true);
             let group = || std::iter::once(i).chain(near.iter().copied()).map(|j| &all[j]);
-            let same = self.seen[i].as_ref().is_some_and(|s| {
+            let same = self.seen[turn].as_ref().is_some_and(|s| {
                 s.near == near
                     && s.rests == still
                     && group().zip(&s.poses).all(|(p, q)| {
@@ -482,12 +574,19 @@ impl Watch {
                         len(sub(p.pose.at, q.at)) + r * turned < 1e-6
                     })
                     && group().zip(&s.versions).all(|(p, v)| p.version() == *v)
-                    && group().zip(&s.kelvin).all(|(p, k)| (p.kelvin / k - 1.0).abs() < 0.12)
+                    && group()
+                        .zip(&s.kelvin)
+                        .all(|(p, k)| (p.kelvin / k - 1.0).abs() < if dips { 0.02 } else { 0.12 })
             });
             if !same {
                 // Everything around it may stand in the way, also what it does not look for itself.
-                let mut shared = find(all, i, &around(all, i));
-                if still {
+                let mut shared = if dips { Shared::default() } else { find(all, i, &around(all, i)) };
+                for j in near.iter().filter(|_| dips) {
+                    let more = soaked(all, i, *j);
+                    shared.ties.extend(more.ties);
+                    shared.covers.extend(more.covers);
+                }
+                if still && !dips {
                     for (pair, at, newton) in pushes.iter().filter(|p| p.0.contains(&i)) {
                         let j = if pair[0] == i { pair[1] } else { pair[0] };
                         if j < all.len() && looks(all, i, j) {
@@ -495,8 +594,9 @@ impl Watch {
                         }
                     }
                 }
-                changed |= self.seen[i].as_ref().map_or(shared != Shared::default(), |s| s.shared != shared);
-                self.seen[i] = Some(Seen {
+                changed |=
+                    self.seen[turn].as_ref().map_or(shared != Shared::default(), |s| s.shared != shared);
+                self.seen[turn] = Some(Seen {
                     poses: group().map(|p| p.pose).collect(),
                     versions: group().map(|p| p.version()).collect(),
                     kelvin: group().map(|p| p.kelvin).collect(),

@@ -6,7 +6,7 @@ const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.cr
 const say = x => $('#load').replaceChildren(...$('#load').querySelectorAll('img'), ...[].concat(x).map(t => make('p', { textContent: t })));
 const C = k => k - 273.15, whole = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }), few = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
 const degrees = k => `${whole.format(C(k)).replace('-', '−')} °C`;
-let engine, known, now, scene = 0, chosen = -1, tool = 'look', watts = 400, kev = 80, speed = 1, cutting = 0;
+let engine, known, now, scene = 0, chosen = -1, tool = 'look', watts = 400, kev = 80, speed = 1, cutting = 0, leans = 0;
 
 // ---- the bench as text: every control changes a line of it, and the engine reads it again
 const lines = () => box.value.split('\n');
@@ -88,8 +88,10 @@ const FAST = log(.01, 100), POWER = log(20, 5000), KEV = log(20, 500), FAR = log
 let setFast, setCut;
 let wish = true;
 function run(on) { wish = on; engine.run(on && !(hearing && ear?.deaf)); $('#play').className = on ? '' : 'off'; $('#play').setAttribute('aria-label', on ? 'Stop time' : 'Let time go on'); }
+// How much steeper than usual the view is: a button pressed twice does not turn it twice.
+function tilt(x) { engine.turn(0, x - leans); leans = x; }
 const api = {
-  see, use, listen, shine, tap: list => { taps = list.map((i, k) => [performance.now() + 60 + 700 * k, i]); knock(); $('#hint').hidden = true; }, reset: () => load(scene), speed: x => setFast(FAST.at(x)), cut: x => setCut(x), again: () => { reread(); run(true); }, rewrite: f => { box.value = f(box.value); reread(); run(true); },
+  see, use, listen, shine, tap: list => { taps = list.map((i, k) => [performance.now() + 60 + 700 * k, i]); knock(); $('#hint').hidden = true; }, reset: () => load(scene), speed: x => setFast(FAST.at(x)), cut: x => setCut(x), tilt, again: () => { reread(); run(true); }, rewrite: f => { box.value = f(box.value); reread(); run(true); },
   probe: (body, at) => { engine.probe_at(body, ...at); use('look'); tell(); },
 };
 function group(g) {
@@ -108,7 +110,7 @@ function load(i, text) {
   if (!setCut) { early = i; return head(i); }
   scene = i; chosen = -1; const s = SCENES[i]; cutting = 0; setCut(0, true); engine.cut(NaN); head(i);
   $('#acts').replaceChildren(...(s ? s.acts : []).map(([t, f]) => make('button', { className: 'act', type: 'button', textContent: t, onclick: () => f(api) })));
-  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); if (!text && s.sound) listen(true); const good = reread(true); run(true); if (!text) { if (s.see) see(s.see); if (s.cut) setCut(s.cut); if (s.laser) { shine(...s.laser); engine.fit(); } if (s.tilt) engine.turn(0, s.tilt); if (s.near) engine.zoom(s.near); if (s.sound) use('knock'); else if (tool === 'knock') use('look'); } return good;
+  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); if (!text && s.sound) listen(true); const good = reread(true); run(true); if (!text) { if (s.see) see(s.see); if (s.cut) setCut(s.cut); if (s.laser) { shine(...s.laser); engine.fit(); } leans = 0; tilt(s.tilt ?? 0); if (s.near) engine.zoom(s.near); if (s.sound) use('knock'); else if (tool === 'knock') use('look'); } return good;
 }
 
 // ---- what is on the bench
@@ -129,7 +131,7 @@ function facts() {
   // Only what counts: at least a hundredth of the largest.
   const most = Math.max(.005, ...b.gives.map(g => Math.abs(g) / 100));
   ['by radiation', 'to the air', 'by touch', 'by boiling away'].forEach((how, i) => { const g = b.gives[i]; if (Math.abs(g) > most) rows.push([`${g < 0 ? 'Gains' : 'Loses'} ${how.replace('to the air', g < 0 ? 'from the air' : 'to the air')}`, `${few.format(Math.abs(g))} W`]); });
-  if (b.liquid > .0005) rows.push(['Molten', `${whole.format(b.liquid * 100)} %`]);
+  if (b.left < 1) rows.push(['Left of it', b.left ? `${few.format(b.left * 100)} %` : 'nothing, it has melted away']); else if (b.liquid > .0005) rows.push(['Molten', `${whole.format(b.liquid * 100)} %`]);
   rows.push(['Weighs', b.grams < 1000 ? `${few.format(b.grams)} g` : `${few.format(b.grams / 1000)} kg`]);
   if (b.tug > 1e-5) rows.push(['Magnets pull or push with', b.tug < .01 ? `${few.format(b.tug * 1000)} mN` : `${few.format(b.tug)} N`]);
   rows.push(b.fixed ? ['Moves', 'held in place'] : b.rests ? ['Moves', 'at rest'] : ['Moves', `${b.speed < .001 ? 0 : few.format(b.speed)} m/s, turns ${few.format(Math.round(b.spins * 100) / 100)}× a second`]);
@@ -143,7 +145,7 @@ function tell(all = false) {
   if (all || list.children.length !== now.bodies.length) { list.replaceChildren(...now.bodies.map((b, i) => make('button', { type: 'button', onclick: () => choose(i) }, make('i'), make('span', { textContent: b.name }), make('em')))); if (!now.bodies.length) list.append(make('p', { textContent: 'Nothing yet.' })); editor(); }
   // Where many of the same lie side by side, one line stands for all of them.
   const same = i => now.bodies[i]?.name, first = i => i < 1 || same(i - 1) !== same(i);
-  now.bodies.forEach((b, i) => { const r = list.children[i]; if (first(i)) { let n = 1; while (same(i + n) === b.name) n++; for (let k = 0; k < n; k++) list.children[i + k].hidden = n > 4 && k > 0 && i + k !== chosen; r.children[1].textContent = n > 4 ? `${b.name} × ${n}` : b.name; } r.setAttribute('aria-pressed', i === chosen); r.children[0].style.background = glow(b.most); r.children[2].textContent = Math.abs(b.most - b.least) > 8 ? `${whole.format(C(b.least))} to ${degrees(b.most)}` : degrees(b.mean); });
+  now.bodies.forEach((b, i) => { const r = list.children[i]; if (first(i)) { let n = 1; while (same(i + n) === b.name) n++; for (let k = 0; k < n; k++) list.children[i + k].hidden = n > 4 && k > 0 && i + k !== chosen; r.children[1].textContent = n > 4 ? `${b.name} × ${n}` : b.name; } r.setAttribute('aria-pressed', i === chosen); r.children[0].style.background = glow(b.most); r.children[2].textContent = !b.left ? 'melted away' : Math.abs(b.most - b.least) > 8 ? `${whole.format(C(b.least))} to ${degrees(b.most)}` : degrees(b.mean); });
   facts(); level();
   const slow = now.running && now.speed > now.pace * 1.15 && now.time > 1 && now.pace > 0;
   $('#clock').textContent = clock(now.time); $('#fast output').textContent = slow && now.boxes ? `${times(now.pace)} of ${times(speed)}` : times(speed); $('#legend').children[1].textContent = degrees(now.scale[0]); $('#legend').children[2].textContent = degrees(now.scale[1]);

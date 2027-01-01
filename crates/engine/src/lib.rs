@@ -13,6 +13,7 @@ pub mod room;
 pub mod shape;
 pub mod share;
 pub mod sound;
+pub mod thaw;
 pub mod vec;
 pub mod world;
 

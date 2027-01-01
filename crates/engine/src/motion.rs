@@ -426,6 +426,83 @@ impl Motion {
         }
         self.wake();
     }
+    /// A body has lost some of its surface, and goes on as it did. What floats at rest may stay so and only sinks or rises a
+    /// little, as long as nothing pulls it over.
+    pub fn reshape(&mut self, body: usize, s: &Solid) {
+        /// Metres that nobody sees it go at once.
+        const LITTLE: f64 = 2e-4;
+        let t = &mut self.things[body];
+        let whirl = t.whirl(t.turn);
+        let [middle, spread] = s.weight();
+        let at = t.pose().outer(middle);
+        t.speed = add(t.speed, cross(whirl, sub(at, t.at)));
+        (t.form, t.middle, t.at) = (Form::of(s), middle, at);
+        let (was, lazy, mass) = (t.mass, t.lazy, s.size()[0] * t.material.density);
+        (t.mass, t.lazy) = (mass, mul(spread, mass));
+        if t.light > 0.0 {
+            // As much of a liquid goes along with it as before, until the next step.
+            t.light = 1.0 / (mass + (1.0 / t.light - was).max(0.0));
+            t.easy = [0, 1, 2].map(|k| 1.0 / (t.lazy[k] + (1.0 / t.easy[k] - lazy[k]).max(0.0)));
+            t.turn = (0..3).fold([0.0; 3], |l, k| mad(l, t.axes[k], dot(t.axes[k], whirl) / t.easy[k]));
+        }
+        self.looks.retain(|pair, _| pair.0 != body && pair.1 != body);
+        let Some(h) = self.hulls.get_mut(body) else { return };
+        let hull = h.insert(Hull::of(s));
+        let leans = self.touches.iter().any(|q| q.push > 0.0 && (q.a == body || q.b == body));
+        let rests = t.asleep && !leans;
+        let mut over = None;
+        let goes = self.baths.iter().filter(|_| rests).find_map(|b| {
+            let (volume, _, cut) = hull.under(&t.pose(), b);
+            let need = mass / b.liquid.density;
+            let goes = (volume - need) / cut.max(1e-12);
+            let (rights, about) = hull.rights(&t.pose(), t.at, b);
+            over = (volume > 0.0 && rights < 0.0).then_some(about);
+            (volume > 0.0 && goes.abs() < LITTLE && over.is_none()).then_some((goes, need))
+        });
+        if let Some((goes, need)) = goes {
+            t.at[2] += goes;
+            (t.aside, t.under) = (need, need / hull.volume);
+            return;
+        }
+        // Nothing stands on its head for long: the smallest push is enough.
+        if let Some(u) = over {
+            let about = [0, 1, 2].map(|k| dot(t.axes[k], u) / t.easy[k].max(1e-30));
+            t.turn = (0..3).fold(t.turn, |l, k| mad(l, t.axes[k], 0.2 * about[k]));
+        }
+        if t.asleep {
+            self.wake();
+        }
+    }
+    /// There is nothing left of a body.
+    pub fn vanish(&mut self, body: usize) {
+        self.fasten(body);
+        self.things[body].ghost = true;
+        (self.things[body].under, self.things[body].aside) = (0.0, 0.0);
+        self.looks.retain(|pair, _| pair.0 != body && pair.1 != body);
+        if let Some(h) = self.hulls.get_mut(body) {
+            *h = None;
+        }
+        if self.hand.is_some_and(|h| h.body == body) {
+            self.hold(None);
+        }
+        self.wake();
+    }
+    /// A liquid has become more by so many m³.
+    pub fn gain(&mut self, body: usize, volume: f64) {
+        self.baths.iter_mut().filter(|b| b.body == body).for_each(|b| b.volume += volume);
+    }
+    /// Which liquid something lies in, more than in any other.
+    pub fn bath(&self, body: usize) -> Option<&Bath> {
+        let hull = self.hulls.get(body)?.as_ref()?;
+        let pose = self.things[body].pose();
+        let under = |b: &Bath| hull.under(&pose, b).0;
+        self.baths
+            .iter()
+            .map(|b| (b, under(b)))
+            .filter(|b| b.1 > 0.0)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|b| b.0)
+    }
     /// A body holds a melt, which knows its walls only where they are now: it stays there.
     pub fn fasten(&mut self, body: usize) {
         let t = &mut self.things[body];

@@ -9,8 +9,12 @@ use crate::{
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::Material;
 
+/// Seconds after something in it got another form for which a melt may still look as if it stirred.
+const GRACE: f64 = 0.3;
 /// Steps in one picture for a melt that hardly stirs.
 pub const REST: usize = 8;
+/// The same if slow currents go on in it, which those steps would only hold up.
+pub const TEND: usize = 2;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -117,8 +121,10 @@ pub struct Melt {
     pub drags: f64,
     /// Whether it went on since its form was asked for.
     pub fresh: bool,
-    /// Seconds since it went anywhere.
+    /// Seconds since it went anywhere, of those that somebody could have watched.
     pub still: f64,
+    /// For so many of them it still has to get used to something that changed in it.
+    pub due: f64,
     /// The form that it has kept since then.
     rest: Vec<f32>,
     /// Seconds that the flow is behind.
@@ -245,7 +251,8 @@ impl Melt {
         let most = m.enthalpy(warmest).map_or(2.0, |j| ((j - start) / latent).max(1.1));
         let floats = |heat: f64| {
             let kelvin = m.temperature(start + heat * latent).map_or(0.0, |t| t.0);
-            m.liquid(kelvin).map_or([pool.liquid.density, pool.liquid.viscosity], |l| [l.density, l.viscosity])
+            m.liquid(kelvin)
+                .map_or([pool.liquid.density, pool.liquid.viscosity], |l| [l.density, l.viscosity])
         };
         flow.floats(gpu, &p.flow, Floats::of([1.0, most], floats));
         if g.cup.is_some() {
@@ -268,6 +275,7 @@ impl Melt {
             drags: 0.0,
             fresh: true,
             still: 0.0,
+            due: -GRACE,
             rest: vec![],
             late: 0.0,
             idle: 0.0,
@@ -350,7 +358,7 @@ impl Melt {
         let all = self.cubes();
         self.pass(encoder, &[(&p.weigh, all)]);
         if lifts {
-            self.flow.lift(gpu, &p.flow, encoder, steps);
+            self.flow.lift(gpu, steps);
         }
         self.flow.run(&p.flow, encoder, steps, 1);
         if let Some(s) = slow {
@@ -388,6 +396,26 @@ impl Melt {
         self.flow.wades(gpu, wade);
         self.swims = swims;
     }
+    /// Bodies in it have other forms now; those that are ghosts are gone.
+    pub fn reform(&mut self, gpu: &Gpu, w: &World) {
+        let solids: Vec<Option<&Solid>> = self
+            .swims
+            .iter()
+            .map(|j| Some(&w.bodies[*j]).filter(|b| !b.ghost).map(|b| &b.part.solid))
+            .collect();
+        if let Some(w) = &mut self.flow.wade {
+            w.reform(gpu, &solids);
+        }
+        (self.due, self.fresh) = (0.3, true);
+    }
+    /// There are so many kilograms more of it, as warm as all of it is on average.
+    pub fn gain(&mut self, gpu: &Gpu, kilograms: f64) {
+        self.data.kilograms += kilograms as f32;
+        gpu.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&self.data));
+        let pool = &self.flow.pool;
+        let cubes = self.data.kilograms as f64 / pool.solid / pool.step.powi(3);
+        self.flow.fill(gpu, cubes);
+    }
     /// Seconds in the next step while something in it goes this fast, in m/s: no more than a quarter of a cube on, neither
     /// for that nor for the liquid itself. And not all at once longer again.
     pub fn next(&self, quick: f64) -> f64 {
@@ -418,7 +446,7 @@ impl Melt {
         if lively {
             beat = seconds / steps as f64;
         } else {
-            steps = steps.min(REST);
+            steps = steps.min(self.few(stride.is_some()));
         }
         self.flow.pace(gpu, beat);
         let mut from = 0;
@@ -443,7 +471,7 @@ impl Melt {
         let all = self.cubes();
         self.pass(encoder, &[(&p.weigh, all)]);
         if stride.is_some() {
-            self.flow.lift(gpu, &p.flow, encoder, steps);
+            self.flow.lift(gpu, steps);
         }
         self.flow.swim(gpu, &p.flow, encoder, &strides, 1);
         let slow = self.slow(seconds - steps as f64 * beat, stride.filter(|_| !lively), seconds);
@@ -452,6 +480,23 @@ impl Melt {
         }
         self.pass(encoder, &[(&p.tally, all), (&p.even_out, [1; 3]), (&p.write, all)]);
         [steps, slow.map_or(0, |s| s.steps)]
+    }
+    /// Whether it goes so far in so many seconds that it has to be followed in all of them.
+    pub fn lively(&self, seconds: f64) -> bool {
+        /// Cubes. What goes less far gets only a few steps.
+        const STIR: f64 = 0.12;
+        // What only trembles seems to go far in many steps.
+        self.still < 1.0 && self.stir() * seconds / self.flow.beat > STIR
+    }
+    /// Steps in a picture where it is not. Ripples that are left need more of them to die away; once it lies still, those steps
+    /// only hold up its currents, if it has any.
+    pub fn few(&self, currents: bool) -> usize {
+        if currents && self.still >= 1.0 { TEND } else { REST }
+    }
+    /// So many seconds have gone by, while somebody watched for so many.
+    pub fn age(&mut self, gone: f64, watched: f64) {
+        let seconds = gone.min(watched);
+        (self.still, self.due) = (self.still + seconds, (self.due - seconds).max(-GRACE));
     }
     /// Asks how it is.
     pub fn ask(&mut self, encoder: &mut wgpu::CommandEncoder) {
@@ -481,13 +526,18 @@ impl Melt {
         if !far {
             for c in (0..phi.len()).filter(|c| walls[*c] <= 0.0 && phi[*c].abs() < 0.8) {
                 let d = (phi[c] - self.rest[c]).abs();
-                far |= d > FAR;
+                // Where the surface meets a wall it never quite comes to rest: what it does there counts only in the sum.
+                far |= d > FAR && walls[c] < -1.5;
                 sum += d as f64;
                 all += 1;
             }
         }
         if far || sum > 0.02 * all as f64 {
-            (self.still, self.rest) = (0.0, phi.to_vec());
+            self.rest = phi.to_vec();
+            // What changed because something in it has a new form is no wave.
+            if self.due <= -GRACE {
+                self.still = 0.0;
+            }
         }
     }
     /// Its currents have so many seconds more to go on for, in steps no longer than `stride`, while `gone` seconds go by from

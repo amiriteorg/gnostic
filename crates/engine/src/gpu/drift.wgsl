@@ -152,8 +152,18 @@ fn carry(@builtin(global_invocation_id) id: vec3u) {
       if (k != a) { s = 0.25 * (passes(q, k) + passes(q + way, k) + passes(q - to_, k) + passes(q - to_ + way, k)); }
       next += slide(far1, one, v, two, far2, clamp(s * D.long, -0.9, 0.9));
       if (k == a) { rubs += one + two - 2.0 * v; continue; }
-      if (kind(q - way) == SOLID || kind(q - way - to_) == SOLID) { holds += 1.0 / near_wall(q, a); } else { rubs += one - v; }
-      if (kind(q + way) == SOLID || kind(q + way - to_) == SOLID) { holds += 1.0 / near_wall(q, a); } else { rubs += two - v; }
+      // What is held by a wall goes faster along a curve that bends: from nothing there through this speed and the next.
+      // Along a straight line it would slide too easily, and at a few cubes to a skin a quarter too much heat with it.
+      let low = kind(q - way) == SOLID || kind(q - way - to_) == SOLID;
+      let high = kind(q + way) == SOLID || kind(q + way - to_) == SOLID;
+      if (low && high) { holds += 2.0 / near_wall(q, a); continue; }
+      if (low || high) {
+        let d = near_wall(q, a);
+        holds += 1.0 + 1.0 / d;
+        rubs += d / (1.0 + d) * select(one, two, low);
+      }
+      if (!low) { rubs += one - v; }
+      if (!high) { rubs += two - v; }
     }
     let thick = D.thick * here.y;
     next += thick * rubs;

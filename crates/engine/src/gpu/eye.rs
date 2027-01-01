@@ -264,7 +264,9 @@ impl Section {
             }
         }
         let half: f64 = (0..3).map(|k| 0.5 * size[k] * dot(n, b.pose.axes[k]).abs()).sum();
-        (mad(b.pose.outer(mul(add(s.lo, s.hi), 0.5)), n, self.share * half), n)
+        // A liquid a hair farther back than what floats in it, or the two would flicker through each other.
+        let back = if b.blob.is_some() { 2e-5 } else { 0.0 };
+        (mad(b.pose.outer(mul(add(s.lo, s.hi), 0.5)), n, self.share * half - back), n)
     }
 }
 

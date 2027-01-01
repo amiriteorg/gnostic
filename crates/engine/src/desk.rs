@@ -8,6 +8,7 @@ use crate::{
     motion::{BENCH, Bump, Motion, Pull},
     shape::Solid,
     share::{Piece, Shared, Watch, conductance, squeezed},
+    thaw::{Thaw, thaws},
     vec::*,
     world::{Body, ZERO},
 };
@@ -26,11 +27,15 @@ pub struct Now {
     pub mean: f64,
     /// Share that has melted.
     pub liquid: f64,
+    /// The same with what is only part of the way there, which no thermometer shows.
+    pub soft: f64,
     /// Watts that leave it as radiation, with the air, and to what it touches or lies close to, each less what comes back
     /// the same way. The fourth is what evaporates.
     pub gives: [f64; 4],
     /// How much light it sends out, in no unit.
     pub glow: f64,
+    /// Share that its surface sends out of the heat that a black one would.
+    pub shine: f64,
 }
 /// A place on a body that somebody pointed at.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,9 +67,6 @@ const NIMBLE: f64 = 7.0;
 const PART: f64 = 0.65;
 /// Milliseconds of each picture in which it may look for things that lie close together.
 const CLOSE: f64 = 2.5;
-/// A melt that goes farther than this in one picture, in cubes, is followed at its own pace; one that does not gets [`REST`]
-/// steps.
-const STIR: f64 = 0.12;
 /// Steps of slow currents in one picture at most: how fast they are is heard of only some pictures later.
 const AHEAD: f64 = 24.0;
 /// Widths and heights that a picture may have, as a share of the window's.
@@ -121,6 +123,11 @@ pub struct Desk {
     stiff: Vec<bool>,
     /// What a melt lies on or in, and therefore stays where it is.
     fast: Vec<bool>,
+    /// What melts away in its own liquid, and what was in it before its boxes were asked for the last time.
+    thawing: ThawPrograms,
+    thaws: Vec<Option<Thawing>>,
+    /// How often all boxes were asked for, and which of these questions `state` answers.
+    asks: [u32; 2],
     /// When the form of the melts was asked for last.
     asked_form: f64,
     /// What every box gets from other bodies, now and then.
@@ -135,6 +142,8 @@ pub struct Desk {
     sent: f64,
     seen: f64,
     drift: Vec<f64>,
+    /// Metres by which the melts seemed to have gone on in the picture before.
+    crept: f64,
     /// How fast the light of all that glows changes, as a share per second.
     flicker: f64,
     /// The same for the colours of oxide.
@@ -174,12 +183,28 @@ pub struct Desk {
     /// Nothing changes any more and the picture is as good as it gets.
     pub done: bool,
 }
+/// Something that melts away in its own liquid.
+struct Thawing {
+    shape: Thaw,
+    /// The liquid.
+    into: usize,
+    /// Radius of its edges at the start.
+    edge: f64,
+    /// Questions about its boxes that were asked before it got others.
+    asks: u32,
+    /// Joules that the liquid still has to lose for what came into it.
+    owes: f64,
+    /// Metres by which its surface drew back in every picture, and how many pictures it has had its form.
+    creeps: f64,
+    shown: u32,
+}
 /// Everything that is worked out on the card, translated for it. That takes most of the time until the first picture.
 pub struct Laws {
     heat: HeatPrograms,
     eye: EyePrograms,
     glow: GlowPrograms,
     melt: MeltPrograms,
+    thaw: ThawPrograms,
 }
 impl Laws {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
@@ -188,6 +213,7 @@ impl Laws {
             eye: EyePrograms::new(gpu, format),
             glow: GlowPrograms::new(gpu),
             melt: MeltPrograms::new(gpu),
+            thaw: ThawPrograms::new(gpu),
         }
     }
 }
@@ -198,7 +224,7 @@ impl Desk {
     }
     pub fn with(gpu: Gpu, laws: Laws, text: &str) -> Result<Self, String> {
         let world = World::read(text)?;
-        let Laws { heat, eye, glow: glows, melt: melting } = laws;
+        let Laws { heat, eye, glow: glows, melt: melting, thaw: thawing } = laws;
         let heater = Heater::with(&gpu, &heat, &world, &boxes(&world));
         let eye = Eye::with(&gpu, eye, &world, &heater);
         let fetch = Fetch::new(&gpu, heater.state.size());
@@ -211,6 +237,7 @@ impl Desk {
             speed: 1.0,
             beat: None,
             pace: 0.0,
+            crept: 0.0,
             band: Band::Light,
             yaw: 0.0,
             pitch: 0.0,
@@ -229,6 +256,9 @@ impl Desk {
             melts: vec![],
             before: vec![],
             fast: vec![],
+            thawing,
+            thaws: vec![],
+            asks: [0; 2],
             stiff: vec![],
             asked_form: 0.0,
             heard,
@@ -295,6 +325,7 @@ impl Desk {
         self.melts.clear();
         self.before = vec![None; self.now.len()];
         self.fast = vec![false; self.now.len()];
+        self.thaws = (0..self.now.len()).map(|_| None).collect();
         self.stiff = self.world.bodies.iter().map(|b| !flows(&self.world, b)).collect();
         // What starts as a liquid is one from the first picture on, before anything can fall into it.
         for (n, b) in self.now.iter_mut().zip(&self.world.bodies) {
@@ -310,12 +341,20 @@ impl Desk {
         self.done = false;
         self.scale = self.colours();
     }
-    /// Kelvin at both ends of a scale for what is there: well above the room, or around whatever is colder than it.
+    /// Kelvin at both ends of a scale for what the heat camera sees. Next to something hot the room is dark; next to something
+    /// cold it is bright, and the less there is to see, the finer the scale.
     fn colours(&self) -> [f64; 2] {
         let room = self.world.room;
-        let cold = self.now.iter().map(|n| n.least).fold(room - 4.0, f64::min) - 1.0;
-        let hot = self.now.iter().map(|n| n.most).fold(self.bench, f64::max);
-        [cold, hot.max(room + 40.0 - 3.5 * (room - 5.0 - cold).min(10.0))]
+        // Bare metal mirrors the room and seems hardly warmer, but for hollows and corners that see themselves.
+        let black = |kelvin: f64| 1.0 / (1438.8 / kelvin).exp_m1();
+        let seems = |kelvin: f64, n: &Now| {
+            let shine = (2.0 * n.shine).min(1.0);
+            1438.8 / (1.0 / (shine * black(kelvin) + (1.0 - shine) * black(room))).ln_1p()
+        };
+        let cold = room - self.now.iter().map(|n| seems(n.least, n)).fold(room, f64::min);
+        let hot = self.now.iter().map(|n| seems(n.most, n)).fold(self.bench, f64::max) - room;
+        let top = hot.max(0.25 * cold).max(12.0 / (1.0 + cold));
+        [room - (1.05 * cold).max((0.12 * top).min(5.0)), room + top]
     }
     /// Whether something is warmer or colder than the room, or becomes it.
     fn heats(&self) -> bool {
@@ -783,6 +822,7 @@ impl Desk {
     /// What came back from the card about temperatures.
     fn listen(&mut self) {
         let Some(state) = self.fetch.take::<[f32; 4]>() else { return };
+        self.asks[1] = self.asks[0];
         let passed = (self.shown - self.looked).max(1e-3);
         // How fast the colours of oxide change, as a share of the light per second: some 12 nm make a new one, until the
         // film is too thick for light to cross it twice.
@@ -814,7 +854,7 @@ impl Desk {
             let b = &self.world.bodies[i];
             let melt = b.part.material.melts().unwrap_or(f64::MAX);
             let mut n = Now { least: f64::MAX, ..Default::default() };
-            let mut all = 0.0;
+            let (mut all, mut bare) = (0.0, 0.0);
             for (c, s) in f.grid.boxes.iter().zip(&self.state[f.first as usize..]) {
                 // What flows may have left a box since its form was heard of.
                 if c.fill <= 0.0 || s[0] <= 0.0 {
@@ -834,9 +874,12 @@ impl Desk {
                     n.gives[1] += part * air;
                     n.gives[3] += part * (all - glow - air);
                     n.glow += c.bare * (-14_388.0 / 0.6 / t).exp();
+                    n.shine += c.bare * f.law.takes_under(nm, t, 290.0);
+                    bare += c.bare;
                 }
                 // Within a melting box the thermometer stands still; count those above.
                 n.liquid += c.fill * f64::from(t > melt + 0.5);
+                n.soft += if b.part.grows().is_none() { c.fill * s[3] as f64 } else { 0.0 };
                 all += c.fill;
             }
             if all <= 0.0 {
@@ -848,6 +891,8 @@ impl Desk {
             n.gives[3] -= touch[i][2];
             n.mean /= all;
             n.liquid /= all;
+            n.soft /= all;
+            n.shine = if bare > 0.0 { n.shine / bare } else { 1.0 };
             // What flows says itself how much of it is molten, border and all.
             if let Some(m) = self.melts.iter().find(|m| m.body == i && m.told != Told::default()) {
                 n.liquid = m.told.molten;
@@ -864,11 +909,13 @@ impl Desk {
         let glows = self.now.iter().any(|n| n.most > 750.0);
         self.flicker = if glows && light > 0.0 { turned / light / passed } else { 0.0 };
         // The scale follows slowly, so that colours keep their meaning.
-        let k = 1.0 - (-1.5 * passed).exp();
         let ends = self.colours();
-        for (end, to) in self.scale.iter_mut().zip(ends) {
-            *end += (to - *end) * k;
-            if (to - *end).abs() > 0.5 {
+        let wide = ends[1] - ends[0];
+        for ((end, to), out) in self.scale.iter_mut().zip(ends).zip([-1.0, 1.0]) {
+            // What gets too hot for it cannot wait. Becoming finer can, or everything would change colour at once.
+            let haste = if (to - *end) * out > 0.0 { 1.5 } else { 0.4 };
+            *end += (to - *end) * (1.0 - (-haste * passed).exp());
+            if (to - *end).abs() > 0.01 * wide {
                 self.done = false;
             }
         }
@@ -961,12 +1008,17 @@ impl Desk {
     }
     /// Whatever has begun to melt loses its formula and becomes a form on a grid, which can flow.
     fn soften(&mut self) {
-        let new: Vec<usize> = (0..self.now.len())
+        let mut new: Vec<usize> = (0..self.now.len())
             .filter(|i| self.now[*i].liquid > 0.0 && !self.stiff[*i] && self.before[*i].is_none())
             .collect();
         if new.is_empty() {
             return;
         }
+        // First what was liquid from the start: something else may lie in it.
+        new.sort_by_key(|i| {
+            let b = &self.world.bodies[*i];
+            b.part.material.melts().is_none_or(|t| b.kelvin <= t)
+        });
         // The more may melt at the same time, the coarser each has to be.
         let all = self.stiff.iter().filter(|s| !**s).count().max(1);
         let fine = (6600.0 / all as f64).clamp(1700.0, 4100.0);
@@ -974,8 +1026,8 @@ impl Desk {
         for i in new {
             let b = &self.world.bodies[i];
             let m = b.part.material;
-            // Ice that swims keeps its form: how it melts away in water, the grid of that water cannot say yet.
-            let wet = self.motion.under(i) > 0.0;
+            // What lies in a liquid never becomes one of its own: see `thaw`.
+            let wet = self.motion.bath(i).is_some();
             let Some(basin) = m
                 .liquid(m.melts().unwrap_or(0.0))
                 .filter(|_| !wet)
@@ -1052,6 +1104,194 @@ impl Desk {
         self.glow.renew(&self.gpu, &self.world, &self.heater, &self.eye);
         self.arrange();
         self.moved = true;
+    }
+    /// How much of a body there is still, and of something that melts away in its own liquid how much less that is than at the
+    /// start.
+    pub fn left(&self, body: usize) -> f64 {
+        self.thaws[body]
+            .as_ref()
+            .map_or(1.0, |t| if self.world.bodies[body].ghost { 0.0 } else { t.shape.left / t.shape.first })
+    }
+    /// What melts in its own liquid becomes smaller, and the liquid becomes more.
+    fn thaw(&mut self) {
+        /// Share of it that melts before it gets another form: nobody sees it jump.
+        const PART: f64 = 0.012;
+        /// Less than so many of the cubes of the liquid has no form that the liquid could know.
+        const LAST: f64 = 4.0;
+        if self.state.is_empty() || !self.warm {
+            return;
+        }
+        let mut next: Option<(f64, usize, usize, Vec<f64>)> = None;
+        for (i, b) in self.world.bodies.iter().enumerate() {
+            let Some(f) = self.heater.fields[i].as_ref().filter(|_| b.blob.is_none() && !b.ghost) else {
+                continue;
+            };
+            let old = self.thaws[i].as_ref();
+            let into = old.map(|t| t.into).or_else(|| {
+                let bath = self.motion.bath(i)?.body;
+                thaws(b, self.world.bodies.get(bath)?.part.material).then_some(bath)
+            });
+            let Some(into) = into.filter(|_| old.is_none_or(|t| self.asks[1] > t.asks)) else { continue };
+            let state = &self.state[f.first as usize..][..f.grid.boxes.len()];
+            let (mut sum, mut all) = (0.0, 0.0);
+            for (c, s) in f.grid.boxes.iter().zip(state) {
+                (sum, all) = (sum + c.fill * s[3] as f64, all + c.fill);
+            }
+            let share = sum / all.max(1e-30);
+            if share > PART && next.as_ref().is_none_or(|n| n.0 < share) {
+                next = Some((share, i, into, state.iter().map(|s| s[3] as f64).collect()));
+            }
+        }
+        let Some((share, i, into, molten)) = next else { return };
+        if self.thaws[i].is_none() {
+            let b = &self.world.bodies[i];
+            let (shape, edge) = (Thaw::new(&b.part.solid), b.part.edge);
+            self.stiff[i] = true;
+            self.thaws[i] = Some(Thawing { shape, into, edge, asks: 0, owes: 0.0, creeps: 0.0, shown: 0 });
+        }
+        let Some(t) = &mut self.thaws[i] else { return };
+        t.asks = self.asks[0];
+        let cube = self.melts.iter().find(|m| m.body == into).map_or(0.0, |m| m.flow.pool.step.powi(3));
+        if t.shape.left * (1.0 - share) < LAST * cube {
+            return self.dissolve(i, &molten);
+        }
+        let b = &mut self.world.bodies[i];
+        let m = b.part.material;
+        let (Some([start, latent]), Some(f)) = (m.fusion(), &self.heater.fields[i]) else { return };
+        t.shape.melt(&f.grid, &molten, t.shape.left * (1.0 - share));
+        b.part.edge = t.shape.edge(t.edge);
+        b.part.solid = t.shape.solid();
+        b.worn += 1;
+        let kilograms = self.heater.thaw(&self.gpu, &self.thawing, i, b, &molten);
+        // Nobody sees this one step, so the picture goes on. It only remembers no longer than it takes for an edge to get
+        // blurred by a few points: by a quarter of the way, then.
+        t.creeps = 0.25 * kilograms / m.density / b.part.solid.size()[1] / t.shown.max(4) as f64;
+        t.shown = 0;
+        // It takes room in the liquid, as warm as that is on average; what it is colder comes from what touches it.
+        let (mean, of) = (self.now[into].mean, self.world.bodies[into].part.material);
+        let owes = t.owes + kilograms * (of.enthalpy(mean).unwrap_or(0.0) - start - latent);
+        let owes = self.chill(into, i, owes);
+        let t = self.thaws[i].as_mut().expect("made above");
+        t.owes = owes;
+        self.motion.reshape(i, &self.world.bodies[i].part.solid);
+        self.gain(into, kilograms);
+        self.shares = 0.0;
+        self.glow.renew(&self.gpu, &self.world, &self.heater, &self.eye);
+        self.arrange();
+    }
+    /// The last bit of something that melts away in its own liquid is gone.
+    fn dissolve(&mut self, body: usize, molten: &[f64]) {
+        let (Some(t), Some(f)) = (&self.thaws[body], &self.heater.fields[body]) else { return };
+        let (into, b) = (t.into, &self.world.bodies[body]);
+        let Some([start, latent]) = b.part.material.fusion() else { return };
+        let kg = |fill: f64| fill * f.grid.volume() * f.law.density;
+        let mut sums = [0.0; 2];
+        for (c, part) in f.grid.boxes.iter().zip(molten) {
+            sums = [sums[0] + kg(c.fill), sums[1] + kg(c.fill) * (start + latent * part)];
+        }
+        let (mean, of) = (self.now[into].mean, self.world.bodies[into].part.material);
+        let owes = t.owes + sums[0] * of.enthalpy(mean).unwrap_or(0.0) - sums[1];
+        let owes = self.chill(into, body, owes);
+        self.chill_all(into, owes);
+        self.heater.forget(body);
+        let b = &mut self.world.bodies[body];
+        (b.ghost, b.worn) = (true, b.worn + 1);
+        b.part.solid = Solid::ball(1e-6);
+        self.now[body] = Now { least: mean, most: mean, mean, liquid: 1.0, ..Default::default() };
+        self.drift[body] = 0.0;
+        if self.grip.is_some_and(|g| g.0 == body) || self.carry.as_ref().is_some_and(|c| c.pull.body == body)
+        {
+            (self.grip, self.carry) = (None, None);
+        }
+        if self.torch.is_some_and(|t| t.body == body) {
+            self.torch = None;
+            self.heater.point(None);
+        }
+        self.motion.vanish(body);
+        self.gain(into, sums[0]);
+        (self.watch, self.shared) = (Watch::default(), Shared::default());
+        self.heater.tie(&self.gpu, &self.shared, self.world.room);
+        self.shares = 0.0;
+        self.glow.renew(&self.gpu, &self.world, &self.heater, &self.eye);
+        self.arrange();
+        self.moved = true;
+    }
+    /// All of a liquid loses so many joules, evenly.
+    fn chill_all(&self, body: usize, joules: f64) {
+        let Some(f) = &self.heater.fields[body] else { return };
+        let full: f64 = f.grid.boxes.iter().map(|c| c.fill).sum();
+        let less = joules / (full * f.grid.volume() * f.law.density).max(1e-30);
+        let mut hands = Hands::default();
+        for (c, _) in f.grid.boxes.iter().enumerate().filter(|c| c.1.fill > 0.0) {
+            let c = f.first + c as u32;
+            hands.on(c, [(c, 1.0)], -less);
+        }
+        self.heater.hand(&self.gpu, &self.thawing, &hands);
+    }
+    /// So much of its own liquid has come into one that things melt away in.
+    fn gain(&mut self, body: usize, kilograms: f64) {
+        let b = &mut self.world.bodies[body];
+        let of = b.part.material;
+        let [volume, area] = b.part.solid.size();
+        b.part.solid =
+            Solid::around(b.part.solid.lo, b.part.solid.hi, [volume + kilograms / of.density, area]);
+        let density = of.liquid(self.now[body].mean).map_or(of.density, |l| l.density);
+        self.motion.gain(body, kilograms / density);
+        if let Some(m) = self.melts.iter_mut().find(|m| m.body == body) {
+            m.gain(&self.gpu, kilograms);
+            m.reform(&self.gpu, &self.world);
+        }
+    }
+    /// The liquid `body` loses so many joules where it touches `cold`, more where it is warmer and nowhere more than half of
+    /// what it is above its freezing point. Says how many joules are left over.
+    fn chill(&self, body: usize, cold: usize, joules: f64) -> f64 {
+        let (Some(f), Some(o)) = (&self.heater.fields[body], &self.heater.fields[cold]) else {
+            return joules;
+        };
+        let of = f.material;
+        let Some(ends) = of.fusion().map(|f| f[0] + f[1]) else { return joules };
+        let has = |f: &Field, c: u32| {
+            (c >= f.first).then(|| (c - f.first) as usize).filter(|c| *c < f.grid.boxes.len())
+        };
+        let mut near: std::collections::BTreeMap<u32, f64> = Default::default();
+        for t in &self.shared.ties {
+            for (a, b) in [(0, 1), (1, 0)] {
+                if has(f, t.boxes[a]).is_some() && has(o, t.boxes[b]).is_some() {
+                    *near.entry(t.boxes[a]).or_default() += t.area;
+                }
+            }
+        }
+        // Of each its kilograms, how much warmer it is in J/kg, and what touches it.
+        let all: Vec<(u32, [f64; 3])> = near
+            .into_iter()
+            .filter_map(|(c, area)| {
+                let kg = f.law.density * f.grid.volume() * f.grid.boxes[has(f, c)?].fill;
+                let warm = of.enthalpy(self.state[c as usize][0] as f64)? - ends;
+                (kg > 0.0 && warm > 0.0).then_some((c, [kg, warm, area]))
+            })
+            .collect();
+        let takes = |k: f64, [kg, warm, area]: [f64; 3]| (k * area * warm / kg).min(0.5 * warm);
+        let sum = |k: f64| all.iter().map(|(_, a)| a[0] * takes(k, *a)).sum::<f64>();
+        let most: f64 = all.iter().map(|(_, a)| 0.5 * a[0] * a[1]).sum();
+        if joules <= 0.0 || most <= 0.0 {
+            return joules;
+        }
+        let want = joules.min(0.999 * most);
+        let (mut low, mut high) = (0.0, 1e-3);
+        while sum(high) < want {
+            high *= 4.0;
+        }
+        for _ in 0..40 {
+            let k = 0.5 * (low + high);
+            *if sum(k) < want { &mut low } else { &mut high } = k;
+        }
+        let mut hands = Hands::default();
+        for (c, a) in &all {
+            let share = takes(high, *a) / a[1];
+            hands.on(*c, [(*c, 1.0 - share)], share * ends);
+        }
+        self.heater.hand(&self.gpu, &self.thawing, &hands);
+        joules - want
     }
     /// How thick the film is that stays under what is still solid of a melt, if that lies on something warmer: too thin for
     /// the cubes to know of it. How fast the solid sinks, and which share of its speed the film takes in a second.
@@ -1166,9 +1406,10 @@ impl Desk {
     fn flowing(&self, m: &Melt) -> bool {
         let (melts, now) =
             (self.world.bodies[m.body].part.material.melts().unwrap_or(f64::MAX), &self.now[m.body]);
-        let changes = m.told.molten < 0.9999 || now.least < melts + 2.0;
+        let changes =
+            m.told.molten < 0.9999 || now.least < melts + if m.swims.is_empty() { 2.0 } else { 0.0 };
         (now.most > melts + 0.5 || m.told.molten > 0.0 || m.told == Told::default())
-            && (m.still < 1.0 || self.warm && changes)
+            && (m.still < 1.0 || m.due > 0.0 || self.warm && changes)
     }
     /// Whether something moves in a melt, or so close above it that it may be there in the next picture.
     fn dips(&self, m: &Melt) -> bool {
@@ -1238,6 +1479,7 @@ impl Desk {
         self.hear();
         self.reform();
         self.soften();
+        self.thaw();
         self.window = window;
         if self.fitted.is_some_and(|w| w != window) {
             self.fit();
@@ -1279,11 +1521,10 @@ impl Desk {
                 * 1e6;
             // A melt in motion sets the pace. One that hardly stirs may fall behind: it is at rest in any case.
             let busy: Vec<bool> = self.melts.iter().map(|m| self.flowing(m)).collect();
-            let stirs = |m: &Melt, seconds: f64| m.stir() * seconds / m.flow.beat > STIR;
             let beat = |m: &Melt| if m.swims.is_empty() { m.flow.beat } else { m.next(self.hurry(m, want)) };
             let toil: f64 =
                 self.melts.iter().zip(&busy).filter(|b| *b.1).map(|(m, _)| m.work() / beat(m)).sum();
-            if self.melts.iter().zip(&busy).any(|(m, b)| *b && stirs(m, want)) || dips.contains(&true) {
+            if self.melts.iter().zip(&busy).any(|(m, b)| *b && m.lively(want)) || dips.contains(&true) {
                 want = want.min(1.2 * room / toil);
             }
             // Nor do currents fall behind: they carry most of the heat in water.
@@ -1323,12 +1564,13 @@ impl Desk {
                 if !m.swims.is_empty() {
                     continue;
                 }
-                let lively = m.stir() * gone / m.flow.beat > STIR;
+                let lively = m.lively(gone);
                 m.late += gone;
                 let mut steps = (m.late / m.flow.beat) as usize;
                 m.late -= steps as f64 * m.flow.beat;
-                if !lively && steps > REST {
-                    (steps, m.late) = (REST, 0.0);
+                let few = m.few(stride.is_some());
+                if !lively && steps > few {
+                    (steps, m.late) = (few, 0.0);
                 }
                 let beat = gone / steps.max(1) as f64;
                 m.flow.sink(&self.gpu, m.sinks * beat / m.flow.pool.step, m.drags * beat);
@@ -1338,7 +1580,7 @@ impl Desk {
                 m.run(&self.gpu, &self.melting, &mut e, steps, stride.is_some(), slow);
                 self.gpu.queue.submit([e.finish()]);
                 worked += steps as f64 * m.work() + slow.map_or(0.0, |s| s.steps as f64 * m.toil());
-                m.still += gone;
+                m.age(gone, real);
                 creep = creep.max(m.creep() * steps as f64 * m.flow.pool.step);
             }
             if self.warm {
@@ -1389,16 +1631,22 @@ impl Desk {
             // The liquid makes room for what has moved in it, at just the same times.
             for (i, m) in self.melts.iter_mut().enumerate().filter(|m| busy[m.0] && !m.1.swims.is_empty()) {
                 let seconds = if dips[i] { went } else { gone };
-                let lively = dips[i] || m.stir() * gone / m.flow.beat > STIR;
+                let lively = dips[i] || m.lively(gone);
                 let mut e = self.gpu.device.create_command_encoder(&Default::default());
                 let ahead = Ahead { seconds, lively, stride: strides[i] };
                 let [steps, slow] = m.swim(&self.gpu, &self.melting, &mut e, &trails[i], ahead);
                 self.gpu.queue.submit([e.finish()]);
                 worked += steps as f64 * m.work() + slow as f64 * m.toil();
-                m.still += seconds;
+                m.age(seconds, real);
                 creep = creep.max(m.creep() * steps as f64 * m.flow.pool.step);
             }
             self.pace += (gone / real - self.pace) * 0.1;
+            // A wave is still there in the next picture. What is not was a shiver at some rim, and no reason to forget.
+            (creep, self.crept) = (creep.min(self.crept), creep);
+            for (i, t) in self.thaws.iter_mut().enumerate().filter_map(|(i, t)| Some((i, t.as_mut()?))) {
+                t.shown += 1;
+                creep = creep.max(if self.world.bodies[i].ghost { 0.0 } else { t.creeps });
+            }
         }
         // Where nothing moves and nothing cools time still goes on: what hangs there can be knocked on.
         if self.running && real > 0.0 && !moves {
@@ -1468,6 +1716,7 @@ impl Desk {
         );
         if self.shown - self.looked > 0.099 && self.fetch.send(&mut e, &self.heater.state) {
             self.sent = self.time;
+            self.asks[0] += 1;
         }
         let form = self.running && self.shown - self.asked_form > 0.099;
         for m in &mut self.melts {
@@ -1547,6 +1796,8 @@ fn thick(b: &crate::world::Body) -> f64 {
 /// Heat needs few boxes to be right and many to look smooth; together they fit into any card.
 fn boxes(w: &World) -> Vec<usize> {
     const FEW: usize = 3000;
+    /// Something that melts away in a liquid gets new ones again and again.
+    const AGAIN: usize = 9000;
     let most = (110_000 / w.bodies.len().max(1)).clamp(5_000, 36_000);
     Grid::all(&w.bodies, &vec![FEW; w.bodies.len()])
         .iter()
@@ -1555,6 +1806,8 @@ fn boxes(w: &World) -> Vec<usize> {
             // Small boxes also need short steps. A body as thin as a wire gets fewer, so that it does not hold up all others.
             let toil = g.boxes.len() as f64 / simple_step(g, b.part.material).sqrt();
             let fair = FEW as f64 * (2e6 / toil).powf(0.75);
+            let away = w.bodies.iter().any(|o| thaws(b, o.part.material));
+            let most = if away { most.min(AGAIN) } else { most };
             if fair.is_finite() { (fair as usize).clamp(5_000, most) } else { most }
         })
         .collect()

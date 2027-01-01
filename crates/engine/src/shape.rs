@@ -228,6 +228,18 @@ impl Solid {
         b.keep.iter_mut().for_each(|s| *s = s.seen(&way));
         Self { lo, hi, known: Some(size), wire: None, weight: b.weight.map(|w| [mid, w[1]]), ..b }
     }
+    /// What is left of something after its sides have moved: between these corners, with this volume and surface, and with
+    /// its weight as [`Self::weight`] says it.
+    pub(crate) fn left(
+        name: &str,
+        keep: Vec<Side>,
+        [lo, hi]: [V; 2],
+        [volume, area]: [f64; 2],
+        [middle, spread]: [V; 2],
+    ) -> Self {
+        let s = Self { keep, lo, hi, name: name.into(), ..Self::default() };
+        s.with(volume, area).weighing(middle, spread)
+    }
     /// Lies along x.
     pub fn rod(d: f64, l: f64) -> Self {
         let (r, h) = (0.5 * d, 0.5 * l);

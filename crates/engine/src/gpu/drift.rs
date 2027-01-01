@@ -134,17 +134,20 @@ impl Flow {
         let goes = 0.4 * h / fast.max(1e-9);
         goes.min((0.4 * h / pulls).sqrt()).min(0.12 * h * h * l.density / thick)
     }
-    /// Before so many steps of [`Self::run`]: what is warmer gets as much faster upwards as it will in all of them.
-    pub fn lift(&self, gpu: &Gpu, p: &FlowPrograms, encoder: &mut wgpu::CommandEncoder, steps: usize) {
+    /// In the next so many steps of [`Self::run`] what is warmer is to rise.
+    pub fn lift(&mut self, gpu: &Gpu, steps: usize) {
+        /// So many steps get at once what makes it rise in all of them. Much more would set the surface swinging.
+        const ONCE: usize = 8;
         let Some(d) = self.slow.as_ref().filter(|_| steps > 0) else { return };
-        // The next step makes the speeds on the card those of its own length.
-        let beat = self.beat / self.longer;
-        let all = d.uniform(&self.pool, steps as f64 * self.beat, beat);
+        self.lifts = steps.div_ceil(ONCE);
+        let all = d.uniform(&self.pool, steps as f64 / self.lifts as f64 * self.beat, self.beat);
         gpu.queue.write_buffer(&d.uniform[1], 0, bytemuck::bytes_of(&all));
+    }
+    pub(super) fn rise(&self, p: &FlowPrograms, pass: &mut wgpu::ComputePass, turn: usize) {
+        let Some(d) = &self.slow else { return };
         let [x, y, z] = self.pool.n.map(|n| (n as u32).div_ceil(4));
-        let mut pass = encoder.begin_compute_pass(&Default::default());
         // The second writes where the first has read.
-        for (k, i) in [(0, self.turn), (5, 1 - self.turn)] {
+        for (k, i) in [(0, turn), (5, 1 - turn)] {
             pass.set_pipeline(&p.drift.all[k]);
             pass.set_bind_group(0, &d.bound[1][i], &[]);
             pass.dispatch_workgroups(x, y, z);

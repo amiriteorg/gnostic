@@ -114,6 +114,22 @@ impl Grid {
         g.cut(b);
         g
     }
+    /// For the same body after it has lost some of its surface: the same boxes, cut anew. Also for every box that held some of
+    /// it until now the one that has to answer for that from now on.
+    pub fn again(&self, b: &Body) -> (Self, Vec<usize>) {
+        let mut g = Self { boxes: vec![Cell::default(); self.boxes.len()], skin: vec![], ..*self };
+        let mut to = g.cut(b);
+        for c in (0..to.len()).filter(|c| self.boxes[*c].fill > 0.0) {
+            if g.boxes[to[c]].fill > 0.0 {
+                continue;
+            }
+            let m = self.middle(c);
+            let far = |o: &usize| len(sub(self.middle(*o), m));
+            let full = || (0..g.boxes.len()).filter(|o| g.boxes[*o].fill > 0.0);
+            to[c] = g.near(m).or_else(|| full().min_by(|a, b| far(a).total_cmp(&far(b)))).unwrap_or(c);
+        }
+        (g, to)
+    }
     /// The same for many, `boxes` for each. What is alike is worked out once.
     pub fn all(bodies: &[Body], boxes: &[usize]) -> Vec<Self> {
         let mut out: Vec<Self> = vec![];
@@ -159,7 +175,7 @@ impl Grid {
     }
     // Places count through several lists at once here and below.
     #[allow(clippy::needless_range_loop)]
-    fn cut(&mut self, b: &Body) {
+    fn cut(&mut self, b: &Body) -> Vec<usize> {
         const FINE: usize = 8;
         let s = &b.part.solid;
         let round = 0.5 * len(self.step);
@@ -169,15 +185,35 @@ impl Grid {
             if let Some(all) = s.whole(add(lo, edge), sub(hi, edge)) {
                 return f64::from(all);
             }
-            let count = [0, 1, 2].map(|k| if hi[k] > lo[k] { FINE } else { 1 });
+            // What bulges outwards everywhere is met once by every straight way: half as many of those tell as much.
+            let bulges = s.cut.is_empty();
+            let fine = if bulges { FINE / 2 } else { FINE };
+            let count = [0, 1, 2].map(|k| if hi[k] > lo[k] { fine } else { 1 });
+            let at = |k: usize, i: usize| lo[k] + (hi[k] - lo[k]) * (i as f64 + 0.5) / count[k] as f64;
+            if bulges {
+                let along = if count[0] > 1 { 0 } else { 1 };
+                let (i, j) = if along == 0 { (1, 2) } else { (0, 2) };
+                let mut d = [0.0; 3];
+                d[along] = hi[along] - lo[along];
+                let mut sum = 0.0;
+                for a in 0..count[i] {
+                    for b in 0..count[j] {
+                        let mut o = lo;
+                        (o[i], o[j]) = (at(i, a), at(j, b));
+                        let ends = s.keep.iter().try_fold([0.0f64, 1.0f64], |e, q| {
+                            let t = q.span(o, d)?;
+                            Some([e[0].max(t[0]), e[1].min(t[1])])
+                        });
+                        sum += ends.map_or(0.0, |e| (e[1] - e[0]).max(0.0));
+                    }
+                }
+                return sum / (count[i] * count[j]) as f64;
+            }
             let mut hits = 0;
             for i in 0..count[0] {
                 for j in 0..count[1] {
                     for k in 0..count[2] {
-                        let f = [i, j, k];
-                        let p = [0, 1, 2]
-                            .map(|q| lo[q] + (hi[q] - lo[q]) * (f[q] as f64 + 0.5) / count[q] as f64);
-                        hits += usize::from(s.holds(p));
+                        hits += usize::from(s.holds([at(0, i), at(1, j), at(2, k)]));
                     }
                 }
             }
@@ -255,6 +291,7 @@ impl Grid {
             c.driven *= area / a;
         }
         self.skin.iter_mut().for_each(|p| p.area *= area / a);
+        to
     }
     /// All pieces of the surface. Sticks along the three directions pierce it; a crossing counts by how squarely it meets
     /// the surface, and over all three directions every piece then counts by its area.
@@ -442,6 +479,30 @@ pub fn still_air(b: &Body, kelvin: f64, room: f64) -> f64 {
     let l = area.sqrt();
     let f = 0.670 / (1.0 + (0.5f64 / PR).powf(9.0 / 16.0)).powf(4.0 / 9.0);
     (3.5 + f * ra(l).powf(0.25)) * k / l
+}
+/// How thick a layer of a liquid that stands still would let as much heat through as the skin of one that only warmth stirs,
+/// around a body at `kelvin` in it, in metres: the same laws, with the numbers of the liquid. `None` if it has none.
+pub fn still_skin(s: &Solid, lies: bool, kelvin: f64, m: &Material, bath: f64, gravity: f64) -> Option<f64> {
+    let film = 0.5 * (kelvin + bath);
+    let l = m.liquid(film)?;
+    let (k, nu) = (m.conductivity(film)?, l.viscosity / l.density);
+    let spreads = k / (l.density * m.heat_capacity(film)?);
+    // Water is heaviest at 4 °C, which may lie between the two.
+    let rho = |i: usize| m.liquid(kelvin + (bath - kelvin) * i as f64 / 8.0).map_or(l.density, |l| l.density);
+    let off = (0..8).map(|i| (rho(i) - rho(8)).abs()).fold(0.0, f64::max) / l.density;
+    let ra = |wide: f64| gravity * off * wide.powi(3) / (nu * spreads);
+    let pr = nu / spreads;
+    let [_, area] = s.size();
+    if let Some([long, cross]) = s.wire.filter(|_| lies) {
+        let d = (4.0 * cross / PI).sqrt();
+        if long > 5.0 * d {
+            let f = (1.0 + (0.559 / pr).powf(9.0 / 16.0)).powf(8.0 / 27.0);
+            return Some(d / (0.60 + 0.387 * ra(d).powf(1.0 / 6.0) / f).powi(2));
+        }
+    }
+    let wide = area.sqrt();
+    let f = 0.670 / (1.0 + (0.5 / pr).powf(9.0 / 16.0)).powf(4.0 / 9.0);
+    Some(wide / (3.5 + f * ra(wide).powf(0.25)))
 }
 /// The same for a level plate that is this wide and warmer than the air above it: Lloyd and Moran,
 /// J. Heat Transfer 96, 443 (1974).

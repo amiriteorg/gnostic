@@ -145,33 +145,17 @@ impl Heater {
                 let drives: &[Drive] = b.map_or(&[], |b| &b.drives);
                 let first = cells.len() as u32;
                 let stride = [1, grid.n[0], grid.n[0] * grid.n[1]];
-                let face =
-                    [grid.step[1] * grid.step[2], grid.step[2] * grid.step[0], grid.step[0] * grid.step[1]];
                 let start = m.enthalpy(kelvin).unwrap_or(0.0) as f32;
                 let film = b.map_or(0.0, |b| b.part.film()) as f32;
                 let mut total = [0.0; 2];
-                for (c, x) in grid.boxes.iter().enumerate() {
+                for x in &grid.boxes {
                     state.push([0.0, 0.0, if x.fill > 0.0 { film } else { 0.0 }, 0.0]);
-                    if x.fill == 0.0 {
-                        cells.push(Cell::zeroed());
-                        content.push(NOTHING);
-                        continue;
-                    }
-                    let (kg, p) = (m.density * grid.volume() * x.fill, grid.place(c));
-                    let g = |k: usize, open: f64| (open * face[k] / grid.step[k] / kg) as f32;
-                    let below =
-                        |k: usize| if p[k] > 0 { g(k, grid.boxes[c - stride[k]].open[k]) } else { 0.0 };
-                    if x.drive > 0 {
+                    content.push(if x.fill > 0.0 { start } else { NOTHING });
+                    if x.fill > 0.0 && x.drive > 0 {
                         total[x.drive as usize - 1] += x.driven;
                     }
-                    cells.push(Cell {
-                        side: [below(0), g(0, x.open[0]), below(1), g(1, x.open[1])],
-                        up: [below(2), g(2, x.open[2])],
-                        bare: (x.bare / kg) as f32,
-                        driven: (x.driven / kg) as f32 * if x.drive == 2 { -1.0 } else { 1.0 },
-                    });
-                    content.push(start);
                 }
+                cells.extend(open(&grid, m.density));
                 let mut drive = [0.0f32; 4];
                 for (i, d) in drives.iter().take(2).enumerate() {
                     let (a, c) = match *d {
@@ -308,13 +292,34 @@ impl Heater {
         // The melt is a little lighter, and how many cubes there are changes by some.
         f.simple = 0.8 * simple_step(&grid, f.material);
         f.grid = grid;
+        self.regroup();
+        first
+    }
+    /// How long a step may be for bodies that hang together. What they share is only known after [`Self::tie`].
+    fn regroup(&mut self) {
         for g in &mut self.groups {
             g.simple = f64::MAX;
             for i in &g.members {
                 g.simple = g.simple.min(self.fields[*i].as_ref().map_or(f64::MAX, |f| f.simple));
             }
         }
-        first
+    }
+    /// The same boxes of a body, cut another way.
+    pub(super) fn recut(&mut self, gpu: &Gpu, body: usize, grid: Grid) {
+        let f = self.fields[body].as_mut().expect("a body with boxes");
+        let cells = open(&grid, f.law.density);
+        gpu.queue.write_buffer(
+            &self.rest[2],
+            f.first as u64 * size_of::<Cell>() as u64,
+            bytemuck::cast_slice(&cells),
+        );
+        f.simple = simple_step(&grid, f.material);
+        f.grid = grid;
+        self.regroup();
+    }
+    /// There is nothing left of a body.
+    pub fn forget(&mut self, body: usize) {
+        self.fields[body] = None;
     }
     /// Which boxes share heat from now on, and how well.
     pub fn tie(&mut self, gpu: &Gpu, shared: &Shared, room: f64) {
@@ -577,6 +582,26 @@ fn bind(
     });
     let all = [content, change, began, state, cells, laws, extra, ties].map(|b| b.as_entire_binding());
     gpu.bind(&programs.layout, &[&[one][..], &all[..]].concat())
+}
+/// What every box is open to, for each kilogram in it.
+fn open(grid: &Grid, density: f64) -> Vec<Cell> {
+    let stride = [1, grid.n[0], grid.n[0] * grid.n[1]];
+    let face = [grid.step[1] * grid.step[2], grid.step[2] * grid.step[0], grid.step[0] * grid.step[1]];
+    let one = |(c, x): (usize, &crate::heat::Cell)| {
+        if x.fill == 0.0 {
+            return Cell::zeroed();
+        }
+        let (kg, p) = (density * grid.volume() * x.fill, grid.place(c));
+        let g = |k: usize, open: f64| (open * face[k] / grid.step[k] / kg) as f32;
+        let below = |k: usize| if p[k] > 0 { g(k, grid.boxes[c - stride[k]].open[k]) } else { 0.0 };
+        Cell {
+            side: [below(0), g(0, x.open[0]), below(1), g(1, x.open[1])],
+            up: [below(2), g(2, x.open[2])],
+            bare: (x.bare / kg) as f32,
+            driven: (x.driven / kg) as f32 * if x.drive == 2 { -1.0 } else { 1.0 },
+        }
+    };
+    grid.boxes.iter().enumerate().map(one).collect()
 }
 /// The piece of the bench that can become warm: below everything and some way around it.
 fn slab(w: &World) -> Grid {

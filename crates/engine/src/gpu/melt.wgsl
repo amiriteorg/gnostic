@@ -53,17 +53,22 @@ fn holds(q: vec3i) -> bool {
   let c = at(q);
   return phi[c] < 0.0 && work[c].w <= 0.0;
 }
-// Heat from -8 to 24 heats of fusion, in 24 digits of two.
+const SHARES = 12u;
+// Heat from -8 to 24 heats of fusion, in 24 digits of two, and shares in 14: both in two parts, with room for a million
+// cubes.
 fn add(to_: u32, heat: f32, share: f32) {
   let v = u32(clamp((heat + 8.0) / 32.0, 0.0, 1.0) * share * 16777215.0);
   atomicAdd(&note[to_], v >> 12u);
   atomicAdd(&note[to_ + 1u], v & 4095u);
-  atomicAdd(&note[to_ + 2u], u32(share * 16384.0));
+  let s = u32(share * 16384.0);
+  atomicAdd(&note[to_ + 2u], s >> 7u);
+  atomicAdd(&note[SHARES + to_ / AFTER], s & 127u);
 }
 fn mean(from_: u32) -> f32 {
   let high = f32(atomicExchange(&note[from_], 0u)) * 4096.0;
   let low = f32(atomicExchange(&note[from_ + 1u], 0u));
-  let all_ = f32(atomicExchange(&note[from_ + 2u], 0u)) / 16384.0;
+  let shares = f32(atomicExchange(&note[from_ + 2u], 0u)) * 128.0;
+  let all_ = (shares + f32(atomicExchange(&note[SHARES + from_ / AFTER], 0u))) / 16384.0;
   return (high + low) / 16777215.0 / max(all_, 1e-3);
 }
 
@@ -135,7 +140,7 @@ fn tally(@builtin(global_invocation_id) id: vec3u) {
 }
 @compute @workgroup_size(1)
 fn even_out() {
-  let cubes = atomicLoad(&note[AFTER + 2u]) / 16384u;
+  let cubes = atomicLoad(&note[AFTER + 2u]) / 128u;
   let was = mean(0u);
   let is_ = mean(AFTER);
   // Only what flows can have lost some on its way.

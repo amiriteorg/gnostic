@@ -47,19 +47,28 @@ impl Cell {
         let walls: Vec<f32> = (0..count)
             .map(|i| {
                 let q = [i % n[0], i / n[0] / n[1]].map(|v| v as f32);
-                if wall(i) { 0.5 } else { -q.map(|v| (v - 0.5).min(cubes as f32 + 0.5 - v)).into_iter().fold(9.0, f32::min) }
+                if wall(i) {
+                    0.5
+                } else {
+                    -q.map(|v| (v - 0.5).min(cubes as f32 + 0.5 - v)).into_iter().fold(9.0, f32::min)
+                }
             })
             .collect();
         let heat: Vec<[f32; 4]> =
             (0..count).map(|i| [0.0, 0.0, 0.0, 2.0 - ((i % n[0]) as f32 - 0.5) / cubes as f32]).collect();
         let mut flow = Flow::new(gpu, p, pool, &vec![-5.0; count], &heat, &walls);
-        flow.floats(gpu, p, Floats::of([0.9, 2.1], |h| [density * (1.0 - LIGHTER * (h - 1.5)), thin * density]));
+        flow.floats(
+            gpu,
+            p,
+            Floats::of([0.9, 2.1], |h| [density * (1.0 - LIGHTER * (h - 1.5)), thin * density]),
+        );
         Self { flow, n, heat, spreads: thin / PRANDTL / (step * step), step, seconds: 0.0 }
     }
     /// Two steps of the flow, and the heat that spreads by itself meanwhile. How much came in from the warm wall, as a
     /// multiple of what would if the liquid stood still.
     fn go(&mut self, gpu: &Gpu, p: &FlowPrograms) -> [f64; 2] {
-        let fast = self.heat.iter().map(|u| u[..3].iter().map(|v| v * v).sum::<f32>()).fold(0.0, f32::max).sqrt();
+        let fast =
+            self.heat.iter().map(|u| u[..3].iter().map(|v| v * v).sum::<f32>()).fold(0.0, f32::max).sqrt();
         let fast = fast as f64 * self.step / self.flow.beat;
         let time = 2.0 * self.flow.stride([1.0, 2.0], fast);
         let mut e = gpu.device.create_command_encoder(&Default::default());
@@ -101,9 +110,12 @@ impl Cell {
 fn a_box_warmed_from_the_side_carries_as_much_heat_as_it_should() {
     let (_one, gpu) = card();
     let p = FlowPrograms::new(&gpu);
-    for (rayleigh, cubes, known, allowed, lasts) in
-        [(1e3, 24, 1.118, 0.02, 0.5), (1e4, 32, 2.243, 0.03, 0.3), (1e5, 48, 4.519, 0.03, 0.2), (1e6, 64, 8.800, 0.05, 0.1)]
-    {
+    for (rayleigh, cubes, known, allowed, lasts) in [
+        (1e3, 24, 1.118, 0.02, 0.5),
+        (1e4, 32, 2.243, 0.03, 0.3),
+        (1e5, 48, 4.519, 0.03, 0.2),
+        (1e6, 64, 8.800, 0.05, 0.1),
+    ] {
         let mut cell = Cell::new(&gpu, &p, cubes, rayleigh);
         let whole = lasts * (cubes * cubes) as f64 / cell.spreads;
         let (mut sum, mut time, mut steps) = (0.0, 0.0, 0);
@@ -116,7 +128,8 @@ fn a_box_warmed_from_the_side_carries_as_much_heat_as_it_should() {
                 time += dt;
             }
         }
-        let fast = cell.heat.iter().map(|u| u[2].abs()).fold(0.0, f32::max) as f64 * cell.step / cell.flow.beat;
+        let fast =
+            cell.heat.iter().map(|u| u[2].abs()).fold(0.0, f32::max) as f64 * cell.step / cell.flow.beat;
         let fast = fast * SIDE / (cell.spreads * cell.step * cell.step);
         println!(
             "Ra {rayleigh:.0e}, {cubes} cubes: Nu {:.3}, known {known}; fastest up {fast:.1}; {steps} steps in {:.1} s",
@@ -168,7 +181,7 @@ fn long_steps_go_where_short_ones_do() {
                 f.drift(&gpu, &p, &mut e, 0.02, 2);
                 seconds += 0.02;
             } else {
-                f.lift(&gpu, &p, &mut e, 20);
+                f.lift(&gpu, 20);
                 f.run(&p, &mut e, 20, 1);
                 seconds += 20.0 * f.beat;
             }
@@ -181,7 +194,11 @@ fn long_steps_go_where_short_ones_do() {
             (sum, high) = (sum + heat, high + heat * q[2] as f64);
         }
         let fast = now.iter().map(|u| u[2]).fold(0.0, f32::max) as f64 * step / f.beat;
-        println!("long {long}: middle of the heat at {:.2} cubes, {:.1} mm/s, {sum:.1} in all", high / sum, 1e3 * fast);
+        println!(
+            "long {long}: middle of the heat at {:.2} cubes, {:.1} mm/s, {sum:.1} in all",
+            high / sum,
+            1e3 * fast
+        );
         rose.push([high / sum - 8.0, fast]);
     }
     assert!(rose[0][0] > 4.0, "it stays where it was");

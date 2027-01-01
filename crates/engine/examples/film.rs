@@ -1,6 +1,7 @@
 //! Pictures of a whole bench as time passes: `film WORLD OUT-FOLDER WxH FIRST:STEP:LAST [speed=2] [beat=0.0167]
-//! [torch=x,y,watts] [off=20] [see=heat] [cut=0.5] [far=0.8] [pitch=0.3] [yaw=0.2]`, times in seconds as the bodies know
-//! them. Everything runs as in the window, by the clock, or with the same time from one picture to the next (`beat`).
+//! [torch=x,y,watts] [off=20] [see=heat] [cut=0.5] [far=0.8] [pitch=0.3] [yaw=0.2] [up=20]`, times in seconds as the
+//! bodies know them; `up` is how high the camera looks, in millimetres. Everything runs as in the window, by the clock, or
+//! with the same time from one picture to the next (`beat`).
 use gnostic_engine::{desk::*, gpu::*, world::World};
 
 fn main() -> Result<(), String> {
@@ -43,6 +44,7 @@ fn main() -> Result<(), String> {
             "far" => d.far *= n[0],
             "pitch" => d.pitch = n[0],
             "yaw" => d.yaw = n[0],
+            "up" => d.target[2] = 1e-3 * n[0],
             _ => return Err(format!("what is {k}?")),
         }
     }
@@ -73,8 +75,12 @@ fn main() -> Result<(), String> {
             .bodies
             .iter()
             .zip(&d.now)
-            .map(|(b, n)| {
-                format!("{} {:.0} to {:.0} K, {:.1} % molten", b.name, n.least, n.most, 100.0 * n.liquid)
+            .enumerate()
+            .map(|(i, (b, n))| {
+                let [x, y, z] = b.pose.at.map(|v| 1e3 * v);
+                let left = 100.0 * d.left(i);
+                let heat = format!("{:.0} to {:.0} K, {:.1} % molten", n.least, n.most, 100.0 * n.liquid);
+                format!("{} at {x:.1} {y:.1} {z:.1}, {heat}, {left:.0} % left", b.name)
             })
             .collect();
         println!(

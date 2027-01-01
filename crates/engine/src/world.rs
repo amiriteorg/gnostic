@@ -77,6 +77,8 @@ pub struct Body {
     pub line: usize,
     /// Its form once it has begun to melt; its solid is then only a box around that, and its pose the room's own.
     pub blob: Option<Arc<Blob>>,
+    /// How often it has lost some of its surface, as ice does in water.
+    pub worn: u32,
     /// Others pass through it.
     pub ghost: bool,
 }
@@ -523,6 +525,7 @@ impl World {
             spin,
             line: 0,
             blob: None,
+            worn: 0,
             ghost,
         })
     }

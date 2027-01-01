@@ -221,6 +221,8 @@ pub struct Flow {
     pub(super) longer: f64,
     /// Whether the steps that come next have to look where things are.
     moves: bool,
+    /// How often in the next steps what is warmer gets faster upwards: see [`Self::lift`].
+    pub(super) lifts: usize,
     bound: [wgpu::BindGroup; 2],
     balance: [wgpu::BindGroup; 2],
     pub(super) turn: usize,
@@ -284,6 +286,7 @@ impl Flow {
             slow: None,
             longer: 1.0,
             moves: false,
+            lifts: 0,
             bound,
             balance,
             turn: 0,
@@ -374,7 +377,13 @@ impl Flow {
             run(&mut pass, count, all, [1, 1, 1]);
             run(&mut pass, hold, all, cubes);
             self.turn = 1 - self.turn;
+            // Only now are the speeds on the card those of a step that is as long as the next.
+            if (0..self.lifts).any(|k| k * steps / self.lifts == i) {
+                self.rise(p, &mut pass, self.turn);
+            }
         }
+        drop(pass);
+        self.lifts = 0;
     }
     /// Programs that run after each other in one step.
     pub const PASSES: usize = 7;

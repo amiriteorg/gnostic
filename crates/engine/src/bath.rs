@@ -20,7 +20,7 @@ pub struct Hull {
     half: V,
     /// Its middle, and how far it reaches from there.
     middle: V,
-    reach: f64,
+    pub(crate) reach: f64,
     pub volume: f64,
     /// Diameter of a ball with this volume.
     wide: f64,
@@ -164,7 +164,7 @@ impl Hull {
         Self { spots, half, middle, reach, volume, wide, surface, along, around, shadow, drags, turns }
     }
     /// m³ under a level, where their middle is, and m² of the level that it takes up.
-    fn under(&self, pose: &Pose, b: &Bath) -> (f64, V, f64) {
+    pub(crate) fn under(&self, pose: &Pose, b: &Bath) -> (f64, V, f64) {
         let mid = pose.outer(self.middle);
         if mid[2] - self.reach > b.level || (mid[0] - b.mid[0]).hypot(mid[1] - b.mid[1]) > b.far + self.reach
         {
@@ -193,6 +193,26 @@ impl Hull {
             }
         }
         if sum <= 0.0 { (0.0, mid, 0.0) } else { (sum * each, mul(at, 1.0 / sum), cut * each) }
+    }
+    /// How high the point is above the middle of its weight `at` that it swings about while it floats, in metres, for the way
+    /// it tips over most easily, which comes second: an axis to turn about. Less than nothing if it does not stay as it is.
+    pub(crate) fn rights(&self, pose: &Pose, at: V, b: &Bath) -> (f64, V) {
+        const TILT: f64 = 0.05;
+        let tipped = |u: V, by: f64| {
+            let (s, c) = by.sin_cos();
+            let turn = |v: V| add(add(mul(v, c), mul(cross(u, v), s)), mul(u, dot(u, v) * (1.0 - c)));
+            let p = Pose { at: add(at, turn(sub(pose.at, at))), axes: pose.axes.map(turn) };
+            let (volume, mid, _) = self.under(&p, b);
+            if volume > 0.0 { dot(cross(sub(mid, at), [0.0, 0.0, 1.0]), u) } else { 0.0 }
+        };
+        (0..8)
+            .map(|i| {
+                let (s, c) = (PI * i as f64 / 8.0).sin_cos();
+                let u = [c, s, 0.0];
+                ((tipped(u, -TILT) - tipped(u, TILT)) / (2.0 * TILT), u)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .expect("eight ways")
     }
     /// Newtons per (m/s) that hold it back along each axis at this speed, all of it under water.
     fn slows(&self, l: &Liquid, speed: f64) -> V {

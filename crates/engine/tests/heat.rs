@@ -25,6 +25,7 @@ fn body(solid: Solid, material: &'static Material, kelvin: f64) -> Body {
         spin: [0.0; 3],
         line: 0,
         blob: None,
+        worn: 0,
         ghost: false,
     }
 }

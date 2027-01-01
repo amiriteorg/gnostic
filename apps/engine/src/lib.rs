@@ -34,7 +34,7 @@ pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
             });
             json!({
                 "name": b.name, "line": b.line, "material": b.part.material.id,
-                "least": n.least, "most": n.most, "mean": n.mean, "liquid": n.liquid, "gives": n.gives.map(|w| digits(w, 3)),
+                "least": n.least, "most": n.most, "mean": n.mean, "liquid": n.liquid, "left": digits(d.left(i), 3), "gives": n.gives.map(|w| digits(w, 3)),
                 "at": [b.pose.at[0] * 1e3, b.pose.at[1] * 1e3],
                 "fixed": b.fixed, "rests": m.rests(i), "grams": digits(1e3 * b.part.solid.size()[0] * b.part.material.density, 3),
                 "tug": digits(m.tugged(i), 3), "speed": digits(len(speed), 3), "spins": digits(len(spin) / std::f64::consts::TAU, 3), "blow": blow,

@@ -5,6 +5,7 @@ use crate::{
     bath::Bath,
     heat::{Cell, Grid, Patch},
     shape::{Meet, Solid},
+    thaw::thaws,
     vec::*,
     world::{Body, World, lowest},
 };
@@ -41,14 +42,18 @@ struct Cup {
 const IN_CUPS: f64 = 110_000.0;
 /// As many cubes deep as anything is said to lie in something else.
 const FAR_IN: f32 = 9.0;
+/// Number of the side of a [`Patch`] where a melt meets another body.
+pub const WALL: usize = 1;
 /// Room for splashes above a level, in metres: four fifths of how far things fall into it, but at least and at most this much.
 const SPLASH: [f64; 2] = [0.015, 0.045];
 /// Middle of a body's box in the room, and how far that reaches to every side.
 fn span(b: &Body) -> [V; 2] {
-    let s = &b.part.solid;
+    extent(&b.part.solid, &b.pose)
+}
+fn extent(s: &Solid, pose: &Pose) -> [V; 2] {
     let half = mul(sub(s.hi, s.lo), 0.5);
-    let wide = [0, 1, 2].map(|k| (0..3).map(|a| (half[a] * b.pose.axes[a][k]).abs()).sum());
-    [b.pose.outer(mul(add(s.lo, s.hi), 0.5)), wide]
+    let wide = [0, 1, 2].map(|k| (0..3).map(|a| (half[a] * pose.axes[a][k]).abs()).sum());
+    [pose.outer(mul(add(s.lo, s.hi), 0.5)), wide]
 }
 /// How high a body's lowest point is.
 fn from(b: &Body) -> f64 {
@@ -384,19 +389,31 @@ pub fn thicker(s: &Solid, step: f64) -> f64 {
     (0.6 * step - volume / area).max(0.0)
 }
 /// Whether body `j` may move about in the melt `b` that cup `c` holds. That has to wet things and be liquid from the start,
-/// nothing may hold the body, and the cup must not stand on it.
+/// nothing may hold the body unless it melts away in there, and the cup must not stand on it.
 fn swims(w: &World, b: &Body, c: usize, j: usize) -> bool {
     let (m, o) = (b.part.material, &w.bodies[j]);
     m.wets().is_some()
         && m.melts().is_some_and(|t| b.kelvin > t)
         && c != j
         && !std::ptr::eq(o, b)
-        && !o.fixed
+        && (!o.fixed || thaws(o, m))
         && !o.ghost
         && o.blob.is_none()
         && from(o) > from(&w.bodies[c]) - 1e-4
 }
 
+/// A face of one of its cubes behind which another body begins.
+#[derive(Clone, Copy, Debug)]
+pub struct Touch {
+    pub cell: usize,
+    /// Where the other begins, and the direction to there.
+    pub at: V,
+    pub out: V,
+    /// m² of the other's surface that this face stands for.
+    pub area: f64,
+    /// Metres from there to the middle of the cube.
+    pub way: f64,
+}
 /// The form itself.
 #[derive(Clone, Debug)]
 pub struct Blob {
@@ -472,6 +489,72 @@ impl Blob {
         };
         me.bound();
         me
+    }
+    /// Where it touches a solid that is at `pose` now. `grid` is [`Self::grid`].
+    pub fn touches(&self, grid: &Grid, s: &Solid, pose: &Pose) -> Vec<Touch> {
+        let b = &self.basin;
+        let h = b.step;
+        let thick = thicker(s, h);
+        let deep = |p: V| (thick - away(s, pose.inner(p), |_, _| false)) / h;
+        let [mid, wide] = extent(s, pose);
+        // What goes around all of it stays where it is, and its walls are known.
+        if (0..2).all(|k| 2.0 * wide[k] > (b.n[k] as f64 - 8.0) * h) {
+            let all = grid.skin.iter().filter(|p| p.side == WALL);
+            let own = all.filter(|p| deep(mad(b.middle(p.cell), p.out, h)) > 0.0);
+            let way = |c: usize| (-self.walls[c] as f64).clamp(0.1, 1.0) * h;
+            return own
+                .map(|p| Touch { cell: p.cell, at: p.at, out: p.out, area: p.area, way: way(p.cell) })
+                .collect();
+        }
+        let ends = [0, 1, 2].map(|k| {
+            let [a, b] = [-1.0, 1.0].map(|s| (mid[k] + s * (wide[k] + thick) - b.lo[k]) / h);
+            [
+                (a.floor() as i64 - 2).clamp(0, self.basin.n[k] as i64) as usize,
+                (b.ceil() as i64 + 2).clamp(0, self.basin.n[k] as i64) as usize,
+            ]
+        });
+        let n = ends.map(|[a, b]| b - a);
+        let place = |i: usize| [i % n[0], i / n[0] % n[1], i / (n[0] * n[1])];
+        let stride = [1, n[0], n[0] * n[1]];
+        let cube = |p: [usize; 3]| {
+            let p = [0, 1, 2].map(|k| p[k] + ends[k][0]);
+            p[0] + b.n[0] * (p[1] + b.n[1] * p[2])
+        };
+        let all: Vec<f64> = (0..n.iter().product()).map(|i| deep(b.middle(cube(place(i))))).collect();
+        let still = if self.still.is_empty() { &self.walls } else { &self.still };
+        let mut out = vec![];
+        for (i, own) in all.iter().enumerate().filter(|a| *a.1 <= 0.0 && *a.1 > -2.0) {
+            let p = place(i);
+            let c = cube(p);
+            if self.phi[c] >= 0.0 || still[c] > 0.0 {
+                continue;
+            }
+            let beside = |k: usize, up: bool| {
+                if up {
+                    (p[k] + 1 < n[k]).then(|| all[i + stride[k]])
+                } else {
+                    (p[k] > 0).then(|| all[i - stride[k]])
+                }
+            };
+            let steep = [0, 1, 2].map(|k| beside(k, true).unwrap_or(*own) - beside(k, false).unwrap_or(*own));
+            let part = steep.map(|v| if len(steep) < 0.2 { 1.0 } else { v.abs() / len(steep) });
+            for (k, up) in (0..6).map(|i| (i / 2, i % 2 == 1)) {
+                let Some(next) = beside(k, up).filter(|d| *d > 0.0) else { continue };
+                let mut way = [0.0; 3];
+                way[k] = if up { 1.0 } else { -1.0 };
+                // What was under it a moment ago has no heat yet.
+                let Some(cell) = grid.near(b.middle(c)) else { continue };
+                let to = (-own / (next - own).max(1e-3)).clamp(0.0, 1.0);
+                out.push(Touch {
+                    cell,
+                    at: mad(b.middle(c), way, to * h),
+                    out: way,
+                    area: part[k] * h * h,
+                    way: (-own).clamp(0.1, 1.0) * h,
+                });
+            }
+        }
+        out
     }
     /// Hears where the things are now that move about in it.
     pub fn mind(&mut self, things: &[&Body]) {
@@ -636,17 +719,17 @@ impl Blob {
             let p = b.place(c);
             let m = b.middle(c);
             let mut cell = Cell { fill, ..Default::default() };
-            let mut add = |at: V, out: V, part: f64| {
+            let mut add = |side: usize, at: V, out: V, part: f64| {
                 cell.bare += part * h * h;
-                g.skin.push(Patch { cell: c, side: 0, at, out, area: part * h * h });
+                g.skin.push(Patch { cell: c, side, at, out, area: part * h * h });
             };
             // One layer of cubes lies less than one cube deep below the surface: as many as the surface has faces.
             if self.open[c] {
                 let n = self.slope(m);
-                add(mad(m, n, -self.phi[c] as f64 * h), n, 1.0);
+                add(0, mad(m, n, -self.phi[c] as f64 * h), n, 1.0);
             }
             if p[2] == 0 && b.floor {
-                add([m[0], m[1], 0.0], [0.0, 0.0, -1.0], 1.0);
+                add(0, [m[0], m[1], 0.0], [0.0, 0.0, -1.0], 1.0);
             }
             // The steps by which the cubes follow a wall that runs aslant have more surface than the wall.
             let deep = |k: usize, up: bool| {
@@ -666,7 +749,7 @@ impl Blob {
                         let deep = (-self.walls[c] as f64
                             / (self.walls[next] - self.walls[c]).max(1e-3) as f64)
                             .clamp(0.0, 1.0);
-                        add(mad(m, out, deep * h), out, part[k]);
+                        add(WALL, mad(m, out, deep * h), out, part[k]);
                     }
                 }
             }

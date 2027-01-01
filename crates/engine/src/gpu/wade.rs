@@ -48,11 +48,13 @@ impl WadePrograms {
 /// Where a body is after one step of the flow, and where it was before.
 pub type Stride = [Pose; 2];
 
+/// First side, those that hold it in, and all of them; how far it reaches from its origin, and how much thicker it is.
+type Shape = ([usize; 3], f64, f64);
 pub struct Wade {
-    /// First side, those that hold it in, and all of them; how far it reaches from its origin, and how much thicker it is.
-    forms: Vec<([usize; 3], f64, f64)>,
+    forms: Vec<Shape>,
     lo: V,
     step: f64,
+    hulls: wgpu::Buffer,
     path: wgpu::Buffer,
     bound: [wgpu::BindGroup; 2],
     /// Whether anything went anywhere when it was last heard of.
@@ -62,24 +64,10 @@ impl Wade {
     /// For these bodies in a flow whose grid begins at `lo`; `still` says how deep each cube lies in what never moves.
     pub fn new(gpu: &Gpu, p: &WadePrograms, flow: &Flow, solids: &[&Solid], lo: V, still: &[f32]) -> Self {
         let h = flow.pool.step;
-        let mut sides = vec![];
-        let forms = solids
-            .iter()
-            .map(|s| {
-                let first = sides.len();
-                sides.extend(s.keep.iter().map(|q| side(q, 0, h)));
-                for c in &s.cut {
-                    sides.extend(
-                        c.iter().enumerate().map(|(i, q)| side(q, 2 * u32::from(i + 1 == c.len()), h)),
-                    );
-                }
-                let reach = [0, 1, 2].map(|k| s.lo[k].abs().max(s.hi[k].abs()));
-                ([first, s.keep.len(), sides.len() - first], len(reach) / h, thicker(s, h) / h)
-            })
-            .collect();
+        let (forms, sides) = shapes(&solids.iter().map(|s| Some(*s)).collect::<Vec<_>>(), h);
         use wgpu::BufferUsages as U;
         let still = gpu.filled("still", still, U::STORAGE);
-        let sides = gpu.filled("hulls", &sides, U::STORAGE);
+        let hulls = gpu.filled("hulls", &sides, U::STORAGE);
         let path = gpu.room("path", ((1 + 6 * solids.len()) * STEPS * 16) as u64, U::STORAGE);
         let bound = [0, 1].map(|i| {
             let [_, speed] = flow.both(i);
@@ -88,13 +76,19 @@ impl Wade {
                 offset: 0,
                 size: wgpu::BufferSize::new(16),
             });
-            let all = [&flow.uniform, &still, &sides, &path, speed, &flow.work, &flow.press, &flow.note]
+            let all = [&flow.uniform, &still, &hulls, &path, speed, &flow.work, &flow.press, &flow.note]
                 .map(|b| b.as_entire_binding());
             let mut all = all.to_vec();
             all.insert(1, step);
             gpu.bind(&p.layout, &all)
         });
-        Self { forms, lo, step: h, path, bound, moved: true }
+        Self { forms, lo, step: h, hulls, path, bound, moved: true }
+    }
+    /// The same bodies have other forms now, none of them with more sides than before; nothing is left of some.
+    pub fn reform(&mut self, gpu: &Gpu, solids: &[Option<&Solid>]) {
+        let (forms, sides) = shapes(solids, self.step);
+        gpu.queue.write_buffer(&self.hulls, 0, bytemuck::cast_slice(&sides));
+        (self.forms, self.moved) = (forms, true);
     }
     /// How far each body reaches from its origin, in metres.
     pub fn reach(&self) -> Vec<f64> {
@@ -140,6 +134,24 @@ impl Wade {
         pass.set_bind_group(0, &self.bound[turn], &[(step * STRIDE) as u32]);
         pass.dispatch_workgroups(x, y, z);
     }
+}
+fn shapes(solids: &[Option<&Solid>], h: f64) -> (Vec<Shape>, Vec<SideData>) {
+    let mut sides = vec![];
+    let forms = solids
+        .iter()
+        .map(|s| {
+            let first = sides.len();
+            // No place is closer to nothing than this.
+            let Some(s) = s else { return ([first, 0, 0], -5.0, 0.0) };
+            sides.extend(s.keep.iter().map(|q| side(q, 0, h)));
+            for c in &s.cut {
+                sides.extend(c.iter().enumerate().map(|(i, q)| side(q, 2 * u32::from(i + 1 == c.len()), h)));
+            }
+            let reach = [0, 1, 2].map(|k| s.lo[k].abs().max(s.hi[k].abs()));
+            ([first, s.keep.len(), sides.len() - first], len(reach) / h, thicker(s, h) / h)
+        })
+        .collect();
+    (forms, sides)
 }
 /// The polynomial in cubes instead of metres.
 fn side(s: &Side, kind: u32, h: f64) -> SideData {

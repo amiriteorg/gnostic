@@ -79,6 +79,12 @@ block 24 x 24 x 1 mm silica fixed at 0 0 0.3
 ball 4 mm water at 0 0 9`,
     text: ['A drop of water falls onto a thin sheet of glass. Time runs at a tenth of its speed. Under the glass lie copper wires, each three times as thick as a hair.', 'On the glass the drop flattens, springs back and settles as a round cap. Its surface pulls together like a stretched skin and gives it that shape. Light turns where it goes through a curved surface, and so the drop is a lens: seen through it, the wires are thicker and farther apart.', 'A bigger drop is a weaker lens: its surface bends less, and its own weight presses it flat.'],
     acts: [['Again', e => { e.speed(.1); e.again(); }], ['A bigger drop', e => { e.speed(.1); e.rewrite(t => t.replace(/ball .*/, 'ball 6 mm water at 0 0 9')); }], ['The same drop on the Moon', e => { e.speed(.1); e.rewrite(t => `gravity 1.62\n${t.replace(/gravity.*\n/, '').replace(/ball .*/, 'ball 6 mm water at 0 0 9')}`); }], ['As it was', e => { e.speed(.1); e.reset(); }]] },
+  { group: 'Water', name: 'Where the ice goes', see: 'heat', cut: .5, tilt: -.15, near: .8, speed: 4, world: `light 700 lux
+cup 64 x 70 x 1.5 mm silica at 0 0
+disc 60.8 x 46 mm water 25 C at 0 0 1.6
+cube 16 mm ice -5 C at 0 0 52`,
+    text: ['An ice cube falls into a glass of lukewarm water. The heat camera looks into the glass, which is cut open. Time runs four times as fast as it should.', 'Water that touches the ice gets cold and heavy. It runs down in a thin stream and spreads out on the floor of the glass. Warm water comes in from the sides, and gives the ice its heat in turn. That is why ice goes so much faster in water than in air.', 'The level stays where it is. Floating ice makes as much water move aside as it weighs itself, and just that much is left of it in the end.', 'At 4 °C water is heaviest. Around ice in water that cold, what has just melted is the lightest there is. It rises and lies on top like a lid, and the ice lasts far longer.'],
+    acts: [['Look with your eyes', e => { e.see('light'); e.cut(0); e.tilt(.1); }], ['Heat camera, cut open', e => { e.see('heat'); e.cut(.5); e.tilt(-.15); }], ['Hot water, 60 °C', e => { e.reset(); e.rewrite(t => t.replace('water 25 C', 'water 60 C')); }], ['Water at 4 °C', e => { e.reset(); e.rewrite(t => `room 4 C\n${t.replace('water 25 C', 'water 4 C')}`); }], ['Start again', e => { e.reset(); }]] },
   { group: 'Water', name: 'What sinks, what floats', speed: .5, tilt: .22, near: .74, world: `light 900 lux
 cup 90 x 62 x 2 mm silica at 0 0
 disc 85.8 x 46 mm water at 0 0 2.1
