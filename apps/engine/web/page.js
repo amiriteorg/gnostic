@@ -74,14 +74,14 @@ function level() { const p = hearing && ear ? ear.loud : 0; $('#sound span').tex
 const pitches = list => { const some = list.slice(0, 5), k = f => few.format(f / 1000); return some.length ? `${some.map(f => f < 1000 ? `${f} Hz` : `${k(f)} kHz`).join(', ')}${list.length > some.length ? ' and more' : ''}` : 'too high to hear'; };
 
 // ---- controls
-const HINTS = { move: 'Drag a thing to carry it, scroll to lift it, let go to drop it. While time stands still, this sets where it starts.', knock: 'Click a thing to knock on it with a small steel hammer.' };
+const HINTS = { move: 'Drag a thing to carry it, scroll to lift it, let go to drop it. While time stands still, this sets where it starts.', knock: 'Click a thing to knock on it with a small steel hammer.', ink: 'Click the water to put a drop of ink into it. Hold the button down and the ink keeps running.' };
 function see(what) {
   for (const b of $('#see').children) b.setAttribute('aria-pressed', b.dataset.see === what);
   what === 'heat' ? engine.heat_camera() : what === 'xray' ? engine.xray(kev) : what === 'laser' ? engine.laser() : engine.light();
   const was = lasing; lasing = what === 'laser'; $('#swing').hidden = !lasing; $('[data-tool=look]').textContent = lasing ? 'Vibrometer' : 'Thermometer'; if (lasing) { ears(); offer(); } if (lasing || was) { drive(); watched(); cover(); }
   $('#legend').hidden = what !== 'heat'; $('#kev').hidden = what !== 'xray'; tell();
 }
-function use(what) { tool = what; for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === what); $('#watts').hidden = what !== 'heat'; $('#hint').hidden = !HINTS[what]; $('#hint').textContent = HINTS[what] || ''; view.className = what === 'heat' ? 'torch' : ''; }
+function use(what) { tool = what; for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === what); $('#watts').hidden = what !== 'heat'; $('#hint').hidden = !HINTS[what]; $('#hint').textContent = HINTS[what] || ''; view.className = what === 'heat' || what === 'ink' ? 'torch' : ''; if (what === 'ink') { engine.open_ink(); if ($('#see [aria-pressed=true]')?.dataset.see !== 'light') see('light'); } }
 function slide(id, value, show, act) { const l = $(id), i = l.querySelector('input'), o = l.querySelector('output'); const set = (x, quiet) => { i.value = x; o.textContent = show(+x); if (!quiet) act(+x); }; i.oninput = () => set(i.value); set(value, true); return set; }
 const log = (lo, hi) => ({ of: x => lo * (hi / lo) ** x, at: v => Math.log(v / lo) / Math.log(hi / lo) });
 const FAST = log(.01, 100), POWER = log(20, 5000), KEV = log(20, 500), FAR = log(.02, 5), times = x => `${x < 1 ? few.format(x) : x < 10 ? few.format(Math.round(x * 10) / 10) : whole.format(x)}×`;
@@ -110,7 +110,7 @@ function load(i, text) {
   if (!setCut) { early = i; return head(i); }
   scene = i; chosen = -1; const s = SCENES[i]; cutting = 0; setCut(0, true); engine.cut(NaN); head(i);
   $('#acts').replaceChildren(...(s ? s.acts : []).map(([t, f]) => make('button', { className: 'act', type: 'button', textContent: t, onclick: () => f(api) })));
-  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); if (!text && s.sound) listen(true); const good = reread(true); run(true); if (!text) { if (s.see) see(s.see); if (s.cut) setCut(s.cut); if (s.laser) { shine(...s.laser); engine.fit(); } leans = 0; tilt(s.tilt ?? 0); if (s.near) engine.zoom(s.near); if (s.sound) use('knock'); else if (tool === 'knock') use('look'); } return good;
+  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); if (!text && s.sound) listen(true); const good = reread(true); run(true); if (!text) { if (s.see) see(s.see); if (s.cut) setCut(s.cut); if (s.laser) { shine(...s.laser); engine.fit(); } leans = 0; tilt(s.tilt ?? 0); if (s.near) engine.zoom(s.near); if (s.sound) use('knock'); else if (s.tool) use(s.tool); else if (tool === 'knock' || tool === 'ink') use('look'); } return good;
 }
 
 // ---- what is on the bench
@@ -146,6 +146,7 @@ function tell(all = false) {
   // Where many of the same lie side by side, one line stands for all of them.
   const same = i => now.bodies[i]?.name, first = i => i < 1 || same(i - 1) !== same(i);
   now.bodies.forEach((b, i) => { const r = list.children[i]; if (first(i)) { let n = 1; while (same(i + n) === b.name) n++; for (let k = 0; k < n; k++) list.children[i + k].hidden = n > 4 && k > 0 && i + k !== chosen; r.children[1].textContent = n > 4 ? `${b.name} × ${n}` : b.name; } r.setAttribute('aria-pressed', i === chosen); r.children[0].style.background = glow(b.most); r.children[2].textContent = !b.left ? 'melted away' : Math.abs(b.most - b.least) > 8 ? `${whole.format(C(b.least))} to ${degrees(b.most)}` : degrees(b.mean); });
+  const ink = $('[data-tool=ink]'), wet = now.bodies.some(b => b.material === 'water' || b.material === 'ice'); if (ink.hidden === wet) { ink.hidden = !wet; if (!wet && tool === 'ink') use('look'); cover(); }
   facts(); level();
   const slow = now.running && now.speed > now.pace * 1.15 && now.time > 1 && now.pace > 0;
   $('#clock').textContent = clock(now.time); $('#fast output').textContent = slow && now.boxes ? `${times(now.pace)} of ${times(speed)}` : times(speed); $('#legend').children[1].textContent = degrees(now.scale[0]); $('#legend').children[2].textContent = degrees(now.scale[1]);
@@ -167,23 +168,27 @@ function pin() {
 }
 
 // ---- pointer
-const fingers = new Map(); let held = null, travelled = 0, gap = 0, carrying = null;
+const fingers = new Map(); let held = null, travelled = 0, gap = 0, carrying = null, pours = null;
+// How much dye is in the ink, in milligrams in a litre, and how wide a drop of it is, in metres: the first one and those that follow.
+const INK = 600, DROP = .005, STREAM = .003;
 const place = e => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
 view.onpointerdown = e => {
-  view.setPointerCapture(e.pointerId); const p = place(e); fingers.set(e.pointerId, p); if (held === 'move') return; travelled = 0; if (fingers.size > 1) { if (held === 'heat') engine.torch(0, 0, 0); held = 'two'; gap = 0; return; }
-  carrying = e.pointerId; held = e.button === 2 || e.button === 1 || e.shiftKey ? 'shift' : tool === 'move' && engine.grab(...p) ? 'move' : tool === 'heat' && engine.torch(...p, watts) ? 'heat' : 'turn';
+  view.setPointerCapture(e.pointerId); const p = place(e); fingers.set(e.pointerId, p); if (held === 'move') return; travelled = 0; if (fingers.size > 1) { if (held === 'heat') engine.torch(0, 0, 0); pours = null; held = 'two'; gap = 0; return; }
+  carrying = e.pointerId; held = e.button === 2 || e.button === 1 || e.shiftKey ? 'shift' : tool === 'move' && engine.grab(...p) ? 'move' : tool === 'heat' && engine.torch(...p, watts) ? 'heat' : tool === 'ink' && !lasing && engine.ink(...p, DROP, INK) ? 'ink' : 'turn';
+  if (held === 'ink') pours = { p, from: performance.now() + 250 };
 };
 view.onpointermove = e => {
   const p = place(e), was = fingers.get(e.pointerId); if (!was) { if (e.pointerType === 'mouse' && tool !== 'heat') view.classList.toggle('point', engine.over(...p) >= 0); return; }
   const dx = p[0] - was[0], dy = p[1] - was[1], wide = view.clientWidth / view.clientHeight; travelled += Math.hypot(dx * view.clientWidth, dy * view.clientHeight); fingers.set(e.pointerId, p);
   if (held === 'two') { const [a, b] = [...fingers.values()]; if (!b) return; const g = Math.hypot((a[0] - b[0]) * wide, a[1] - b[1]); if (gap) engine.zoom(gap / g); gap = g; engine.shift(dx / 2, dy / 2 / wide); }
-  else if (held === 'turn') engine.turn(dx * 4.5, dy * 3); else if (held === 'shift') engine.shift(dx, dy / wide); else if (held === 'move') { if (e.pointerId === carrying) engine.drag(...p); else engine.lift(-.2 * dy); } else if (held === 'heat') engine.torch(...p, watts);
+  else if (held === 'turn') engine.turn(dx * 4.5, dy * 3); else if (held === 'shift') engine.shift(dx, dy / wide); else if (held === 'move') { if (e.pointerId === carrying) engine.drag(...p); else engine.lift(-.2 * dy); } else if (held === 'heat') engine.torch(...p, watts); else if (held === 'ink' && travelled > 4) pours = { p, from: 0, last: pours?.last ?? pours?.p };
 };
 const up = e => {
   if (!fingers.delete(e.pointerId) || held === 'move' && e.pointerId !== carrying) return; const p = place(e);
   if (held === 'heat') engine.torch(0, 0, 0);
+  pours = null;
   if (held === 'move') { $('#hint').hidden = true; const i = engine.drop_it(); if (i >= 0) { const b = JSON.parse(engine.status()).bodies[i], l = lines(), q = parts(l[b.line]), k = q.w.indexOf('at'), xy = b.at.map(v => String(Math.round(v * 10) / 10)); if (k < 0) q.w.push('at', ...xy); else q.w.splice(k + 1, 2, ...xy); l[b.line] = q.w.join(' '); box.value = l.join('\n'); } }
-  if (travelled < 5 && held !== 'two' && e.type === 'pointerup') { if (lasing) { const i = engine.over(...p); if (i >= 0 && i !== lit.body && ear?.tones[i]?.length) shine(i, Math.min(lit.tone, 0)); } if (tool === 'knock') rap(p); else if (!engine.touch(...p)) $('#pin').hidden = true; tell(); }
+  if (travelled < 5 && held !== 'two' && held !== 'ink' && e.type === 'pointerup') { if (lasing) { const i = engine.over(...p); if (i >= 0 && i !== lit.body && ear?.tones[i]?.length) shine(i, Math.min(lit.tone, 0)); } if (tool === 'knock') rap(p); else if (!engine.touch(...p)) $('#pin').hidden = true; tell(); }
   held = fingers.size ? 'two' : null; gap = 0;
 };
 view.onpointerup = up; view.onpointercancel = up; view.oncontextmenu = e => e.preventDefault();
@@ -244,7 +249,7 @@ async function start() {
   const beat = t => {
     // A bench may need a law that no bench before it did.
     if (made.done < made.all.length) { for (const x of taps) x[0] += 17; waits ||= t; if (!said && t - waits > 400) { said = true; say(['Getting your graphics card ready for this bench', 'The first visit takes longest.']); $('#load').classList.remove('gone'); } if (said) drawn = 0; return requestAnimationFrame(frame); }
-    waits = 0; said = false; if (soon()) for (const x of taps) x[0] += 17; while (taps[0]?.[0] < t) engine.tap(taps.shift()[1]); if (engine.frame()) drawn += 1; if ((hearing || lasing) && ear) { const n = engine.news(); ear.worker.postMessage({ news: n }, [n.buffer]); } if (t - last > 120) { last = t; tell(); const bad = engine.trouble(); if (bad) { console.error(bad); $('#trouble').hidden = false; } if (drawn > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame);
+    waits = 0; said = false; if (soon()) for (const x of taps) x[0] += 17; while (taps[0]?.[0] < t) engine.tap(taps.shift()[1]); if (pours && pours.from < t) { const a = pours.last ?? pours.p, b = pours.p; for (const k of a[0] === b[0] && a[1] === b[1] ? [1] : [1 / 3, 2 / 3, 1]) engine.ink(a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1]), STREAM, INK); pours.last = b; } if (engine.frame()) drawn += 1; if ((hearing || lasing) && ear) { const n = engine.news(); ear.worker.postMessage({ news: n }, [n.buffer]); } if (t - last > 120) { last = t; tell(); const bad = engine.trouble(); if (bad) { console.error(bad); $('#trouble').hidden = false; } if (drawn > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame);
   };
   // A fault in the engine's own program ends it. Without a word the picture would only stand still.
   const frame = t => { try { beat(t); } catch (e) { console.error(e); say(['The bench has stopped. That is a fault in its program, not something you did.']); $('#load').append(make('button', { type: 'button', textContent: 'Load it again', onclick: () => location.reload() })); $('#load').classList.remove('gone'); } };

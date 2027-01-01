@@ -140,8 +140,12 @@ impl Flow {
         const ONCE: usize = 8;
         let Some(d) = self.slow.as_ref().filter(|_| steps > 0) else { return };
         self.lifts = steps.div_ceil(ONCE);
-        let all = d.uniform(&self.pool, steps as f64 / self.lifts as f64 * self.beat, self.beat);
+        let seconds = steps as f64 / self.lifts as f64 * self.beat;
+        let all = d.uniform(&self.pool, seconds, self.beat);
         gpu.queue.write_buffer(&d.uniform[1], 0, bytemuck::bytes_of(&all));
+        if let Some(p) = &self.pull {
+            p.tell(gpu, 0, &self.pool, seconds, self.beat);
+        }
     }
     pub(super) fn rise(&self, p: &FlowPrograms, pass: &mut wgpu::ComputePass, turn: usize) {
         let Some(d) = &self.slow else { return };
@@ -151,6 +155,9 @@ impl Flow {
             pass.set_pipeline(&p.drift.all[k]);
             pass.set_bind_group(0, &d.bound[1][i], &[]);
             pass.dispatch_workgroups(x, y, z);
+        }
+        if let Some(p) = &self.pull {
+            p.run(pass, 0, turn);
         }
     }
     /// Go on for so many seconds in `steps` steps, an even number, while the surface lies still.
@@ -169,6 +176,9 @@ impl Flow {
         let one = seconds / steps as f64;
         let all = Uniform { scale: (one / d.last) as f32, ..d.uniform(&pool, one, beat) };
         d.last = one;
+        if let Some(p) = &self.pull {
+            p.tell(gpu, 1, &pool, one, beat);
+        }
         gpu.queue.write_buffer(&d.uniform[0], 0, bytemuck::bytes_of(&all));
         let n = pool.n.map(|n| n as u32);
         let cubes = n.map(|n| n.div_ceil(4));
@@ -176,22 +186,29 @@ impl Flow {
         let between = [(n[0] + 4).div_ceil(8), (n[1] + 4).div_ceil(8), (n[2] + 2).div_ceil(4)];
         let [sort, carry, aim, off, count, _] = &p.drift.all;
         let mut pass = encoder.begin_compute_pass(&Default::default());
-        let mut run = |p: &wgpu::ComputePipeline, g: &wgpu::BindGroup, [x, y, z]: [u32; 3]| {
+        let run = |pass: &mut wgpu::ComputePass,
+                   p: &wgpu::ComputePipeline,
+                   g: &wgpu::BindGroup,
+                   [x, y, z]: [u32; 3]| {
             pass.set_pipeline(p);
             pass.set_bind_group(0, g, &[]);
             pass.dispatch_workgroups(x, y, z);
         };
-        run(sort, &d.bound[0][turn], cubes);
+        run(&mut pass, sort, &d.bound[0][turn], cubes);
         for i in 0..steps {
-            let all = &d.bound[0][(turn + i) % 2];
-            run(carry, all, cubes);
-            run(aim, all, cubes);
-            for _ in 0..ROUNDS {
-                run(&p.press[0], &d.balance[0], blocks);
-                run(&p.press[1], &d.balance[1], between);
+            let now = (turn + i) % 2;
+            let all = &d.bound[0][now];
+            run(&mut pass, carry, all, cubes);
+            if let Some(p) = &self.pull {
+                p.run(&mut pass, 1, 1 - now);
             }
-            run(off, all, cubes);
-            run(count, all, [1; 3]);
+            run(&mut pass, aim, all, cubes);
+            for _ in 0..ROUNDS {
+                run(&mut pass, &p.press[0], &d.balance[0], blocks);
+                run(&mut pass, &p.press[1], &d.balance[1], between);
+            }
+            run(&mut pass, off, all, cubes);
+            run(&mut pass, count, all, [1; 3]);
         }
     }
 }

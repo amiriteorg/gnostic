@@ -18,6 +18,9 @@ struct Body {
   mid: vec3f, melt: u32,
   // The face that it has where it is or was molten.
   box_: vec3f, bare: u32,
+  // Milligrams of dye in a litre of it. For an inked liquid one more than the layer where its ink begins, and how many cubes
+  // of that lie along one of its own.
+  ink: vec4f,
 }
 const PI = 3.14159265;
 const NONE = 0xffffffffu;

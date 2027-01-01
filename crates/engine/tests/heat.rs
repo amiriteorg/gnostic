@@ -15,6 +15,7 @@ fn body(solid: Solid, material: &'static Material, kelvin: f64) -> Body {
             film: false,
             rough: 0.0,
             edge: 0.0,
+            dyed: 0.0,
         },
         pose: Pose::default(),
         kelvin,

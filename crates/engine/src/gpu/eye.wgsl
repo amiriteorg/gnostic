@@ -20,6 +20,8 @@ struct View {
   // The piece of the bench whose heat is worked out: its corner and the size of its boxes; its first box, how many there
   // are both ways, and whether there is one.
   slab: vec4f, slab_n: vec4u,
+  // Where the dye stands among the surfaces.
+  dye: vec4u,
 }
 @group(0) @binding(0) var<uniform> V: View;
 @group(0) @binding(1) var<storage, read> sides: array<Side>;
@@ -34,6 +36,8 @@ struct View {
 @group(0) @binding(9) var films: texture_3d<f32>;
 // The laser, how bodies move, and what swings in which way: see `Laser` in laser.rs.
 @group(0) @binding(10) var<storage, read> laser: array<vec4f>;
+// Milligrams of dye in a litre of each inked liquid, one above the other.
+@group(0) @binding(11) var inks: texture_3d<f32>;
 
 const WHOLE = false;
 // Whether there is any viewing film. What needs one is left out of the program otherwise: Windows' cards were up to a fifth
@@ -41,6 +45,8 @@ const WHOLE = false;
 override FILM = true;
 // The same for clear liquids.
 override WATER = true;
+// And for dye in them, or in ice.
+override INK = true;
 // Tables of the index: visible every 5 nm from 380 nm, heat every 0.1 µm from 7.5 µm, at 12 temperatures.
 const SEEN = 81u;
 const WARM = 61u;
@@ -66,6 +72,21 @@ fn soaked(p: vec3f) -> u32 {
     if (all(g > vec3f(0.0)) && all(g < vec3f(b.n)) && melted(b, g).x < 0.0) { return i; }
   }
   return NONE;
+}
+// Milligrams of dye in a litre, times the centimetres of a way through an inked liquid on which they are.
+fn tint(b: Body, o: vec3f, d: vec3f, far: f32, r: f32) -> f32 {
+  if (b.ink.y == 0.0) { return 0.0; }
+  let size = vec3f(textureDimensions(inks));
+  let all_ = vec3f(b.n) * b.ink.z;
+  let g = (o - b.lo) / b.step * b.ink.z;
+  let v = d / b.step * b.ink.z;
+  let n = clamp(ceil(far * length(v) / 4.0), 1.0, 24.0);
+  var sum = 0.0;
+  for (var i = 0.0; i < n; i += 1.0) {
+    let c = clamp(g + v * (far * (i + r) / n), vec3f(0.5), all_ - 0.5);
+    sum += textureSampleLevel(inks, soft, vec3f(c.xy, c.z + b.ink.y - 1.0) / size, 0.0).x;
+  }
+  return sum * far / n;
 }
 // The surface's direction. Every real edge is a little round, and that is where it catches the light.
 fn normal(h: Hit) -> vec3f {
@@ -406,6 +427,9 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
   // What all clear liquids do with light.
   var water = Index(vec4f(1.0), vec4f(0.0));
   if (WATER && V.liquid != NONE) { water = index(bodies[V.liquid].bare, um, 293.0); }
+  // And what one milligram of dye in a litre adds.
+  var dye = vec4f(0.0);
+  if (INK) { dye = index(V.dye.x, um, 293.0).k; }
   for (var turn = 0u; turn <= V.bounces; turn++) {
     // Where the way itself ends, what it meets there, and how it goes on.
     var p: vec3f;
@@ -437,7 +461,11 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
       let h = nearest(from_, v, to_.most, select(inside, NONE, aside), wet);
       if (aside && h.body != to_.body) { continue; }
       let deep_ = WATER && wet != NONE && inside == NONE;
-      if (deep_ && !aside) { gain *= exp(-min(4.0e4 * PI * water.k / um * h.t, vec4f(60.0))); }
+      if (deep_ && !aside) {
+        var k = water.k * h.t;
+        if (INK) { k += dye * tint(bodies[wet], o, d, min(h.t, 100.0), roll().x); }
+        gain *= exp(-min(4.0e4 * PI * k / um, vec4f(60.0)));
+      }
       if (h.body == NONE) {
         if (aside) { sum += gain * to_.gain; continue; }
         if (inside != NONE) { return sum; }
@@ -492,6 +520,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
           next_wet = select(h.body, NONE, out);
         } else if (deep_) { ratio = m.n / water.n; }
         if (inside != NONE) {
+          if (INK) { m.k += dye * b.ink.x; }
           let fade = exp(-min(4.0e4 * PI * m.k / um * h.t, vec4f(60.0)));
           let deep = -log(1.0 - roll().x * (1.0 - fade.x) + 1e-9) / max(4.0e4 * PI * m.k.x / um.x, 1e-9);
           let q = o + d * clamp(h.t - deep, 0.0, h.t);

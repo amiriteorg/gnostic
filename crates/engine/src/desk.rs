@@ -10,7 +10,7 @@ use crate::{
     share::{Piece, Shared, Watch, conductance, squeezed},
     thaw::{Thaw, thaws},
     vec::*,
-    world::{Body, ZERO},
+    world::{Body, Drop, ZERO, inked},
 };
 use gnostic_matter::Material;
 use std::sync::{
@@ -197,6 +197,12 @@ struct Thawing {
     /// Metres by which its surface drew back in every picture, and how many pictures it has had its form.
     creeps: f64,
     shown: u32,
+    /// Milligrams of dye that came off it and have not reached the liquid yet; how many do so in a second; how many are due;
+    /// and when the last came off.
+    dye: f64,
+    drips: f64,
+    due: f64,
+    since: f64,
 }
 /// Everything that is worked out on the card, translated for it. That takes most of the time until the first picture.
 pub struct Laws {
@@ -307,6 +313,7 @@ impl Desk {
         };
         me.forget();
         me.fit();
+        me.expect_ink();
         Ok(me)
     }
     fn forget(&mut self) {
@@ -378,6 +385,7 @@ impl Desk {
         self.glow = Glow::new(&self.gpu, &self.glows, &self.world, &self.heater, &self.eye);
         self.forget();
         self.arrange();
+        self.expect_ink();
         Ok(())
     }
     /// Something else covers these shares of the picture's height, at the lower and the upper end.
@@ -565,7 +573,117 @@ impl Desk {
         let through =
             |i: usize| clear >> (i + 1) & 1 == 1 && (self.world.bodies[i].blob.is_some() || self.fast[i]);
         let (first, ..) = point_at(&self.world, o, d, None).filter(|_| self.section.is_none())?;
-        through(first).then(|| point_through(&self.world, o, d, through)).flatten()
+        through(first).then(|| point_through(&self.world, o, d, through, |_, _, _| ())).flatten()
+    }
+    /// Lets a drop of ink fall where the pointer shows water: so many metres wide, with so many milligrams of dye in a litre.
+    /// On the surface it stays there, and through the side of a glass it gets to the middle. `false` if there is no water.
+    pub fn ink(&mut self, x: f64, y: f64, wide: f64, strength: f64) -> bool {
+        let (o, d) = self.ray(x, y);
+        let clear = self.eye.clear()[0];
+        let through =
+            |i: usize| clear >> (i + 1) & 1 == 1 && (self.world.bodies[i].blob.is_some() || self.fast[i]);
+        let mut way = None;
+        if self.section.is_some() {
+            let first = point_at(&self.world, o, d, self.section);
+            way = first.filter(|f| self.world.bodies[f.0].blob.is_some()).map(|(i, p, _)| (i, p, d));
+        } else {
+            point_through(&self.world, o, d, through, |i, p, d| way = way.or(Some((i, p, d))));
+        }
+        let Some((i, p, d)) = way.filter(|w| inked(self.world.bodies[w.0].part.material)) else {
+            return false;
+        };
+        let Some(blob) = &self.world.bodies[i].blob else { return false };
+        // How far it goes on in there.
+        let h = blob.basin.step;
+        let mut far = (1..400).map(|k| 0.5 * h * k as f64).find(|t| *t > h && !blob.holds(mad(p, d, *t)));
+        for b in self.world.bodies.iter().filter(|b| b.blob.is_none() && !b.ghost) {
+            if let Some(m) = b.part.solid.meet(b.pose.inner(p), b.pose.inner_way(d), 1e-5, false) {
+                far = Some(far.unwrap_or(f64::MAX).min(m.t));
+            }
+        }
+        let far = far.unwrap_or(200.0 * h);
+        let r = (0.5 * wide).min(0.5 * far);
+        let falls = self.section.is_none() && blob.slope(p)[2] > 0.7;
+        let t = if falls || self.section.is_some() {
+            r
+        } else {
+            let c = self.camera();
+            let n = sub(c.target, c.eye);
+            let n = unit([n[0], n[1], 1e-9]);
+            dot(sub(mul(add(blob.low, blob.high), 0.5), p), n) / dot(d, n).max(1e-3)
+        };
+        self.drip(i, Drop { at: mad(p, d, t.clamp(r, (far - r).max(r))), wide, strength })
+    }
+    /// A drop of ink in this liquid, just where it says.
+    pub fn drip(&mut self, body: usize, drop: Drop) -> bool {
+        self.colour(&[body]);
+        let Some(ink) = self.melts.iter_mut().find(|m| m.body == body).and_then(|m| m.ink.as_mut()) else {
+            return false;
+        };
+        ink.drops.push(drop);
+        ink.stir();
+        self.done = false;
+        true
+    }
+    /// A browser translates programs in the background, if it hears of them before they are needed.
+    fn expect_ink(&self) {
+        if !self.world.inks.is_empty() || self.world.bodies.iter().any(|b| b.part.dyed > 0.0) {
+            self.open_ink();
+        }
+    }
+    /// Somebody may put ink in something soon.
+    pub fn open_ink(&self) {
+        self.melting.ink(&self.gpu);
+        self.eye.open_ink(&self.gpu);
+    }
+    /// Where the ink in a liquid is: the middle of every cube of it and the milligrams of dye there. Waits, so only for
+    /// programs without a screen.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn dye(&self, body: usize) -> Vec<(V, f64)> {
+        let Some(m) = self.melts.iter().find(|m| m.body == body) else { return vec![] };
+        let (Some(ink), Some(blob)) = (&m.ink, &self.world.bodies[body].blob) else { return vec![] };
+        let (buffer, cube) = ink.now();
+        let Ok(all) = wait_for::<f32>(&self.gpu, buffer) else { return vec![] };
+        let (n, r, b) = (ink.size(), ink.fine, &blob.basin);
+        let spot = |c: usize| [c % n[0], c / n[0] % n[1], c / n[0] / n[1]];
+        let home = |q: [usize; 3]| q[0] / r + b.n[0] * (q[1] / r + b.n[1] * (q[2] / r));
+        let some = all.iter().enumerate().map(|(c, v)| (spot(c), *v));
+        some.filter(|(q, _)| blob.phi[home(*q)] < 0.0 && blob.walls[home(*q)] <= 0.0)
+            .map(|(q, v)| {
+                let at = [0, 1, 2].map(|k| b.lo[k] + (q[k] as f64 + 0.5) * cube);
+                // 1 mg/L is one gram in a cubic metre.
+                (at, v as f64 * cube.powi(3) * 1e3)
+            })
+            .collect()
+    }
+    /// Mean light in every pixel of the last pictures: see [`Eye::light`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn light(&self) -> Result<Vec<[f32; 4]>, String> {
+        self.eye.light(&self.gpu)
+    }
+    /// From now on there may be ink in these, if they are liquids.
+    fn colour(&mut self, bodies: &[usize]) {
+        let mut any = false;
+        for m in self.melts.iter_mut().filter(|m| m.ink.is_none() && bodies.contains(&m.body)) {
+            let b = &self.world.bodies[m.body];
+            if let Some(blob) = &b.blob {
+                m.ink = Some(Ink::new(&self.gpu, &m.flow, blob.basin.lo, b.part.dyed));
+                any = true;
+            }
+        }
+        if !any {
+            return;
+        }
+        let sizes: Vec<_> = self.melts.iter().filter_map(|m| Some(m.ink.as_ref()?.size())).collect();
+        let (atlas, high) = Atlas::fit(&self.gpu, &sizes);
+        let mut layers = vec![[0.0; 2]; self.world.bodies.len()];
+        for (m, high) in self.melts.iter_mut().filter(|m| m.ink.is_some()).zip(high) {
+            let Some(ink) = &mut m.ink else { continue };
+            ink.bind(&self.gpu, self.melting.ink(&self.gpu), &mut m.flow, &atlas, high);
+            layers[m.body] = [1.0 + high as f32, ink.fine as f32];
+        }
+        self.eye.ink(atlas, layers);
+        self.arrange();
     }
     /// Where a place on a body is in the room. What melts takes it along: it stays on the surface.
     pub fn place(&self, s: Spot) -> V {
@@ -1103,6 +1221,28 @@ impl Desk {
         self.heater.point(self.torch);
         self.glow.renew(&self.gpu, &self.world, &self.heater, &self.eye);
         self.arrange();
+        // Whatever is dyed, or has ink in it from the start, or something in it that will give some off.
+        let bodies = &self.world.bodies;
+        let drops = |i: usize| {
+            let blob = bodies[i].blob.as_ref().filter(|_| poured.contains(&i));
+            self.world.inks.iter().filter(move |d| blob.is_some_and(|b| b.holds(d.at)))
+        };
+        let want: Vec<(usize, Vec<Drop>)> = self
+            .melts
+            .iter()
+            .filter(|m| inked(bodies[m.body].part.material))
+            .filter(|m| {
+                m.swims.iter().chain([&m.body]).any(|j| bodies[*j].part.dyed > 0.0)
+                    || drops(m.body).count() > 0
+            })
+            .map(|m| (m.body, drops(m.body).copied().collect()))
+            .collect();
+        self.colour(&want.iter().map(|w| w.0).collect::<Vec<_>>());
+        for (i, drops) in want.into_iter().filter(|w| !w.1.is_empty()) {
+            drops.into_iter().for_each(|d| {
+                self.drip(i, d);
+            });
+        }
         self.moved = true;
     }
     /// How much of a body there is still, and of something that melts away in its own liquid how much less that is than at the
@@ -1147,7 +1287,19 @@ impl Desk {
             let b = &self.world.bodies[i];
             let (shape, edge) = (Thaw::new(&b.part.solid), b.part.edge);
             self.stiff[i] = true;
-            self.thaws[i] = Some(Thawing { shape, into, edge, asks: 0, owes: 0.0, creeps: 0.0, shown: 0 });
+            self.thaws[i] = Some(Thawing {
+                shape,
+                into,
+                edge,
+                asks: 0,
+                owes: 0.0,
+                creeps: 0.0,
+                shown: 0,
+                dye: 0.0,
+                drips: 0.0,
+                due: 0.0,
+                since: self.time - 1.0,
+            });
         }
         let Some(t) = &mut self.thaws[i] else { return };
         t.asks = self.asks[0];
@@ -1167,6 +1319,10 @@ impl Desk {
         // blurred by a few points: by a quarter of the way, then.
         t.creeps = 0.25 * kilograms / m.density / b.part.solid.size()[1] / t.shown.max(4) as f64;
         t.shown = 0;
+        // Its dye goes into the liquid bit by bit until the next time.
+        t.dye += b.part.dyed * 1e3 * kilograms / m.density;
+        t.drips = t.dye / (self.time - t.since).max(0.05);
+        t.since = self.time;
         // It takes room in the liquid, as warm as that is on average; what it is colder comes from what touches it.
         let (mean, of) = (self.now[into].mean, self.world.bodies[into].part.material);
         let owes = t.owes + kilograms * (of.enthalpy(mean).unwrap_or(0.0) - start - latent);
@@ -1194,7 +1350,17 @@ impl Desk {
         let owes = self.chill(into, body, owes);
         self.chill_all(into, owes);
         self.heater.forget(body);
+        let dye = self.thaws[body].as_mut().map_or(0.0, |t| std::mem::take(&mut t.dye));
         let b = &mut self.world.bodies[body];
+        let dye = dye + b.part.dyed * 1e3 * sums[0] / b.part.material.density;
+        if let Some(m) = self.melts.iter_mut().find(|m| m.body == into)
+            && let Some(ink) = m.ink.as_mut().filter(|_| dye > 0.0)
+        {
+            let wide = 3.0 * m.flow.pool.step;
+            let strength = -1e-3 * dye / (std::f64::consts::PI / 6.0 * wide.powi(3));
+            ink.drops.push(Drop { at: b.pose.at, wide, strength });
+            ink.stir();
+        }
         (b.ghost, b.worn) = (true, b.worn + 1);
         b.part.solid = Solid::ball(1e-6);
         self.now[body] = Now { least: mean, most: mean, mean, liquid: 1.0, ..Default::default() };
@@ -1427,8 +1593,47 @@ impl Desk {
     /// The longest step for the currents that warmth sets up in a melt, in seconds, if there are any worth following.
     fn stride(&self, m: &Melt) -> Option<f64> {
         let (b, now) = (&self.world.bodies[m.body], &self.now[m.body]);
-        let blob = b.blob.as_ref().filter(|_| self.warm && m.told.molten > 0.0 && now.most > now.least)?;
+        let inks = m.ink.as_ref().is_some_and(Ink::stirs);
+        let warm = self.warm && m.told.molten > 0.0 && now.most > now.least;
+        let blob = b.blob.as_ref().filter(|_| warm || inks)?;
         m.stride(b.part.material, [now.least, now.most], sub(blob.high, blob.low))
+    }
+    /// Ink goes along with whatever has flowed for so many seconds. Says how many metres, as far as one can see that, and what
+    /// that cost, in boxes of the heater.
+    fn tint(&mut self, flowed: &[f64]) -> [f64; 2] {
+        /// Most of it is not as fast as the fastest.
+        const SEEN: f64 = 0.4;
+        let (mut creep, mut worked) = (0.0f64, 0.0);
+        for (m, seconds) in self.melts.iter_mut().zip(flowed) {
+            if !m.ink.as_ref().is_some_and(|i| *seconds > 0.0 || i.waits()) {
+                continue;
+            }
+            let mut gives = None;
+            let mut most = 0.0;
+            for (i, t) in self.thaws.iter_mut().enumerate().filter_map(|(i, t)| Some((i, t.as_mut()?))) {
+                if t.into == m.body && t.dye > 0.0 && *seconds > 0.0 && !self.world.bodies[i].ghost {
+                    t.due = (t.due + t.drips * seconds).min(t.dye);
+                    if t.due > most {
+                        (gives, most) = (Some(i), t.due);
+                    }
+                }
+            }
+            let gives = gives.map(|i| {
+                let (b, t) = (&self.world.bodies[i], self.thaws[i].as_mut().expect("found above"));
+                t.dye -= t.due;
+                let milligrams = std::mem::take(&mut t.due);
+                Giver { pose: b.pose, lo: b.part.solid.lo, hi: b.part.solid.hi, milligrams }
+            });
+            let drops = m.ink.as_ref().is_some_and(|i| !i.drops.is_empty());
+            let mut e = self.gpu.device.create_command_encoder(&Default::default());
+            let [far, work] = m.tint(&self.gpu, &self.melting, &mut e, *seconds, gives);
+            (creep, worked) = (creep.max(SEEN * far), worked + work);
+            self.gpu.queue.submit([e.finish()]);
+            if drops {
+                creep = creep.max(0.5 * m.flow.pool.step);
+            }
+        }
+        [creep, worked]
     }
     /// Which part of the picture the melts take up that are in motion.
     fn stirring(&self) -> [f32; 4] {
@@ -1438,7 +1643,8 @@ impl Desk {
         let up = cross(right, into);
         let tall = self.window[1] as f64 / self.window[0].max(1) as f64;
         let mut ends = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-        for m in self.melts.iter().filter(|m| self.flowing(m)) {
+        let tints = |m: &Melt| m.ink.is_some() && self.stride(m).is_some();
+        for m in self.melts.iter().filter(|m| self.flowing(m) || tints(m)) {
             let Some(b) = &self.world.bodies[m.body].blob else { continue };
             for k in 0..8 {
                 // It may have gone a little farther than was heard.
@@ -1507,7 +1713,10 @@ impl Desk {
         for (m, _) in self.melts.iter_mut().zip(&dips).filter(|d| *d.1) {
             m.still = 0.0;
         }
-        let flows = self.melts.iter().any(|m| self.flowing(m));
+        let inks = |m: &Melt| m.ink.as_ref().is_some_and(Ink::stirs);
+        let flows = self.melts.iter().any(|m| self.flowing(m) || inks(m));
+        // Seconds that each of them has flowed on.
+        let mut flowed = vec![0.0; self.melts.len()];
         if self.running && real > 0.0 && (self.warm || moves || flows) {
             let mut want = real * self.speed;
             let leave = (1e-3 * NIMBLE).max(PART * real);
@@ -1551,7 +1760,12 @@ impl Desk {
                 worked += work;
                 gone += dt;
             }
-            for ((m, busy), stride) in self.melts.iter_mut().zip(&busy).zip(&strides) {
+            for (((m, busy), stride), flowed) in
+                self.melts.iter_mut().zip(&busy).zip(&strides).zip(&mut flowed)
+            {
+                if *busy || stride.is_some() {
+                    *flowed = gone;
+                }
                 if !busy {
                     if let Some(slow) = m.slow(gone, *stride, gone) {
                         let mut e = self.gpu.device.create_command_encoder(&Default::default());
@@ -1631,6 +1845,7 @@ impl Desk {
             // The liquid makes room for what has moved in it, at just the same times.
             for (i, m) in self.melts.iter_mut().enumerate().filter(|m| busy[m.0] && !m.1.swims.is_empty()) {
                 let seconds = if dips[i] { went } else { gone };
+                flowed[i] = seconds;
                 let lively = dips[i] || m.lively(gone);
                 let mut e = self.gpu.device.create_command_encoder(&Default::default());
                 let ahead = Ahead { seconds, lively, stride: strides[i] };
@@ -1648,6 +1863,8 @@ impl Desk {
                 creep = creep.max(if self.world.bodies[i].ghost { 0.0 } else { t.creeps });
             }
         }
+        let [inks, work] = self.tint(&flowed);
+        worked += work;
         // Where nothing moves and nothing cools time still goes on: what hangs there can be knocked on.
         if self.running && real > 0.0 && !moves {
             if !self.warm && !flows {
@@ -1659,7 +1876,7 @@ impl Desk {
         self.moved |= self.eye.films.develop(&self.gpu, &self.world, self.motion.field.as_ref());
         // The laser does not care for heat.
         let alive = if self.band == Band::Laser { self.swung } else { self.running && !steady && self.warm };
-        let alive = alive || self.moved || creep > 0.0 || self.carry.is_some();
+        let alive = alive || self.moved || creep.max(inks) > 0.0 || self.carry.is_some();
         self.choose(worked);
         // Where nothing changes nobody minds a slower picture, but everybody sees a sharper one.
         let view = (self.yaw, self.pitch, self.far, self.target);
@@ -1685,6 +1902,8 @@ impl Desk {
         // Nor longer than something takes to flow on by a pixel. Around it only its reflections change.
         let pixel = 2.0 * self.far * self.camera().wide / size[0] as f64;
         let brief = (pixel / creep.max(1e-12) * self.samples as f64).clamp(8.0, 1e5);
+        // Ink has soft edges, and would rather be a little late than full of grain.
+        let brief = brief.min((pixel / inks.max(1e-12) * self.samples as f64).max(24.0));
         memory = memory.min(4.0 * brief);
         let f = Frame {
             size,

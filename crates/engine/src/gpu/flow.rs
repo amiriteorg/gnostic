@@ -1,5 +1,5 @@
 //! Melts that flow, on the card: see `flow.wgsl`.
-use super::{DriftPrograms, Gpu, Stride, Wade, WadePrograms, drift::Lid};
+use super::{DriftPrograms, Gpu, Load, Stride, Wade, WadePrograms, drift::Lid};
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::Liquid;
 use std::f64::consts::PI;
@@ -223,6 +223,8 @@ pub struct Flow {
     moves: bool,
     /// How often in the next steps what is warmer gets faster upwards: see [`Self::lift`].
     pub(super) lifts: usize,
+    /// What is inked in it.
+    pub(super) pull: Option<Load>,
     bound: [wgpu::BindGroup; 2],
     balance: [wgpu::BindGroup; 2],
     pub(super) turn: usize,
@@ -287,6 +289,7 @@ impl Flow {
             longer: 1.0,
             moves: false,
             lifts: 0,
+            pull: None,
             bound,
             balance,
             turn: 0,

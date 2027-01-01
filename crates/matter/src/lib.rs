@@ -4,6 +4,7 @@
 //! content, heat conduction, electrical resistance, density, X-ray attenuation, stiffness and hardness. Colour, gloss, glow,
 //! how well it radiates heat, how it looks to a heat camera and how it bounces are computed from those numbers and are never
 //! entered by hand.
+mod dye;
 mod light;
 mod magnet;
 mod optics;
@@ -11,6 +12,7 @@ mod oxide;
 mod ring;
 mod table;
 
+pub use dye::*;
 pub use light::*;
 pub use magnet::*;
 pub use optics::*;

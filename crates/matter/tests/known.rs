@@ -347,3 +347,16 @@ fn heat_takes_magnetism_away() {
     let neo = Material::find("neodymium").unwrap().hard().unwrap();
     assert!((neo.remanence(393.15) / 1.144 - 1.0).abs() < 1e-3 && neo.remanence(600.0) == 0.0);
 }
+/// Methylene blue takes the red out of light and leaves the blue. Through a centimetre of water with one milligram of it in a
+/// litre come six tenths of the deepest red that it takes, and all but a hundredth of blue.
+#[test]
+fn a_dye_takes_the_red() {
+    let d = Dye::blue();
+    let through = |um: f64| (-0.01 * d.fades(um)).exp();
+    assert!((through(0.664) - 0.59).abs() < 0.02, "{}", through(0.664));
+    assert!(through(0.45) > 0.985 && through(0.45) < 1.0, "{}", through(0.45));
+    let most =
+        (380..780).max_by(|a, b| d.fades(*a as f64 * 1e-3).total_cmp(&d.fades(*b as f64 * 1e-3))).unwrap();
+    assert!((660..672).contains(&most), "{most} nm");
+    assert!(d.fades(0.2) == 0.0 && d.fades(10.0) == 0.0);
+}

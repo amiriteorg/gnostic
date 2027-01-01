@@ -249,6 +249,14 @@ impl Engine {
     pub fn rap(&mut self, x: f64, y: f64) -> i32 {
         self.desk.rap(x, y).map_or(-1, |i| i as i32)
     }
+    /// Ink will be wanted: see [`Desk::open_ink`].
+    pub fn open_ink(&self) {
+        self.desk.open_ink();
+    }
+    /// A drop of ink where the pointer shows water: so many metres wide, with so many milligrams in a litre.
+    pub fn ink(&mut self, x: f64, y: f64, wide: f64, strength: f64) -> bool {
+        self.desk.ink(x, y, wide, strength)
+    }
     /// Knock on a body from above.
     pub fn tap(&mut self, body: usize) {
         self.desk.tap(body);

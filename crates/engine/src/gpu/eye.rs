@@ -1,5 +1,5 @@
 //! Instruments on the card: an eye behind a lens, a heat camera and X-rays, all looking at the same bodies.
-use super::{Drift, Fetch, Films, Gpu, Heater, Laser, Slab, Swings};
+use super::{Atlas, Drift, Fetch, Films, Gpu, Heater, Laser, Slab, Swings};
 use crate::{
     MOST, World,
     blob::Blob,
@@ -9,7 +9,7 @@ use crate::{
     world::Body,
 };
 use bytemuck::{Pod, Zeroable};
-use gnostic_matter::{Material, daylight, observer, planck};
+use gnostic_matter::{Dye, Material, daylight, observer, planck};
 use std::sync::OnceLock;
 
 /// Lengths on the card are centimetres.
@@ -86,6 +86,7 @@ struct ViewData {
     liquid: u32,
     hurry: u32,
     slab: Slab,
+    dye: [u32; 4],
 }
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
@@ -126,6 +127,7 @@ struct BodyData {
     melt: u32,
     span: [f32; 3],
     bare: u32,
+    ink: [f32; 4],
 }
 #[repr(C)]
 #[derive(Clone, Copy, Default, PartialEq, Pod, Zeroable)]
@@ -272,9 +274,10 @@ impl Section {
 
 /// What draws, translated for this card.
 pub struct EyePrograms {
-    /// The plain one, and those for viewing films, for clear liquids and for both, which are made when they are needed.
+    /// The plain one, and those for viewing films, for clear liquids, for both, for ink in liquids, and for that and films,
+    /// which are made when they are needed.
     look: wgpu::ComputePipeline,
-    looks: [OnceLock<wgpu::ComputePipeline>; 3],
+    looks: [OnceLock<wgpu::ComputePipeline>; 5],
     eye: wgpu::ShaderModule,
     expose: wgpu::ComputePipeline,
     /// Made when somebody switches the laser on.
@@ -296,8 +299,13 @@ pub struct Eye {
     optic: wgpu::Buffer,
     /// What magnetic viewing films show.
     pub films: Films,
-    /// Whether anything here is or may become a clear liquid.
+    /// Whether anything here is or may become a clear liquid, and whether something is dyed.
     water: bool,
+    dyed: bool,
+    /// Ink in liquids, one above the other, and for every body that has some one more than the layer where its begins, and
+    /// how many cubes of it lie along one of the liquid's.
+    inks: Option<Atlas>,
+    layers: Vec<[f32; 2]>,
     /// Which bodies light goes through, and which heat, one bit for each; the lowest is the bench's.
     clear: [u32; 2],
     /// What the laser lights, how that moves as a whole, and what swings.
@@ -351,6 +359,9 @@ impl Eye {
             optic: optics(gpu, w),
             films: Films::new(gpu, w),
             water: watery(w),
+            dyed: dyed(w),
+            inks: None,
+            layers: vec![],
             clear: [0; 2],
             swings: Swings::default(),
             drifts: vec![],
@@ -385,7 +396,16 @@ impl Eye {
     }
     /// Ask for the program with films as soon as there is one: a browser translates it in the background.
     fn prepare(&self, gpu: &Gpu) {
-        self.programs.look(gpu, self.films.any(), self.water);
+        self.programs.look(gpu, self.films.any(), self.water, self.dyed);
+    }
+    /// Ink will be wanted.
+    pub fn open_ink(&self, gpu: &Gpu) {
+        self.programs.look(gpu, self.films.any(), self.water, true);
+    }
+    /// From now on this is the ink in the bodies; `layers` has one more than where its begins for every body that has some,
+    /// and how much finer it is.
+    pub fn ink(&mut self, inks: Atlas, layers: Vec<[f32; 2]>) {
+        (self.inks, self.layers) = (Some(inks), layers);
     }
     /// The laser will be wanted.
     pub fn warm_up(&self, gpu: &Gpu) {
@@ -396,6 +416,7 @@ impl Eye {
         self.optic = optics(gpu, w);
         self.films = Films::new(gpu, w);
         self.water = watery(w);
+        (self.dyed, self.inks, self.layers) = (dyed(w), None, vec![]);
         (self.swings, self.drifts) = (Swings::default(), vec![]);
         self.laser.forget();
         self.wide = w.extent().1;
@@ -465,6 +486,10 @@ impl Eye {
                 xray: (b.part.material.xray(kev) / CM) as f32,
                 ..Default::default()
             };
+            d.ink[0] = b.part.dyed as f32;
+            if let Some([layer, fine]) = self.layers.get(i) {
+                (d.ink[1], d.ink[2]) = (*layer, *fine);
+            }
             if b.part.film {
                 d.lo = f3(mul(s.lo, CM));
             }
@@ -634,6 +659,7 @@ impl Eye {
             })
         };
         let p = &self.programs;
+        let inks = self.inks.as_ref().unwrap_or(&heater.atlas);
         let look = gpu.bind(
             &p.look_group,
             &[
@@ -644,6 +670,7 @@ impl Eye {
                     wgpu::BindingResource::Sampler(&heater.atlas.soft),
                     wgpu::BindingResource::TextureView(&self.films.view),
                     self.laser.room.as_entire_binding(),
+                    wgpu::BindingResource::TextureView(&inks.view),
                 ],
             ]
             .concat(),
@@ -672,7 +699,7 @@ impl Eye {
         let program = match f.band {
             Band::Xray(_) => &p.expose,
             Band::Laser => p.shine(gpu),
-            _ => p.look(gpu, self.films.any(), self.water),
+            _ => p.look(gpu, self.films.any(), self.water, self.dyed || self.inks.is_some()),
         };
         go(program, &look, tiles);
         go(&p.blend, &blend, tiles);
@@ -819,6 +846,10 @@ fn watery(w: &World) -> bool {
         .iter()
         .any(|b| !b.part.material.metal && b.part.skin.is_none() && b.part.material.wets().is_some())
 }
+/// Whether there is dye in here from the start.
+fn dyed(w: &World) -> bool {
+    !w.inks.is_empty() || w.bodies.iter().any(|b| b.part.dyed > 0.0)
+}
 /// The cosines of the angles at which a melt meets what it lies on, in one number: creeping on, drawing back.
 fn lean(b: &Blob) -> u32 {
     let [back, on] = b.lean.map(|c| (c * 32767.0).round() as i16 as u16 as u32);
@@ -851,6 +882,15 @@ fn optics(gpu: &Gpu, w: &World) -> wgpu::Buffer {
             }));
         }
     }
+    // As if it were one more surface: what one milligram of dye in a litre adds to the index.
+    for _ in 0..LEVELS {
+        for i in 0..SEEN + WARM {
+            let um = 0.38 + 0.005 * i as f64;
+            let k =
+                if i < SEEN { Dye::blue().fades(um) * um * 1e-6 / (4.0 * std::f64::consts::PI) } else { 0.0 };
+            optic.push([0.0, k as f32]);
+        }
+    }
     for i in 0..SEEN {
         let nm = 380.0 + 5.0 * i as f64;
         let [x, y, z] = observer(nm);
@@ -867,6 +907,7 @@ fn base(w: &World) -> ViewData {
         liquid: u32::MAX,
         bench: room.bench as f32,
         bare: u32::from(w.bare),
+        dye: [faces(w).len() as u32, 0, 0, 0],
         lamp: room.lamps.map(|l| Lamp {
             mid: f3(mul(l.mid, CM)),
             area: (l.area() * CM * CM) as f32,
@@ -924,11 +965,12 @@ impl EyePrograms {
     pub fn shine(&self, gpu: &Gpu) -> &wgpu::ComputePipeline {
         self.shine.get_or_init(|| gpu.program(&self.look_group, &self.eye, "shine"))
     }
-    fn look(&self, gpu: &Gpu, film: bool, water: bool) -> &wgpu::ComputePipeline {
-        let Some(which) = (usize::from(film) + 2 * usize::from(water)).checked_sub(1) else {
+    fn look(&self, gpu: &Gpu, film: bool, water: bool, ink: bool) -> &wgpu::ComputePipeline {
+        let (water, high) = (water || ink, 2 * usize::from(water || ink) + 2 * usize::from(ink));
+        let Some(which) = (usize::from(film) + high).checked_sub(1) else {
             return &self.look;
         };
-        let with = [("FILM", f64::from(film)), ("WATER", f64::from(water))];
+        let with = [("FILM", f64::from(film)), ("WATER", f64::from(water)), ("INK", f64::from(ink))];
         self.looks[which].get_or_init(|| gpu.program_with(&self.look_group, &self.eye, "look", &with))
     }
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
@@ -937,7 +979,7 @@ impl EyePrograms {
         let develop = gpu.shader("develop", include_str!("develop.wgsl"));
         let halo = gpu.shader("halo", include_str!("halo.wgsl"));
         let paint = gpu.shader("paint", include_str!("paint.wgsl"));
-        let look_group = gpu.group("urrrrwwtstr", At::COMPUTE);
+        let look_group = gpu.group("urrrrwwtstrt", At::COMPUTE);
         let blend_group = gpu.group("urrrrwwwru", At::COMPUTE);
         let halo_group = gpu.group("urw", At::COMPUTE);
         let paint_group = gpu.group("urrrr", At::FRAGMENT);
@@ -947,7 +989,7 @@ impl EyePrograms {
             immediate_size: 0,
         });
         Self {
-            look: gpu.program_with(&look_group, &eye, "look", &[("FILM", 0.0), ("WATER", 0.0)]),
+            look: gpu.program_with(&look_group, &eye, "look", &[("FILM", 0.0), ("WATER", 0.0), ("INK", 0.0)]),
             looks: Default::default(),
             expose: gpu.program(&look_group, &eye, "expose"),
             shine: OnceLock::new(),
@@ -1018,8 +1060,15 @@ pub fn point_at(w: &World, o: V, d: V, section: Option<Section>) -> Option<(usiz
     best
 }
 /// What is seen through clear bodies, `through` says which: the body, the place on it in its own coordinates, and in the
-/// room. Light bends on its way there, so that things under water are not where they seem to be.
-pub fn point_through(w: &World, o: V, d: V, through: impl Fn(usize) -> bool) -> Option<(usize, V, V)> {
+/// room. Light bends on its way there, so that things under water are not where they seem to be. `wets` is told every time
+/// that the way goes on in a liquid: in which, from where, and in which direction.
+pub fn point_through(
+    w: &World,
+    o: V,
+    d: V,
+    through: impl Fn(usize) -> bool,
+    mut wets: impl FnMut(usize, V, V),
+) -> Option<(usize, V, V)> {
     let index =
         |i: Option<usize>| i.map_or(1.0, |i| w.bodies[i].part.face().index(0.55, w.bodies[i].kelvin).n);
     let liquid = |p: V| {
@@ -1073,6 +1122,9 @@ pub fn point_through(w: &World, o: V, d: V, through: impl Fn(usize) -> bool) -> 
         }
         d = unit(add(mul(d, e), mul(n, rest.sqrt() - e * c)));
         (o, inside, wet) = (p, next, soaked);
+        if let (None, Some(i)) = (inside, wet) {
+            wets(i, o, d);
+        }
     }
     None
 }

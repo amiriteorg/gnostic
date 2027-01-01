@@ -1,6 +1,6 @@
 //! The card's pictures against exact answers, and against a slow tracer that shares nothing with it but the shapes, the
 //! measured indices and the room: double precision, one wavelength at a time, never looking for a lamp on purpose.
-use gnostic_engine::{World, gpu::*, magnet::Field, motion::Motion, room::*, vec::*};
+use gnostic_engine::{World, desk::Desk, gpu::*, magnet::Field, motion::Motion, room::*, vec::*};
 use gnostic_matter::*;
 use std::{
     f64::consts::{PI, TAU},
@@ -107,7 +107,7 @@ fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: 
     let mut sum = 0.0;
     let mut inside: Option<usize> = None;
     for _ in 0..40 {
-        let floor = if d[2] < 0.0 && inside.is_none() { -o[2] / d[2] } else { f64::MAX };
+        let floor = if d[2] < 0.0 && inside.is_none() && !w.bare { -o[2] / d[2] } else { f64::MAX };
         let lamp = room
             .lamps
             .iter()
@@ -209,7 +209,7 @@ fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: 
             let mut ratio = x.n;
             if inside.is_some() {
                 n = mul(n, -1.0);
-                gain *= (-4.0 * PI * x.k / (um * 1e-6) * t).exp();
+                gain *= (-4.0 * PI * x.k / (um * 1e-6) * t - Dye::blue().fades(um) * b.part.dyed * t).exp();
                 ratio = 1.0 / x.n;
             }
             let c = dot(n, v);
@@ -258,8 +258,14 @@ fn slow(w: &World, c: &Camera, [wide, high]: [usize; 2], samples: usize) -> Vec<
                                 into,
                                 add(mul(right, p * c.wide), mul(up, q * c.wide * high as f64 / wide as f64)),
                             ));
+                            // The lens sees sharply what is as far away as its target.
+                            let (r, a) = (c.lens * dice.roll().sqrt(), TAU * dice.roll());
+                            let off = add(mul(right, r * a.cos()), mul(up, r * a.sin()));
+                            let sharp = mad(c.eye, d, len(sub(c.target, c.eye)) / dot(d, into));
+                            let o = add(c.eye, off);
+                            let d = unit(sub(sharp, o));
                             let um = 0.38 + 0.4 * (i as f64 + dice.roll()) / samples as f64;
-                            sum += trace(w, &room, still.field.as_ref(), c.eye, d, um, &mut dice)
+                            sum += trace(w, &room, still.field.as_ref(), o, d, um, &mut dice)
                                 * observer(um * 1e3)[1];
                         }
                         sum * 0.4 * LUMENS / samples as f64
@@ -430,12 +436,16 @@ fn compare(gpu: &Gpu, name: &str, text: &str, samples: usize) {
     let a = slow(&w, &c, SIZE, samples);
     let took = began.elapsed().as_secs_f64();
     let b = quick(gpu, &w, &c, SIZE, 4096, Band::Light);
+    weigh(name, &a, &b, took, 0.02);
+}
+/// `b` by `a`: in patches it may be off by this share, and by half of it on the whole.
+fn weigh(name: &str, a: &[f64], b: &[f64], took: f64, far: f64) {
     let patch = |v: &[f64], x: usize, y: usize| {
         (0..64).map(|i| v[(y * 8 + i / 8) * SIZE[0] + x * 8 + i % 8]).sum::<f64>() / 64.0
     };
     let miss: Vec<f64> = (0..SIZE[0] / 8 * (SIZE[1] / 8))
         .map(|i| (i % (SIZE[0] / 8), i / (SIZE[0] / 8)))
-        .map(|(x, y)| patch(&b, x, y) / patch(&a, x, y) - 1.0)
+        .map(|(x, y)| patch(b, x, y) / patch(a, x, y) - 1.0)
         .collect();
     let whole = b.iter().sum::<f64>() / a.iter().sum::<f64>() - 1.0;
     let rms = (miss.iter().map(|m| m * m).sum::<f64>() / miss.len() as f64).sqrt();
@@ -446,7 +456,7 @@ fn compare(gpu: &Gpu, name: &str, text: &str, samples: usize) {
         rms * 100.0,
         worst * 100.0
     );
-    assert!(whole.abs() < 0.01 && rms < 0.02, "{name}: {miss:.3?}");
+    assert!(whole.abs() < 0.5 * far && rms < far, "{name}: {miss:.3?}");
 }
 #[test]
 fn metals_match_the_slow_tracer() {
@@ -530,4 +540,48 @@ fn glass_matches_the_slow_tracer() {
         "light 800 lux\nball 20 mm silica glass at -14 0\nprism 18 x 26 mm window glass at 16 4 turn 20\ncube 9 mm diamond at 4 -20 turn 10",
         3000,
     );
+}
+/// Ice with methylene blue in it: every colour fades on its way through as it was measured to.
+#[test]
+fn dyed_ice_matches_the_slow_tracer() {
+    let Some((_one, gpu)) = card() else { return };
+    compare(
+        &gpu,
+        "dyed ice",
+        "light 800 lux\nball 20 mm ice -5 C dyed 8 at -14 0\ncube 15 mm ice -5 C dyed 60 at 12 4 turn 20",
+        3000,
+    );
+}
+/// The same for water, which has no formula but cubes, and its ink others again.
+#[test]
+fn inked_water_matches_the_slow_tracer() {
+    let Some((_one, gpu)) = card() else { return };
+    for strength in [0.0, 15.0] {
+        let text = format!("light 800 lux\nfloating\nball 20 mm water dyed {strength}");
+        let mut d = Desk::new(gpu.clone(), wgpu::TextureFormat::Rgba8Unorm, &text).unwrap();
+        let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d { width: SIZE[0] as u32, height: SIZE[1] as u32, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        d.beat = Some(1.0 / 60.0);
+        let mut n = 0;
+        while d.stage().2 < 3000.0 && n < 20_000 {
+            // Long enough for it to get its cubes.
+            d.running = d.time < 0.1;
+            if d.ready() {
+                d.frame(&view, SIZE.map(|v| v as u32));
+                n += 1;
+            }
+        }
+        let b: Vec<f64> = d.light().unwrap().iter().map(|l| l[1] as f64).collect();
+        let a = slow(&World::read(&text).unwrap(), &d.camera(), SIZE, 3000);
+        weigh("inked water", &a, &b, 0.0, 0.03);
+    }
 }

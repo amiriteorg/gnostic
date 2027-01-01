@@ -42,6 +42,8 @@ pub struct Part {
     pub rough: f64,
     /// Radius of its edges in metres.
     pub edge: f64,
+    /// Milligrams of dye in a litre of it: see [`gnostic_matter::Dye`].
+    pub dyed: f64,
 }
 impl Part {
     /// What meets the light.
@@ -83,9 +85,25 @@ pub struct Body {
     pub ghost: bool,
 }
 
+/// A ball of inked water, in metres and milligrams of dye in a litre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drop {
+    pub at: V,
+    pub wide: f64,
+    pub strength: f64,
+}
+/// Whether the dye that there is here colours it.
+pub fn inked(m: &Material) -> bool {
+    matches!(m.id.as_str(), "water" | "ice")
+}
+/// More dye than that in a litre of water would fall out of it again.
+pub const DARKEST: f64 = 20_000.0;
+
 #[derive(Clone, Debug)]
 pub struct World {
     pub bodies: Vec<Body>,
+    /// Drops of ink in its water at the start.
+    pub inks: Vec<Drop>,
     /// Temperature of the room: its walls, its bench and its air.
     pub room: f64,
     /// `false` for a vacuum.
@@ -104,6 +122,7 @@ impl Default for World {
     fn default() -> Self {
         Self {
             bodies: vec![],
+            inks: vec![],
             room: ZERO + 20.0,
             air: true,
             lux: 600.0,
@@ -170,6 +189,15 @@ impl<'a> Words<'a> {
             return Err("a size must be more than nothing".into());
         }
         Ok(out.into_iter().map(|v| v * unit).collect())
+    }
+    /// Milligrams of dye in a litre.
+    fn dye(&mut self) -> Result<f64, String> {
+        let n = self.need("milligrams of dye in a litre")?;
+        self.at += usize::from(self.peek() == Some("mg/L"));
+        if !(0.0..=DARKEST).contains(&n) {
+            return Err(format!("from 0 to {DARKEST} mg of dye stay dissolved in a litre"));
+        }
+        Ok(n)
     }
     fn material(&mut self) -> Result<&'static Material, String> {
         let first = self.next().ok_or("a body needs a material")?;
@@ -319,6 +347,7 @@ impl World {
                         return Err(told("light between 0 and 200000 lux".into()));
                     }
                 }
+                "ink" => world.inks.push(Self::ink(&mut w).map_err(told)?),
                 kind => {
                     let mut b = Self::body(kind, &mut w, world.room).map_err(told)?;
                     b.line = i;
@@ -354,6 +383,23 @@ impl World {
         let mid = mul(add(lo, hi), 0.5);
         (mid, balls.iter().map(|b| len(sub(b.0, mid)) + b.1).fold(0.0, f64::max))
     }
+    /// Such as `ink 6 mm 500 mg/L at 0 0 40`.
+    fn ink(w: &mut Words) -> Result<Drop, String> {
+        let &[wide] = &w.lengths()?[..] else { return Err("a drop has one size".into()) };
+        let strength = w.dye()?;
+        let mut at = [0.0; 3];
+        match w.next() {
+            Some("at") => (),
+            _ => return Err("where is the drop? Say at and three numbers in mm".into()),
+        }
+        for v in &mut at {
+            *v = w.need("three numbers")? * 1e-3;
+        }
+        match w.next() {
+            Some(word) => Err(format!("“{word}” means nothing here")),
+            None => Ok(Drop { at, wide, strength }),
+        }
+    }
     fn body(kind: &str, w: &mut Words, room: f64) -> Result<Body, String> {
         let solid = solid(kind, w)?.ok_or_else(|| {
             format!(
@@ -371,6 +417,7 @@ impl World {
             film: false,
             rough: 0.12,
             edge: 0.03 * least,
+            dyed: 0.0,
         };
         if !material.metal {
             part.rough = 0.0;
@@ -452,6 +499,12 @@ impl World {
                     }
                     // Its foil is clear plastic, and light treats that much like glass.
                     (part.film, part.skin) = (true, Material::find("glass"));
+                }
+                "dyed" => {
+                    part.dyed = w.dye()?;
+                    if !inked(material) {
+                        return Err(format!("this dye colours water and ice, not {}", material.name));
+                    }
                 }
                 "edge" => part.edge = w.need("millimetres")?.clamp(0.0, 1e3 * least) * 1e-3,
                 "hold" => {

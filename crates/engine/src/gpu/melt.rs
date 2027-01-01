@@ -1,5 +1,7 @@
 //! Bodies that melt, on the card: their flow, and how it hangs together with their heat. See `melt.wgsl`.
-use super::{Fetch, Floats, Flow, FlowPrograms, Gpu, Heater, Pool, STEPS, Stride, Told, Wade};
+use super::{
+    Fetch, Floats, Flow, FlowPrograms, Giver, Gpu, Heater, Ink, InkPrograms, Pool, STEPS, Stride, Told, Wade,
+};
 use crate::{
     blob::{Basin, Blob, MEETS},
     shape::Solid,
@@ -8,6 +10,7 @@ use crate::{
 };
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::Material;
+use std::sync::{Arc, OnceLock};
 
 /// Seconds after something in it got another form for which a melt may still look as if it stirred.
 const GRACE: f64 = 0.3;
@@ -44,15 +47,21 @@ pub struct MeltPrograms {
     tally: wgpu::ComputePipeline,
     even_out: wgpu::ComputePipeline,
     write: wgpu::ComputePipeline,
+    /// Made when somebody puts ink in something.
+    ink: Arc<OnceLock<InkPrograms>>,
 }
 impl MeltPrograms {
+    pub fn ink(&self, gpu: &Gpu) -> &InkPrograms {
+        self.ink.get_or_init(|| InkPrograms::new(gpu))
+    }
     pub fn new(gpu: &Gpu) -> Self {
         let layout = gpu.group("urwwwwwrro", wgpu::ShaderStages::COMPUTE);
         let shader = gpu.shader("melt", include_str!("melt.wgsl"));
         let [weigh_old, pour, weigh, tally, even_out, write] =
             ["weigh_old", "pour", "weigh", "tally", "even_out", "put_back"]
                 .map(|n| gpu.program(&layout, &shader, n));
-        Self { flow: FlowPrograms::new(gpu), layout, weigh_old, pour, weigh, tally, even_out, write }
+        let ink = Arc::default();
+        Self { flow: FlowPrograms::new(gpu), layout, weigh_old, pour, weigh, tally, even_out, write, ink }
     }
 }
 /// All melts in one picture that the instruments look into: how far every place is from the surface in cubes, how molten
@@ -133,6 +142,8 @@ pub struct Melt {
     pub idle: f64,
     /// Bodies that move about in it.
     pub swims: Vec<usize>,
+    /// What shows how it flows.
+    pub ink: Option<Ink>,
     /// Seconds in a step if nothing is in a hurry; how long one was that the news is about; and how fast it was then, in m/s.
     usual: f64,
     asked: f64,
@@ -280,6 +291,7 @@ impl Melt {
             late: 0.0,
             idle: 0.0,
             swims: vec![],
+            ink: None,
             usual: beat,
             asked: beat,
             quick: 0.0,
@@ -378,8 +390,29 @@ impl Melt {
         let spreads = m.conductivity(mean)? / (l.density * m.heat_capacity(mean)?);
         let wide = size.into_iter().fold(f64::MAX, f64::min);
         let lifts = self.flow.lifts(heats);
-        (lifts * wide.powi(3) * l.density > WEAK * l.viscosity * spreads)
+        (self.ink.as_ref().is_some_and(Ink::stirs)
+            || lifts * wide.powi(3) * l.density > WEAK * l.viscosity * spreads)
             .then(|| self.flow.stride(heats, self.quick))
+    }
+    /// What is inked in it goes along for so many seconds, which have gone by in the flow already; `gives` is what gives
+    /// off some. Says how far the fastest went, in metres, and what that cost, in boxes of the heater.
+    pub fn tint(
+        &mut self,
+        gpu: &Gpu,
+        p: &MeltPrograms,
+        encoder: &mut wgpu::CommandEncoder,
+        seconds: f64,
+        gives: Option<Giver>,
+    ) -> [f64; 2] {
+        /// What is heard is some pictures old.
+        const SPARE: f64 = 1.5;
+        let Some(ink) = &mut self.ink else { return [0.0; 2] };
+        let pool = self.flow.pool;
+        let fast = SPARE * self.quick * self.flow.beat / self.flow.longer / pool.step;
+        let times = ink.run(gpu, p.ink(gpu), &mut self.flow, encoder, seconds, fast, gives);
+        ink.calm(seconds, self.quick);
+        let cubes: usize = ink.size().iter().product();
+        [self.quick * seconds, cubes as f64 * (times + 1) as f64]
     }
     /// These bodies move about in it from now on. `still` says how deep each cube lies in what never moves.
     pub fn wades(
