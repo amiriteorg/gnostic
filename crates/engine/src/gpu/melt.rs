@@ -18,7 +18,8 @@ struct Uniform {
     step: f32,
     base: u32,
     high: u32,
-    p: [u32; 2],
+    lies: u32,
+    p: u32,
     rows: [[f32; 4]; 3],
     old_n: [u32; 3],
     old_first: u32,
@@ -105,6 +106,16 @@ pub struct Melt {
     pub surface: Fetch,
     pub news: Fetch,
     pub told: Told,
+    /// Metres per second at which what is solid sinks because it melts from below, or 0.
+    pub sinks: f64,
+    /// Share of its speed that the film under it takes from it in one second when it slides.
+    pub drags: f64,
+    /// Whether it went on since its form was asked for.
+    pub fresh: bool,
+    /// Seconds since it went anywhere.
+    pub still: f64,
+    /// The form that it has kept since then.
+    rest: Vec<f32>,
     /// Seconds that the flow is behind.
     pub late: f64,
 }
@@ -163,7 +174,8 @@ impl Melt {
             step: g.step as f32,
             base: u32::from(g.floor),
             high: 0,
-            p: [0; 2],
+            lies: 0,
+            p: 0,
             rows,
             old_n,
             old_first,
@@ -172,9 +184,17 @@ impl Melt {
             n: g.n,
             step: g.step,
             liquid: m.liquid(m.melts().unwrap_or(0.0)).expect("a known melt"),
-            solid: m.density,
+            solid: m.frozen(),
+            cast: m.density,
             gravity: w.gravity,
-            angles: MEETS,
+            speed: {
+                // As far as it falls, and what is liquid from the start falls into itself unless it is held together.
+                let liquid = !g.cup && m.melts().is_some_and(|t| b.kelvin > t);
+                let from = if liquid { blob.high[2] } else { blob.low[2] };
+                let falls = if g.floor { w.gravity * (from - blob.ground()).max(0.0) } else { 0.0 };
+                (dot(b.speed, b.speed) + 2.0 * falls).sqrt()
+            },
+            angles: m.wets().unwrap_or(MEETS),
             floor: g.floor,
             held: b.fixed,
         };
@@ -183,7 +203,11 @@ impl Melt {
         let v = b.speed;
         let speed = v.map(|v| (v * beat / g.step).clamp(-0.6, 0.6) as f32);
         let speed = vec![[speed[0], speed[1], speed[2], 1.0]; g.cubes()];
-        let flow = Flow::new(gpu, &p.flow, pool, &blob.phi, &speed, &blob.walls);
+        let mut flow = Flow::new(gpu, &p.flow, pool, &blob.phi, &speed, &blob.walls);
+        if g.cup {
+            // What stands in it takes up its room, and the melt stands higher for it.
+            flow.fill(gpu, kilograms / pool.solid / g.step.powi(3));
+        }
         use wgpu::BufferUsages as U;
         Self {
             body,
@@ -196,6 +220,11 @@ impl Melt {
             surface: Fetch::new(gpu, flow.surface().size()),
             news: Fetch::new(gpu, 4 * super::flow::TOLD as u64),
             told: Told::default(),
+            sinks: 0.0,
+            drags: 0.0,
+            fresh: true,
+            still: 0.0,
+            rest: vec![],
             late: 0.0,
             flow,
         }
@@ -222,6 +251,13 @@ impl Melt {
             let picture = wgpu::BindingResource::TextureView(&heater.atlas.view);
             gpu.bind(&p.layout, &[&all[..], &[picture]].concat())
         }));
+    }
+    /// Whether what is still solid lies on something and presses out what melts under it.
+    pub fn lies(&mut self, gpu: &Gpu, yes: bool) {
+        if self.data.lies != u32::from(yes) {
+            self.data.lies = u32::from(yes);
+            gpu.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&self.data));
+        }
     }
     fn pass(&self, encoder: &mut wgpu::CommandEncoder, list: &[(&wgpu::ComputePipeline, [u32; 3])]) {
         let Some(bound) = &self.bound else { return };
@@ -252,6 +288,7 @@ impl Melt {
     }
     /// Some steps of the flow, with the heat that the heater has worked out in between.
     pub fn run(&mut self, p: &MeltPrograms, encoder: &mut wgpu::CommandEncoder, steps: usize) {
+        self.fresh = true;
         let all = self.cubes();
         self.pass(encoder, &[(&p.weigh, all)]);
         self.flow.run(&p.flow, encoder, steps, 1);
@@ -260,6 +297,26 @@ impl Melt {
     /// How far the surface of the melt or its solid piece goes on average in one step, in cubes, as last heard.
     pub fn stir(&self) -> f64 {
         self.told.waves.max(len(self.told.piece))
+    }
+    /// The same without what only trembles.
+    pub fn creep(&self) -> f64 {
+        if self.still < 0.3 { self.stir() } else { 0.0 }
+    }
+    /// Hears a new form. What only trembles around the same place, by less than anyone could see, is at rest.
+    pub fn settle(&mut self, phi: &[f32], walls: &[f32]) {
+        const FAR: f32 = 0.2;
+        let (mut sum, mut all, mut far) = (0.0f64, 0u32, self.rest.len() != phi.len());
+        if !far {
+            for c in (0..phi.len()).filter(|c| walls[*c] <= 0.0 && phi[*c].abs() < 0.8) {
+                let d = (phi[c] - self.rest[c]).abs();
+                far |= d > FAR;
+                sum += d as f64;
+                all += 1;
+            }
+        }
+        if far || sum > 0.02 * all as f64 {
+            (self.still, self.rest) = (0.0, phi.to_vec());
+        }
     }
     /// What one step costs, in boxes of the heater.
     pub fn work(&self) -> f64 {

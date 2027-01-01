@@ -17,7 +17,11 @@ struct Pool {
   // 1 if the lowest layer stands on the bench, 2 if something holds the solid piece.
   base: u32,
   // Share of its speed that what flows along the bench or another wall loses to it in one step.
-  rub: f32, p0: u32, p1: u32,
+  rub: f32,
+  // Something solid that lies on the ground and melts from below comes down by this many cubes per step, as long as a layer
+  // of cubes is molten under it; 0 lets it fall as it likes. The film under it takes this share of its speed along the ground
+  // in every step.
+  sinks: f32, drags: f32,
 }
 @group(0) @binding(0) var<uniform> P: Pool;
 @group(0) @binding(1) var<storage, read> was: array<f32>;
@@ -72,13 +76,19 @@ const DEBT = 41u;
 
 // How much the slope of the distance may change from cube to cube next to the floor.
 const BEND = 1.0;
-const EDGE = 44u;
+// Heat of the cubes right above the lowest molten ones under something solid, and how many; and what the film under it
+// carries, as the speed that this gives it in one step.
+const LAYER = 44u;
+const COLUMNS = 45u;
+const CARRY = 46u;
+const EDGE = 48u;
 
 
 const BAND = 4.5;
 // Waves only two cubes long are more than the grid can follow. Without these they grow; longer ones hardly notice.
 const CALM = 0.02;
-const CALMS = 0.015;
+// The surface needs far less: together with the swing of such waves in a thin top layer more of it makes them grow.
+const CALMS = 0.004;
 const X = vec3i(1, 0, 0);
 const Y = vec3i(0, 1, 0);
 const Z = vec3i(0, 0, 1);
@@ -164,10 +174,13 @@ fn distance_again(low: vec3f, high: vec3f, here: f32, solid: bool) -> f32 {
   let side = select(-1.0, 1.0, here > 0.0);
   if (any(low * side < vec3f(0.0)) || any(high * side < vec3f(0.0))) {
     if (solid) { return 0.0; }
-    // Next to the surface: only the slope is set right, so that the surface stays where it is. In a thin film the values
-    // on both sides say nothing about it, but the steepest one does (Russo and Smereka).
-    var slope = 0.5 * length(high - low);
-    if (slope < 0.6) { slope = max(length(max(abs(high - here), abs(here - low))), 0.3); }
+    // Next to the surface: only the slope is set right, so that the surface stays where it is. For that both places on its
+    // two sides have to go by the same slope, the one between them. Where nothing lies between, the slope at the place itself
+    // counts.
+    let there = select(vec3f(0.0), abs(here - low), low * side < vec3f(0.0));
+    let beyond_ = select(vec3f(0.0), abs(high - here), high * side < vec3f(0.0));
+    let over = max(there, beyond_);
+    let slope = max(length(select(0.5 * (high - low), over, over > vec3f(0.0))), 0.3);
     return 0.05 * (here / slope - here);
   }
   // From where the distance comes.
@@ -229,6 +242,7 @@ fn move_on(@builtin(global_invocation_id) id: vec3u) {
   // Walls follow in the next pass.
   if (work[c].w > 0.0) { work[c].x = here; phi[c] = here; goes[c] = vec4f(0.0, 0.0, 0.0, 1.0); return; }
   let fixed = stays();
+  work[c].x = 0.0;
   var border = 0.0;
   if (here < 0.0) {
     for (var k = 0; k < 6; k++) {
@@ -255,7 +269,17 @@ fn move_on(@builtin(global_invocation_id) id: vec3u) {
     far[0][k] = velocity(q - 2 * axis(k));
     far[1][k] = velocity(q + 2 * axis(k));
   }
-  let mid = 0.5 * (v + vec3f(near[1][0].x, near[1][1].y, near[1][2].z));
+  let next_ = vec3f(near[1][0].x, near[1][1].y, near[1][2].z);
+  var mid = 0.5 * (v + next_);
+  // Just outside the surface goes along with it at once: what follows it later pushes every wave a little. On the way from
+  // the last face of the liquid to there, half a cube, the speed changes by what the liquid spreads sideways.
+  if (here > 0.0) {
+    let wide = next_ - v;
+    let spread = 0.5 * vec3f(wide.y + wide.z, wide.z + wide.x, wide.x + wide.y);
+    let low = behind < vec3f(0.0);
+    let one = low != (ahead < vec3f(0.0));
+    mid = select(mid, select(next_ + spread, v - spread, low), one);
+  }
   let behind2 = vec3f(old(q - 2 * X), old(q - 2 * Y), old(q - 2 * Z));
   let ahead2 = vec3f(old(q + 2 * X), old(q + 2 * Y), old(q + 2 * Z));
   var next = here;
@@ -270,7 +294,22 @@ fn move_on(@builtin(global_invocation_id) id: vec3u) {
     for (var k = 0; k < 3; k++) {
       melt = melt && min(min(near[0][k].w, near[1][k].w), min(far[0][k].w, far[1][k].w)) >= 0.5;
     }
-    if (melt) { next -= CALMS * dot(behind2 + ahead2 - 4.0 * (behind + ahead) + 6.0 * here, vec3f(1.0)); }
+    // Nor does it follow the kinks that go on through an edge of something else: that would make melt out of nothing there.
+    if (melt) {
+      // Only along the surface: across it the distance lags a little where it was dry, and to smooth that out moves the
+      // surface, which fed the waves.
+      let lean = 0.5 * (ahead - behind);
+      let along = 1.0 - lean * lean / max(dot(lean, lean), 1e-6);
+      for (var k = 0; k < 3; k++) {
+        let a = axis(k);
+        let free = vec4<bool>(work[at(within(q - 2 * a))].w <= 0.0, work[at(within(q - a))].w <= 0.0, work[at(within(q + a))].w <= 0.0, work[at(within(q + 2 * a))].w <= 0.0);
+        // How it bends one cube behind, here and one ahead. What one place gives the other has to get.
+        let one = select(0.0, behind2[k] - 2.0 * behind[k] + here, free.x && free.y);
+        let two = select(0.0, behind[k] - 2.0 * here + ahead[k], free.y && free.z);
+        let three = select(0.0, here - 2.0 * ahead[k] + ahead2[k], free.z && free.w);
+        next -= CALMS * along[k] * (one - 2.0 * two + three);
+      }
+    }
   } else {
     next += distance_again(behind, ahead, here, true);
   }
@@ -362,33 +401,30 @@ fn move_on(@builtin(global_invocation_id) id: vec3u) {
       }
       let floors = select(0.0, 1.0, a < 2 && q.z == 0 && (P.base & 1u) != 0u);
       u[a] -= min(P.rub * (walls + floors), 1.0) * v[a];
-      // The edge clings to it, as hard as the angles for creeping on and drawing back are apart. On the bench `may` does this.
-      let far = 0.5 * (here + behind[a]);
-      if (walls > 0.0 && abs(far) < 1.5) {
-        let grip = 0.5 * abs(P.back - P.on) * P.pull * walls * (1.0 + cos(PI * far / 1.5)) / 3.0;
-        u[a] = sign(u[a]) * max(abs(u[a]) - grip, 0.0);
-      }
       if (a == 2) {
         let solid = here < 0.0 && own.w < 0.5 && behind.z < 0.0 && near[0][2].w < 0.5;
-        u[a] -= P.weight * select(1.0, 1.0 + P.heavy, solid);
+        // The weight comes in the next pass, by the new surface.
+        work[c].x = -P.weight * select(1.0, 1.0 + P.heavy, solid);
       }
       if (!fixed && (stiff_before(c) || stiff_before(at(within(q - axis(a)))))) {
-        u[a] += press[P.count + 3u * c + u32(a)] + told(OUTSIDE + u32(a));
+        u[a] += press[P.count + 3u * c + u32(a)] + told(OUTSIDE + u32(a)) + select(0.0, told(CARRY), a == 2);
       }
     } else {
       // Beyond the surface the speed goes on as it is on the surface.
       var change = 0.0;
       for (var k = 0; k < 3; k++) {
         let o = out[k];
-        change -= 0.45 * select(o * (near[1][k][a] - v[a]), o * (v[a] - near[0][k][a]), o > 0.0);
+        change -= select(o * (near[1][k][a] - v[a]), o * (v[a] - near[0][k][a]), o > 0.0);
       }
+      change /= max(abs(out.x) + abs(out.y) + abs(out.z), 0.5);
       u[a] = v[a] + change;
+      if (a == 2) { work[c].x = -P.weight; }
     }
     if (a < 2) {
       let ways = may(q, here) & may(q - axis(a), behind[a]);
       if (!select(ways.y, ways.x, u[a] * (here - behind[a]) > 0.0)) { u[a] = 0.0; }
     }
-    if (wall_before(q - axis(a), fixed)) { u[a] = 0.0; }
+    if (wall_before(q - axis(a), fixed)) { u[a] = 0.0; if (a == 2) { work[c].x = 0.0; } }
   }
   goes[c] = vec4f(u[0], u[1], u[2], sound(heat, 1.0));
 }
@@ -408,6 +444,47 @@ fn between(p: vec3f) -> f32 {
   let y = vec2f(mix(mix(v[0], v[1], t.x), mix(v[2], v[3], t.x), t.y), mix(mix(v[4], v[5], t.x), mix(v[6], v[7], t.x), t.y));
   return mix(y.x, y.y, t.z);
 }
+fn walled(q: vec3i) -> bool { return !outside(q) && work[at(q)].w > 0.0; }
+// What the pressure gave the speed of a face in the last step.
+fn pushed(c: u32, e: u32) -> f32 {
+  let wet = vec2<bool>(was[c] < 0.0, was[e] < 0.0);
+  if (all(wet)) { return press[e] - press[c]; }
+  if (!any(wet)) { return 0.0; }
+  let i = select(e, c, wet.x);
+  let o = select(c, e, wet.x);
+  let t = clamp(was[i] / (was[i] - was[o]), 0.02, 1.0);
+  return select(1.0, -1.0, wet.x) * (press[i] - P.pull * mix(work[i].z, work[o].z, t)) / t;
+}
+// The edge clings to a wall, as hard as the angles for creeping on and for drawing back are apart: what is too weak to move
+// it does not. The pressure has to know of that, so it comes before it, against what the last step says is going to push. On
+// the bench `may` does the same.
+fn clings(q: vec3i, c: u32) {
+  if (P.back == P.on || abs(phi[c]) > 2.5 || goes[c].w < 0.5) { return; }
+  let next_ = vec3f(vec3<bool>(walled(q - X) || walled(q + X), walled(q - Y) || walled(q + Y), walled(q - Z) || walled(q + Z)));
+  if (all(next_ == vec3f(0.0))) { return; }
+  let sides = next_.yzx + next_.zxy;
+  var v = goes[c].xyz;
+  for (var k = 0; k < 3; k++) {
+    let o = q - axis(k);
+    let e = at(within(o));
+    let far = 0.5 * (phi[c] + phi[e]);
+    if (dot(sides, vec3f(axis(k))) == 0.0 || outside(o) || work[e].w > 0.0 || goes[e].w < 0.5 || abs(far) >= 1.5) { continue; }
+    // It pulls across the edge, so each face gets its part of it by which way the edge runs: the same everywhere would hold
+    // more where the edge runs aslant, and drops would get corners. A little is left for all, which calms the surface.
+    let ahead = was[c] - was[e];
+    var way = ahead * ahead;
+    for (var j = 0; j < 3; j++) {
+      if (j == k || dot(next_, vec3f(axis(j))) > 0.0) { continue; }
+      let r = 0.25 * (old(q + axis(j)) - old(q - axis(j)) + old(o + axis(j)) - old(o - axis(j)));
+      way += r * r;
+    }
+    let part = max(abs(ahead) / sqrt(max(way, 1e-6)), 0.3);
+    let grip = 0.5 * abs(P.back - P.on) * P.pull * dot(sides, vec3f(axis(k))) * smoothstep(1.5, 1.0, abs(far)) * part;
+    let goes_on = dot(v, vec3f(axis(k))) + pushed(c, e) + select(0.0, work[c].x, k == 2);
+    v -= clamp(goes_on, -grip, grip) * vec3f(axis(k));
+  }
+  goes[c] = vec4f(v, goes[c].w);
+}
 // Inside something else the distance goes on as below the floor. A pass of its own, so that it is as new as what the melt
 // next to it does: coming one step late it would feed every swing of the melt.
 @compute @workgroup_size(4, 4, 4)
@@ -416,11 +493,24 @@ fn in_walls(@builtin(global_invocation_id) id: vec3u) {
   let q = vec3i(id);
   let c = at(q);
   let deep = work[c].w;
-  if (deep <= 0.0) { return; }
+  if (deep <= 0.0) { clings(q, c); return; }
   phi[c] = BAND + 3.0;
   if (deep > 3.5) { return; }
   var g: vec3f;
-  for (var k = 0; k < 3; k++) { g[k] = 0.5 * (work[at(within(q + axis(k)))].w - work[at(within(q - axis(k)))].w); }
+  for (var k = 0; k < 3; k++) { g += 0.5 * (work[at(within(q + axis(k)))].w - work[at(within(q - axis(k)))].w) * vec3f(axis(k)); }
+  // Under an edge two faces are as near. The dry one counts: a sharp edge holds a melt back, and what goes on through the
+  // edge from the wet one would come out beside it and draw the melt there.
+  if (length(g) < 0.85) {
+    var most = -1e9;
+    var way = vec3f(0.0);
+    for (var k = 0; k < 3; k++) {
+      if (abs(g[k]) < 0.2) { continue; }
+      let to_ = i32(sign(g[k])) * axis(k);
+      let there = just_now(q - to_);
+      if (work[at(within(q - to_))].w <= 0.0 && there > most) { most = there; way = vec3f(to_); }
+    }
+    if (most > -1e9) { g = way; }
+  }
   let l = abs(g);
   let all_ = l.x + l.y + l.z;
   if (all_ < 1e-3) { return; }
@@ -430,8 +520,15 @@ fn in_walls(@builtin(global_invocation_id) id: vec3u) {
   // how it bends feeds every swing of the melt.
   let n = normalize(g);
   let from_ = vec3f(q) - n * (deep + 0.5);
-  let lean = between(from_ - n) - between(from_);
-  phi[c] = min((sum - clamp(lean, P.on, P.back) * length(g)) / all_, BAND + 3.0);
+  let one = between(from_);
+  let two = between(from_ - n);
+  let three = between(from_ - 2.0 * n);
+  let bent = clamp(2.0 * two - one - three, -BEND, BEND);
+  var before = 0.0;
+  for (var k = 0; k < 3; k++) { before += l[k] * old(q - i32(sign(g[k])) * axis(k)); }
+  let lean_was = (before - work[c].x * all_) / length(g);
+  let lean = mix(lean_was, clamp(two - one + bent, P.on, P.back), 0.02);
+  phi[c] = clamp((sum - clamp(lean, P.on, P.back) * length(g)) / all_, -1e3, BAND + 3.0);
 }
 
 // How far a stiff cube is from where it is stuck.
@@ -463,6 +560,9 @@ fn bend(@builtin(global_invocation_id) id: vec3u) {
   if (any(id >= P.n)) { return; }
   let q = vec3i(id);
   let c = at(q);
+  // Weight and pressure have to know the same surface. A cube that was dry before this step and got only the pressure gave
+  // the melt a kick, and a level surface right at the middles of the cubes never came to rest.
+  if (work[c].w <= 0.0 && q.z > 0 && min(phi[c], phi[at(q - Z)]) < 0.0) { goes[c].z += work[c].x; }
   atomicStore(&chain[c], links(q, c));
   if (abs(phi[c]) > 2.0) { return; }
   let f = phi[c];
@@ -654,6 +754,14 @@ fn turn(@builtin(global_invocation_id) id: vec3u) {
       if (!outside(o) && stiff(at(o)) && stuck(at(o))) { atomicAdd(&note[STANDS], 1u); break; }
     }
   }
+  if (P.sinks > 0.0 && here < 0.0 && q.z > 0) {
+    let foot = at(q - Z);
+    let ground_ = select(work[at(q - 2 * Z * select(0, 1, q.z > 1))].w > 0.0, (P.base & 1u) != 0u, q.z == 1);
+    if (ground_ && phi[foot] < 0.0 && work[foot].w <= 0.0 && (solid || (!outside(q + Z) && stiff(at(q + Z))))) {
+      atomicAdd(&note[LAYER], u32(clamp(heat, 0.0, 1.0) * PARTS));
+      atomicAdd(&note[COLUMNS], 1u);
+    }
+  }
   let f = filled(q);
   if (f.x > 0.0) {
     atomicAdd(&note[FULL], u32(f.x * FINE));
@@ -698,7 +806,21 @@ fn count() {
     let still = stands || mass == 0.0;
     // A crumb is not thrown about by what is not known better than to one cube. What pulls comes in before the pressure is
     // balanced again: added here, it would press melt out of a thin film that has nowhere to go.
-    tell(PIECE + k, select(clamp(told(PIECE + k) + drift / max(mass, 8.0), -0.6, 0.6), 0.0, still));
+    var next = clamp(told(PIECE + k) + drift / max(mass, 8.0), -0.6, 0.6);
+    if (k < 2u) { next /= 1.0 + P.drags; }
+    if (k == 2u) {
+      let columns = f32(taken(COLUMNS));
+      let layer = f32(taken(LAYER)) / PARTS / max(columns, 1.0);
+      var carry = 0.0;
+      if (columns > 0.0 && !still) {
+        // Faster if more of it is molten, and slower if less.
+        let falls = -P.sinks * min(2.0 * layer, 3.0);
+        carry = clamp(told(CARRY) + 0.3 * (falls - next), 0.0, 0.1);
+        next = max(next, falls);
+      }
+      tell(CARRY, carry);
+    }
+    tell(PIECE + k, select(next, 0.0, still));
     let debt = told(DEBT + k) + force - told(OUTSIDE + k) * max(mass, 8.0);
     tell(DEBT + k, select(debt, 0.0, still));
     tell(OUTSIDE + k, select((force + clamp(debt, -most, most)) / max(mass, 8.0), 0.0, still));

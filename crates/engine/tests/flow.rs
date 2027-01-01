@@ -90,7 +90,9 @@ fn a_drop_of_aluminium_swings_as_lamb_worked_out() {
             step,
             liquid,
             solid: liquid.density,
+            cast: liquid.density,
             gravity: 0.0,
+            speed: 0.0,
             angles: [90.0; 2],
             floor: false,
             held: false,
@@ -184,7 +186,9 @@ fn a_melted_cube_comes_to_rest_as_young_and_laplace_say() {
             step,
             liquid,
             solid: liquid.density,
+            cast: liquid.density,
             gravity: 9.81,
+            speed: 0.0,
             angles: [angle; 2],
             floor: true,
             held: false,
@@ -243,7 +247,9 @@ fn what_is_still_solid_falls_and_stands_as_one_piece() {
         step,
         liquid,
         solid: liquid.density,
+        cast: liquid.density,
         gravity: 9.81,
+        speed: 0.0,
         angles: [130.0; 2],
         floor: true,
         held: false,
@@ -284,7 +290,9 @@ fn a_solid_piece_sinks_into_its_own_melt() {
         step,
         liquid,
         solid: m.density,
+        cast: m.density,
         gravity: 9.81,
+        speed: 0.0,
         angles: [115.0, 140.0],
         floor: true,
         held: false,
@@ -341,7 +349,9 @@ fn a_floating_drop_cannot_push_itself() {
         step,
         liquid,
         solid: liquid.density,
+        cast: liquid.density,
         gravity: 0.0,
+        speed: 0.0,
         angles: [90.0; 2],
         floor: false,
         held: false,
@@ -435,7 +445,9 @@ fn a_melt_in_a_cup_meets_its_wall_as_young_and_laplace_say() {
             step,
             liquid,
             solid: liquid.density,
+            cast: liquid.density,
             gravity: 9.81,
+            speed: 0.0,
             angles: [angle; 2],
             floor: true,
             held: false,
@@ -484,7 +496,9 @@ fn a_melt_in_a_cup_comes_to_rest() {
         step,
         liquid,
         solid: liquid.density,
+        cast: liquid.density,
         gravity: 9.81,
+        speed: 0.0,
         angles: [115.0, 140.0],
         floor: true,
         held: false,
@@ -517,6 +531,199 @@ fn a_melt_in_a_cup_comes_to_rest() {
     assert!((last.filled / full - 1.0).abs() < 0.03, "{:.0} cubes of {full:.0}", last.filled);
 }
 
+/// Water in a glass comes to rest at any height, also where its flat surface lies right in the middles of a layer of cubes.
+#[test]
+fn a_level_surface_lies_still_at_any_height() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let p = FlowPrograms::new(&gpu);
+    let liquid = Material::find("water").unwrap().liquid(293.15).unwrap();
+    let step = 1.6e-3;
+    let n = [32, 32, 16];
+    let (places, walls) = cup(n, step, 22.0e-3, 1.6e-3);
+    let mid = 16.0 * step;
+    let clings = [0.0, 0.2, 0.35, 0.45, 0.5, 0.55, 0.65, 0.8].map(|part| (part, [25.0, 55.0]));
+    // Where the wall does not hold it, a level surface right at the middles of the cubes is the hardest to calm.
+    let free = [0.45, 0.5, 0.52].map(|part| (part, [90.0; 2]));
+    for (part, angles) in clings.into_iter().chain(free) {
+        let pool = Pool {
+            n,
+            step,
+            liquid,
+            solid: liquid.density,
+            cast: liquid.density,
+            gravity: 9.81,
+            speed: 0.0,
+            angles,
+            floor: true,
+            held: true,
+        };
+        let top = (9.0 + part) * step;
+        // It begins a little aslant and sways.
+        let phi: Vec<f32> =
+            places.iter().map(|q| ((q[2] - top - 0.03 * (q[0] - mid)) / step) as f32).collect();
+        let mut f = Flow::new(&gpu, &p, pool, &phi, &vec![[0.0, 0.0, 0.0, 1.0]; phi.len()], &walls);
+        go(&gpu, &p, &mut f, 4000);
+        let forms: Vec<Vec<f32>> = (0..12)
+            .map(|_| {
+                go(&gpu, &p, &mut f, 25);
+                wait_for(&gpu, f.surface()).unwrap()
+            })
+            .collect();
+        // How far the surface still goes up and down.
+        let near = (0..phi.len()).filter(|c| walls[*c] <= 0.0 && forms[0][*c].abs() < 0.8);
+        let spans: Vec<f32> = near
+            .map(|c| {
+                let all = forms.iter().map(|p| p[c]);
+                all.clone().fold(f32::MIN, f32::max) - all.fold(f32::MAX, f32::min)
+            })
+            .collect();
+        let mean = spans.iter().sum::<f32>() / spans.len() as f32;
+        println!(
+            "{angles:?}, {part:.2} of a cube higher: goes {mean:.4} cubes up and down; {:?}",
+            told(&gpu, &f)
+        );
+        assert!(mean < 0.02, "at {part} it still goes {mean} cubes up and down");
+    }
+}
+
+/// Water on a metal block. Poured, it creeps on until its edge meets the block at no more than 55°, and there it stays: also
+/// right beside the edge of the block, which draws nothing. A puddle that is flatter, but not as flat as 25°, does not move.
+#[test]
+fn an_edge_clings_between_its_two_angles() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let p = FlowPrograms::new(&gpu);
+    let liquid = Material::find("water").unwrap().liquid(293.15).unwrap();
+    let step = 0.75e-3;
+    let n = [88, 88, 12];
+    let wide = 32.0;
+    // How deep a cube lies in the block, which is 64 cubes wide and 4 high.
+    let mid = 44.0;
+    let places: Vec<[f64; 3]> = (0..n.iter().product())
+        .map(|i| [i % n[0], i / n[0] % n[1], i / n[0] / n[1]].map(|v| v as f64 + 0.5))
+        .collect();
+    let walls: Vec<f32> =
+        places.iter().map(|q| -block(*q, [mid, mid, 0.0], [wide, wide, 4.0]) as f32).collect();
+    let pool = Pool {
+        n,
+        step,
+        liquid,
+        solid: liquid.density,
+        cast: liquid.density,
+        gravity: 9.81,
+        speed: 0.0,
+        angles: [25.0, 55.0],
+        floor: true,
+        held: false,
+    };
+    // Cubes of the lowest layer that are wet, at first and later on; and how many lie beside the block.
+    let covers = |r: f64, high: f64, aside: f64| {
+        let phi: Vec<f32> = places
+            .iter()
+            .map(|q| {
+                let far = (q[0] - mid - aside).hypot(q[1] - mid) - r / step;
+                far.max(q[2] - 4.0 - high / step).max(4.0 - q[2]) as f32
+            })
+            .collect();
+        let mut f = Flow::new(&gpu, &p, pool, &phi, &vec![[0.0, 0.0, 0.0, 1.0]; phi.len()], &walls);
+        let layer = n[0] * n[1];
+        [0, 3000, 3000].map(|steps| {
+            go(&gpu, &p, &mut f, steps);
+            let phi: Vec<f32> = wait_for(&gpu, f.surface()).unwrap();
+            let wet = |c: &usize| walls[*c] <= 0.0 && phi[*c] < 0.0;
+            let on = (4 * layer..5 * layer).filter(wet).count() as f64;
+            (on, (0..4 * layer).filter(wet).count())
+        })
+    };
+    // In the lowest layer it is as wide as half a cube above the ground.
+    let paper = |r: f64, high: f64, angle: f64| {
+        let foot =
+            at_rest(PI * r * r * high, &liquid, 9.81, angle)[2] / step - 0.5 / angle.to_radians().tan();
+        PI * foot * foot
+    };
+    let (r, high) = (20e-3, 1.6e-3);
+    let [first, then, last] = covers(r, high, 0.0);
+    println!(
+        "flat: {} cubes, then {}, {}; 55° {:.0}, 25° {:.0}",
+        first.0,
+        then.0,
+        last.0,
+        paper(r, high, 55.0),
+        paper(r, high, 25.0)
+    );
+    assert!((last.0 / first.0 - 1.0).abs() < 0.05 && last.1 == 0, "{first:?} became {last:?}");
+
+    let (r, high) = (13e-3, 2.4e-3);
+    let most = paper(r, high, 55.0);
+    for aside in [0.0, 10.0] {
+        let [first, then, last] = covers(r, high, aside);
+        println!("poured {aside} aside: {} cubes, then {}, {}; 55° {most:.0}", first.0, then.0, last.0);
+        assert!((0.88..1.05).contains(&(last.0 / most)), "{} cubes instead of {most:.0}", last.0);
+        assert!((last.0 / then.0 - 1.0).abs() < 0.03, "it creeps on: {then:?}, {last:?}");
+        assert!(last.1 == 0, "{} cubes hang over the edge", last.1);
+    }
+}
+
+/// A drop of water that falls onto a block has a round edge afterwards, though the grid is not round.
+#[test]
+fn a_drop_lands_and_stays_round() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let p = FlowPrograms::new(&gpu);
+    let liquid = Material::find("water").unwrap().liquid(293.15).unwrap();
+    let step = 0.2e-3;
+    let n = [64, 64, 28];
+    let mid = 32.0;
+    let places: Vec<[f64; 3]> = (0..n.iter().product())
+        .map(|i| [i % n[0], i / n[0] % n[1], i / n[0] / n[1]].map(|v| v as f64 + 0.5))
+        .collect();
+    let walls: Vec<f32> =
+        places.iter().map(|q| -block(*q, [mid, mid, 0.0], [30.0, 30.0, 4.0]) as f32).collect();
+    let pool = Pool {
+        n,
+        step,
+        liquid,
+        solid: liquid.density,
+        cast: liquid.density,
+        gravity: 9.81,
+        speed: 0.37,
+        angles: [25.0, 55.0],
+        floor: true,
+        held: false,
+    };
+    let phi: Vec<f32> =
+        places.iter().map(|q| ((q[0] - mid).hypot(q[1] - mid).hypot(q[2] - 15.0) - 10.0) as f32).collect();
+    let falls = (-pool.speed * pool.beat() / step) as f32;
+    let mut f = Flow::new(&gpu, &p, pool, &phi, &vec![[0.0, 0.0, falls, 1.0]; phi.len()], &walls);
+    go(&gpu, &p, &mut f, (0.3 / pool.beat()) as usize);
+    let phi: Vec<f32> = wait_for(&gpu, f.surface()).unwrap();
+    // How far the edge is from the middle in 32 directions, in the lowest layer.
+    let at = |x: f64, y: f64| {
+        let (i, j) = ((x - 0.5).floor(), (y - 0.5).floor());
+        let (s, t) = (x - 0.5 - i, y - 0.5 - j);
+        let v = |a: f64, b: f64| phi[(i + a) as usize + n[0] * ((j + b) as usize + n[1] * 4)] as f64;
+        (v(0.0, 0.0) * (1.0 - s) + v(1.0, 0.0) * s) * (1.0 - t)
+            + (v(0.0, 1.0) * (1.0 - s) + v(1.0, 1.0) * s) * t
+    };
+    let edge: Vec<f64> = (0..32)
+        .map(|k| {
+            let (s, c) = (PI * k as f64 / 16.0).sin_cos();
+            (0..290).map(|r| 0.1 * r as f64).find(|r| at(mid + r * c, mid + r * s) >= 0.0).unwrap()
+        })
+        .collect();
+    let mean = edge.iter().sum::<f64>() / 32.0;
+    let off = (edge.iter().map(|r| (r / mean - 1.0).powi(2)).sum::<f64>() / 32.0).sqrt();
+    println!("its edge is {mean:.1} cubes from the middle, {:.1} % off a circle: {edge:.1?}", 100.0 * off);
+    assert!(off < 0.025);
+}
+
 /// A melt that is equally warm all over washes around in a cup: it stays so, also in the cubes along the wall that empty and
 /// fill again.
 #[test]
@@ -532,7 +739,9 @@ fn a_wall_does_not_change_how_warm_a_melt_is() {
         step,
         liquid,
         solid: liquid.density,
+        cast: liquid.density,
         gravity: 9.81,
+        speed: 0.0,
         angles: [115.0, 140.0],
         floor: true,
         held: false,
@@ -581,7 +790,9 @@ fn a_block_stands_on_a_thin_film_of_its_melt() {
                 step,
                 liquid,
                 solid: m.density,
+                cast: m.density,
                 gravity: 9.81,
+                speed: 0.0,
                 angles: [115.0, 140.0],
                 floor: true,
                 held: false,

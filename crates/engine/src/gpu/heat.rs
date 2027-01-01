@@ -40,7 +40,9 @@ struct Stage {
     /// Kelvin where the oxide comes off, and nanometres that air makes of a bare surface at once; none for what gets no oxide.
     melts: f32,
     first_film: f32,
-    p: [f32; 2],
+    /// J/kg where melting begins, and one over the heat of fusion, for what melts and gets no oxide.
+    begins: f32,
+    fuses: f32,
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -127,15 +129,16 @@ impl Heater {
         let (mut cells, mut content, mut laws, mut state) = (vec![], vec![], vec![], vec![]);
         let bench = !w.bare;
         let list = w.bodies.iter().map(Some).chain(bench.then_some(None));
+        let mut grids = Grid::all(&w.bodies, boxes).into_iter();
         let fields: Vec<Option<Field>> = list
-            .enumerate()
-            .map(|(i, b)| {
+            .map(|b| {
                 let m = b.map_or(Material::stone(), |b| b.part.material);
+                let grid = grids.next();
                 if !m.conducts() {
                     return None;
                 }
                 let (grid, law) = match b {
-                    Some(b) => (Grid::new(b, boxes[i]), Law::new(b, w)),
+                    Some(b) => (grid.expect("one for each"), Law::new(b, w)),
                     None => (slab(w), Law::stone(w)),
                 };
                 let kelvin = b.map_or(w.room, |b| b.kelvin);
@@ -195,6 +198,8 @@ impl Heater {
                         .and_then(|b| b.part.grows())
                         .filter(|_| w.air)
                         .map_or(0.0, |o| o.first as f32),
+                    begins: m.fusion().map_or(0.0, |f| f[0] as f32),
+                    fuses: m.fusion().map_or(0.0, |f| (1.0 / f[1]) as f32),
                     ..Zeroable::zeroed()
                 };
                 debug_assert!(law.kelvin.len() == CONTENTS && law.flow.len() == STEPS);
@@ -335,18 +340,34 @@ impl Heater {
             let at = t.boxes.map(find);
             // As warm air and most metals conduct; only the length of a safe step depends on this.
             let warm = room.max(900.0);
-            let g =
-                conductance(t, [warm; 2], at.map(|(_, f)| f.law.conducts(room).max(f.law.conducts(warm))));
+            let most = at.map(|(_, f)| f.law.conducts(room).max(f.law.conducts(warm)));
+            let mut g = conductance(t, [warm; 2], most);
+            for i in (0..2).filter(|i| t.films[*i] > 0.0) {
+                let mut k = [t.melts[i] + 1.0; 2];
+                k[i] = t.melts[i];
+                g = g.max(conductance(t, k, most));
+            }
             if !links.contains(&[at[0].0, at[1].0]) {
                 links.push([at[0].0, at[1].0]);
             }
             for (i, j) in [(0, 1), (1, 0)] {
                 let (f, c) = (at[i].1, t.boxes[i]);
+                // Which of the two wets, this one, the other or both, in thousands; and from how many kelvin on.
+                let [own, other] = [t.melts[i], t.melts[j]].map(|v| f64::from(u8::from(v > 0.0)));
+                let wet = bits(1000.0 * (own + 2.0 * other) + t.melts[i].max(t.melts[j]));
+                // The film under this one or the other takes the place of what is pressed together, with a sign.
+                let film = t.films[i].max(t.films[j]);
+                let whose = u32::from(t.films[i] > 0.0) << 30 | u32::from(t.films[j] > 0.0) << 31;
+                let pressed = if film > 0.0 { -film } else { t.pressed };
                 let head = heads.entry(c).or_default();
-                head.quick += g / (kg(f, c) * f.material.heat_capacity(room).unwrap_or(1e3));
+                // What flows may have left the box since this tie was found; the card leaves those out.
+                let holds = kg(f, c) * f.material.heat_capacity(room).unwrap_or(1e3);
+                if holds > 0.0 {
+                    head.quick += g / holds;
+                }
                 head.ties.push([
-                    [t.boxes[j], at[j].1.tables, bits(t.area), bits(t.thin)],
-                    [bits(t.pressed), bits(t.way[i]), bits(t.way[j]), 0],
+                    [t.boxes[j], at[j].1.tables | whose, bits(t.area), bits(t.thin)],
+                    [bits(pressed), bits(t.way[i]), bits(t.way[j]), wet],
                 ]);
             }
         }

@@ -8,13 +8,16 @@
 <meta property="og:description" content="Real materials on a bench: heat them, melt them, drop them, knock on them, cut them open, look at them by light, heat, X-rays and with a laser. Computed live.">
 <meta property="og:url" content="https://gnostic.sh/engine/">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="../assets/icon.svg">
-<link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="apple-touch-icon" href="../assets/icon-180.png">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="page.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lockup" viewBox="18 18 401 88"><g transform="translate(12 12) scale(1.0000000)" fill-rule="evenodd"><path fill="#FFFFFF" d="M6 6H94V94H6Z M50 15 15 50 50 85 85 50Z"/><path fill="#FFFFFF" d="M39 39H61V61H39Z"/></g><g fill="#FFFFFF" fill-rule="evenodd" transform="translate(136 42) scale(0.4000000)"><path transform="translate(0 0)" d="M94 14 81 28C74 21 65 17 54 17C35 17 21 32 21 50C21 69 35 84 54 84C64 84 72 81 78 76V61H50V44H98V85C86 96 71 102 53 102C23 102 0 80 0 50C0 21 24 -2 54 -2C72 -2 85 5 94 14Z"/><path transform="translate(120 0)" d="M0 100V0H5L74 60V0H94V100H89L20 40V100Z"/><path transform="translate(233 0)" d="M53 -2A53 52 0 1 1 53 102A53 52 0 1 1 53 -2ZM53 17A32 33 0 1 1 53 83A32 33 0 1 1 53 17Z"/><path transform="translate(357 0)" d="M77 12C66 3 55 -2 39 -2C17 -2 4 11 4 28C4 48 19 54 38 59C53 63 60 65 60 74C60 81 53 84 44 84C33 84 21 79 11 70L0 85C12 97 28 102 44 102C66 102 81 91 81 72C81 52 66 46 46 40C30 36 24 34 24 27C24 20 30 16 39 16C49 16 59 20 67 26Z"/><path transform="translate(460 0)" d="M0 0H88V18H54V100H34V18H0Z"/><path transform="translate(567 0)" d="M0 0H20V100H0Z"/><path transform="translate(607 0)" d="M98 16 84 30C75 21 66 17 54 17A33 33 0 1 0 54 83C66 83 75 78 84 69L98 82C86 96 71 102 53 102C22 102 0 79 0 50C0 20 23 -2 54 -2C72 -2 87 5 98 16Z"/></g></symbol></svg>
 <section id="panel">
-  <p id="top"><a id="brand" href="/">Gnostic</a><span>The bench</span></p>
+  <p id="top"><a id="brand" href="/" aria-label="Gnostic, to the atlas"><svg aria-hidden="true"><use href="#lockup"/></svg></a><span>The bench</span></p>
   <h1 id="title">The bench</h1>
   <div id="groups" role="group" aria-label="Kinds of benches"></div>
   <nav id="scenes" aria-label="Benches to start from"></nav>
@@ -64,7 +67,7 @@
 </section>
 <main id="stage">
   <canvas id="view" tabindex="0" aria-label="The bench. Drag to turn, scroll or pinch to zoom, click to take a temperature."></canvas>
-  <div id="load" role="status"><p>Starting</p></div>
+  <div id="load" role="status"><img src="../assets/eye-1240.webp" width="2172" height="724" alt="" onerror="this.remove()"><p>Starting</p></div>
   <div id="pin" hidden><i></i><div><b></b><span></span></div></div>
   <div id="see" class="bar" role="group" aria-label="Look at it by">
     <button type="button" data-see="light" aria-pressed="true">Light</button><button type="button" data-see="heat" aria-pressed="false">Heat camera</button><button type="button" data-see="xray" aria-pressed="false">X-rays</button><button type="button" data-see="laser" aria-pressed="false">Laser</button>

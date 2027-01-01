@@ -3,7 +3,7 @@ import { SCENES, THINGS } from './scenes.js';
 
 const $ = s => document.querySelector(s), view = $('#view'), box = $('#world');
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const say = x => $('#load').replaceChildren(...[].concat(x).map(t => make('p', { textContent: t })));
+const say = x => $('#load').replaceChildren(...$('#load').querySelectorAll('img'), ...[].concat(x).map(t => make('p', { textContent: t })));
 const C = k => k - 273.15, whole = new Intl.NumberFormat('en', { maximumFractionDigits: 0 }), few = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
 const degrees = k => `${whole.format(C(k)).replace('-', '−')} °C`;
 let engine, known, now, scene = 0, chosen = -1, tool = 'look', watts = 400, kev = 80, speed = 1, cutting = 0;
@@ -141,7 +141,9 @@ function glow(k) { const t = Math.min(1, Math.max(0, (C(k) - 480) / 900)); retur
 function tell(all = false) {
   now = JSON.parse(engine.status()); const list = $('#bodies');
   if (all || list.children.length !== now.bodies.length) { list.replaceChildren(...now.bodies.map((b, i) => make('button', { type: 'button', onclick: () => choose(i) }, make('i'), make('span', { textContent: b.name }), make('em')))); if (!now.bodies.length) list.append(make('p', { textContent: 'Nothing yet.' })); editor(); }
-  now.bodies.forEach((b, i) => { const r = list.children[i]; r.setAttribute('aria-pressed', i === chosen); r.children[0].style.background = glow(b.most); r.children[2].textContent = Math.abs(b.most - b.least) > 8 ? `${whole.format(C(b.least))} to ${degrees(b.most)}` : degrees(b.mean); });
+  // Where many of the same lie side by side, one line stands for all of them.
+  const same = i => now.bodies[i]?.name, first = i => i < 1 || same(i - 1) !== same(i);
+  now.bodies.forEach((b, i) => { const r = list.children[i]; if (first(i)) { let n = 1; while (same(i + n) === b.name) n++; for (let k = 0; k < n; k++) list.children[i + k].hidden = n > 4 && k > 0 && i + k !== chosen; r.children[1].textContent = n > 4 ? `${b.name} × ${n}` : b.name; } r.setAttribute('aria-pressed', i === chosen); r.children[0].style.background = glow(b.most); r.children[2].textContent = Math.abs(b.most - b.least) > 8 ? `${whole.format(C(b.least))} to ${degrees(b.most)}` : degrees(b.mean); });
   facts(); level();
   const slow = now.running && now.speed > now.pace * 1.15 && now.time > 1 && now.pace > 0;
   $('#clock').textContent = clock(now.time); $('#fast output').textContent = slow && now.boxes ? `${times(now.pace)} of ${times(speed)}` : times(speed); $('#legend').children[1].textContent = degrees(now.scale[0]); $('#legend').children[2].textContent = degrees(now.scale[1]);
@@ -237,11 +239,13 @@ async function start() {
   new ResizeObserver(measure).observe(view); cover(); if (matchMedia('(pointer: coarse)').matches) HINTS.move = HINTS.move.replace('scroll to lift it', 'slide a second finger up to lift it');
   if (text) load(-1, text); else load(early);
   let last = 0, drawn = 0, waits = 0, said = false;
-  const frame = t => {
+  const beat = t => {
     // A bench may need a law that no bench before it did.
     if (made.done < made.all.length) { for (const x of taps) x[0] += 17; waits ||= t; if (!said && t - waits > 400) { said = true; say(['Getting your graphics card ready for this bench', 'The first visit takes longest.']); $('#load').classList.remove('gone'); } if (said) drawn = 0; return requestAnimationFrame(frame); }
     waits = 0; said = false; if (soon()) for (const x of taps) x[0] += 17; while (taps[0]?.[0] < t) engine.tap(taps.shift()[1]); if (engine.frame()) drawn += 1; if ((hearing || lasing) && ear) { const n = engine.news(); ear.worker.postMessage({ news: n }, [n.buffer]); } if (t - last > 120) { last = t; tell(); const bad = engine.trouble(); if (bad) { console.error(bad); $('#trouble').hidden = false; } if (drawn > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame);
   };
+  // A fault in the engine's own program ends it. Without a word the picture would only stand still.
+  const frame = t => { try { beat(t); } catch (e) { console.error(e); say(['The bench has stopped. That is a fault in its program, not something you did.']); $('#load').append(make('button', { type: 'button', textContent: 'Load it again', onclick: () => location.reload() })); $('#load').classList.remove('gone'); } };
   requestAnimationFrame(frame); globalThis.bench = { engine, api, load, status: () => now, ear: () => ear };
 }
 start().catch(async e => {

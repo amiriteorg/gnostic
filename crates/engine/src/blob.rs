@@ -27,6 +27,32 @@ pub struct Basin {
     pub n: [usize; 3],
     /// Whether its lowest layer stands on the bench.
     pub floor: bool,
+    /// Whether something like a cup holds all of it.
+    pub cup: bool,
+}
+/// Cubes for what lies in a cup, and the cup.
+const IN_CUPS: f64 = 110_000.0;
+/// How far from its middle a body can get at most where another one stands all around it, higher than all of it would reach
+/// as a liquid.
+fn within(w: &World, b: &Body, volume: f64) -> Option<f64> {
+    let s = &b.part.solid;
+    let mid = b.pose.outer(mul(add(s.lo, s.hi), 0.5));
+    let low = b.pose.at[2] + lowest(s, &b.pose);
+    let around = |c: &Body, z: f64| {
+        let mut far = 0.0f64;
+        for k in 0..24 {
+            let a = 2.0 * PI * k as f64 / 24.0;
+            let (o, d) = (c.pose.inner([mid[0], mid[1], z]), c.pose.inner_way([a.cos(), a.sin(), 0.0]));
+            far = far.max(c.part.solid.meet(o, d, 0.0, false).filter(|m| dot(m.normal, d) < 0.0)?.t);
+        }
+        Some(far)
+    };
+    w.bodies.iter().filter(|c| !std::ptr::eq(*c, b) && !c.ghost && c.blob.is_none()).find_map(|c| {
+        let far = around(c, low + 0.3 * (s.hi[2] - s.lo[2]).min(1e-2))?;
+        // What still has to melt is a little higher, and so is water that creeps up the wall.
+        let more = if b.part.material.melts().is_some_and(|t| b.kelvin > t) { 1.0 } else { 1.15 };
+        around(c, low + more * volume / (PI * far * far) + 2e-3).map(|top| far.max(top))
+    })
 }
 impl Basin {
     /// Room for a body and for the puddle that it may become, in about `fine` cubes for the body itself. `None` if it is too
@@ -42,7 +68,7 @@ impl Basin {
         let floor = !w.bare;
         // Until its own weight flattens it, a puddle grows like a ball, then only sideways.
         let ball = (0.75 * volume / PI).cbrt();
-        let rise = 2.0 * (MEETS[1].to_radians() / 2.0).sin();
+        let rise = 2.0 * (meets(b)[1].to_radians() / 2.0).sin();
         let high = if w.gravity > 0.0 {
             (rise * (liquid.tension / (liquid.density * w.gravity)).sqrt()).min(2.0 * ball)
         } else {
@@ -51,9 +77,16 @@ impl Basin {
         // Half as wide again, for what is still solid in it and for a melt that comes out on one side.
         let puddle = 1.4 * (1.15 * volume / (PI * high)).sqrt().max(ball);
         let drop = (mid[2] - wide[2]).max(0.0);
-        let puddle =
+        let mut puddle =
             if floor && w.gravity > 0.0 { puddle * (1.0 + (drop / ball).min(2.0) * 0.4) } else { 1.2 * ball };
         let mut step = (volume / fine).cbrt().min(0.45 * thin);
+        // In something like a cup it cannot run away, and there it is best to know its surface and its wall well.
+        let cup = within(w, b, volume).filter(|_| floor && w.gravity > 0.0);
+        if let Some(far) = cup {
+            puddle = far;
+            let room = 4.0 * (far + 3.0 * step).powi(2) * (mid[2] + wide[2] + 4.0 * step);
+            step = step.min((room / IN_CUPS).cbrt());
+        }
         loop {
             // Whatever it stands on begins where a layer of cubes begins.
             if floor && drop > step {
@@ -72,7 +105,7 @@ impl Basin {
             if n.iter().product::<usize>() <= MOST {
                 let size = n.map(|n| 0.5 * n as f64 * step);
                 let lo = [mid[0] - size[0], mid[1] - size[1], if floor { 0.0 } else { mid[2] - size[2] }];
-                return Some(Self { lo, step, n, floor });
+                return Some(Self { lo, step, n, floor, cup: cup.is_some() });
             }
             step *= 1.08;
             if step > 0.62 * thin {
@@ -91,7 +124,7 @@ impl Basin {
         [0, 1, 2].map(|k| self.lo[k] + (p[k] as f64 + 0.5) * self.step)
     }
     /// What a melt stands on or in, or may run against. Whatever begins higher up than the body itself lies on it, and has
-    /// nothing to hold it once that has melted.
+    /// nothing to hold it once that has melted; unless both are in a cup.
     pub fn holders(&self, w: &World, me: usize) -> Vec<usize> {
         let from = |b: &Body| b.pose.at[2] + lowest(&b.part.solid, &b.pose);
         let least = from(&w.bodies[me]) + 0.5 * self.step;
@@ -105,7 +138,10 @@ impl Basin {
         };
         (0..w.bodies.len())
             .filter(|j| {
-                *j != me && !w.bodies[*j].ghost && from(&w.bodies[*j]) <= least && near(&w.bodies[*j])
+                *j != me
+                    && !w.bodies[*j].ghost
+                    && (self.cup || from(&w.bodies[*j]) <= least)
+                    && near(&w.bodies[*j])
             })
             .collect()
     }
@@ -135,8 +171,37 @@ impl Basin {
                 }
             }
         }
+        self.close(&mut out, w, me);
         self.thicken(&mut out, w, me);
         out
+    }
+    /// A wall thinner than a cube may lie between two middles, and nothing would hold the melt there. Then the cube behind
+    /// it becomes a wall.
+    fn close(&self, walls: &mut [f32], w: &World, me: usize) {
+        let own = &w.bodies[me];
+        let by = [1, self.n[0], self.n[0] * self.n[1]];
+        for b in self.holders(w, me).into_iter().map(|j| &w.bodies[j]).filter(|b| b.blob.is_none()) {
+            for c in 0..walls.len() {
+                // Only next to a surface, and the middle of a cube beside one is less than a cube away from it.
+                if walls[c] > 0.0 || walls[c] < -1.0 {
+                    continue;
+                }
+                let (p, at) = (self.middle(c), self.place(c));
+                for k in (0..3).filter(|k| at[*k] + 1 < self.n[*k]) {
+                    let o = c + by[k];
+                    if walls[o] > 0.0 || walls[c] > 0.0 {
+                        continue;
+                    }
+                    let way = [0, 1, 2].map(|a| if a == k { 1.0 } else { 0.0 });
+                    let hit = b.part.solid.meet(b.pose.inner(p), b.pose.inner_way(way), 0.0, false);
+                    if hit.is_some_and(|m| m.t < self.step) {
+                        let far =
+                            |c: usize| away(&own.part.solid, own.pose.inner(self.middle(c)), |_, _| false);
+                        walls[if far(o) > far(c) { o } else { c }] = 0.05;
+                    }
+                }
+            }
+        }
     }
     /// Into a wall the surface of the melt goes on as it comes to it, however thin the wall is. So the depth has to grow on
     /// through it, measured from the side where the melt is: also behind the wall, in whatever the melt could only reach by
@@ -214,7 +279,8 @@ fn away(s: &Solid, p: V, free: impl Fn(V, V) -> bool) -> f64 {
     let mut most = f64::MIN;
     for q in &s.keep {
         let (v, g) = far(q);
-        if q.curved() || !free(p, mul(g, -v / len(g))) {
+        // Only a side that `p` lies behind can rest on something.
+        if q.curved() || v > 0.0 || !free(p, mul(g, -v / len(g))) {
             most = most.max(v);
         }
     }
@@ -231,6 +297,8 @@ pub struct Blob {
     pub basin: Basin,
     /// Cubes to the surface from the middle of every cube, less than zero inside.
     pub phi: Vec<f32>,
+    /// Where the surface is less than a cube away. That cannot be seen from `phi` beside a wall, into which it goes on.
+    open: Vec<bool>,
     /// How deep every cube lies in something else.
     pub walls: Vec<f32>,
     /// A box around what is inside.
@@ -238,6 +306,18 @@ pub struct Blob {
     pub high: V,
     /// Counts how often it changed.
     pub version: u32,
+    /// Cosines of the angles at which its surface meets what it lies on: while its edge draws back, and while it creeps on.
+    pub lean: [f64; 2],
+    /// Metres of liquid under what is still solid and melts from below, from `share::squeezed`, or 0.
+    pub film: f64,
+}
+/// Which cubes lie less than one cube deep.
+fn near(phi: &[f32]) -> Vec<bool> {
+    phi.iter().map(|v| *v > -1.0).collect()
+}
+/// The angles of what a body becomes when it melts.
+fn meets(b: &Body) -> [f64; 2] {
+    b.part.material.wets().unwrap_or(MEETS)
 }
 impl Blob {
     /// A body as it is, on a grid.
@@ -269,19 +349,37 @@ impl Blob {
             })
             .collect();
         spread(&mut phi, basin.n);
-        let mut me = Self { basin, phi, walls, low: [0.0; 3], high: [0.0; 3], version: 0 };
+        let lean = meets(b).map(|a| a.to_radians().cos());
+        let open = near(&phi);
+        let mut me =
+            Self { basin, phi, open, walls, low: [0.0; 3], high: [0.0; 3], version: 0, lean, film: 0.0 };
         me.bound();
         me
     }
     /// News from the card.
     pub fn renew(&mut self, mut phi: Vec<f32>) {
+        self.open = near(&phi);
         // Into a wall it goes on, but not so far that it would come out on the other side.
-        for (v, deep) in phi.iter_mut().zip(&self.walls).filter(|p| *p.1 > 0.0) {
+        for (v, deep) in phi.iter_mut().zip(&self.walls) {
             *v = v.max(deep - 0.6);
         }
         self.phi = phi;
         self.version += 1;
         self.bound();
+    }
+    /// How high whatever lies under it reaches, or the bench.
+    pub fn ground(&self) -> f64 {
+        let b = &self.basin;
+        let layer = b.n[0] * b.n[1];
+        let under = |c: &usize| self.inside(*c);
+        let mut stands = vec![false; layer];
+        (0..self.phi.len()).filter(under).for_each(|c| stands[c % layer] = true);
+        let low = self.low[2];
+        (0..self.phi.len())
+            .filter(|c| stands[c % layer] && self.walls[*c] > 0.0)
+            .map(|c| b.lo[2] + ((c / layer) as f64 + 1.0) * b.step)
+            .filter(|z| *z <= low + b.step)
+            .fold(0.0, f64::max)
     }
     fn inside(&self, c: usize) -> bool {
         self.phi[c] < 0.0 && self.walls[c] <= 0.0
@@ -314,7 +412,7 @@ impl Blob {
         let i = x.map(f64::floor);
         let f = [0, 1, 2].map(|k| x[k] - i[k]);
         // Below the middles of the lowest cubes it goes on as it comes down to them.
-        let [back, on] = MEETS.map(|a| a.to_radians().cos());
+        let [back, on] = self.lean;
         let mut sum = 0.0;
         for c in 0..8usize {
             let o = [c & 1, c >> 1 & 1, c >> 2];
@@ -409,18 +507,25 @@ impl Blob {
             let p = b.place(c);
             let m = b.middle(c);
             let mut cell = Cell { fill, ..Default::default() };
-            let mut add = |at: V, out: V| {
-                cell.bare += h * h;
-                g.skin.push(Patch { cell: c, side: 0, at, out, area: h * h });
+            let mut add = |at: V, out: V, part: f64| {
+                cell.bare += part * h * h;
+                g.skin.push(Patch { cell: c, side: 0, at, out, area: part * h * h });
             };
             // One layer of cubes lies less than one cube deep below the surface: as many as the surface has faces.
-            if self.phi[c] > -1.0 {
+            if self.open[c] {
                 let n = self.slope(m);
-                add(mad(m, n, -self.phi[c] as f64 * h), n);
+                add(mad(m, n, -self.phi[c] as f64 * h), n, 1.0);
             }
             if p[2] == 0 && b.floor {
-                add([m[0], m[1], 0.0], [0.0, 0.0, -1.0]);
+                add([m[0], m[1], 0.0], [0.0, 0.0, -1.0], 1.0);
             }
+            // The steps by which the cubes follow a wall that runs aslant have more surface than the wall.
+            let deep = |k: usize, up: bool| {
+                let there = if up { (p[k] + 1).min(b.n[k] - 1) } else { p[k].saturating_sub(1) };
+                self.walls[c - p[k] * stride[k] + there * stride[k]] as f64
+            };
+            let steep = [0, 1, 2].map(|k| deep(k, true) - deep(k, false));
+            let part = steep.map(|v| if len(steep) < 0.2 { 1.0 } else { v.abs() / len(steep) });
             for k in 0..3 {
                 let up = p[k] + 1 < b.n[k];
                 cell.open[k] = f64::from(up && self.inside(c + stride[k]));
@@ -432,7 +537,7 @@ impl Blob {
                         let deep = (-self.walls[c] as f64
                             / (self.walls[next] - self.walls[c]).max(1e-3) as f64)
                             .clamp(0.0, 1.0);
-                        add(mad(m, out, deep * h), out);
+                        add(mad(m, out, deep * h), out, part[k]);
                     }
                 }
             }

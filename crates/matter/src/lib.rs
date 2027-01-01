@@ -90,6 +90,16 @@ pub struct Material {
     /// As a liquid: kg/m³ where it melts and what of it goes per K, N/m and what of it goes per K, mPa s and J/mol.
     #[serde(default)]
     melt: Option<[f64; 6]>,
+    /// The same as a table, where a formula is not good enough: K, kg/m³, N/m, mPa s.
+    #[serde(default)]
+    flows: Vec<[f64; 4]>,
+    /// The angles inside its liquid, in degrees, at which its surface meets what it lies on: while its edge draws back, and
+    /// while it creeps on.
+    #[serde(default)]
+    wets: Option<[f64; 2]>,
+    /// What it looks like once it has melted, if that is another material here.
+    #[serde(default)]
+    molten: Option<String>,
     #[serde(default)]
     pub note: String,
     pub sources: Sources,
@@ -130,6 +140,9 @@ impl Material {
             fades: 0.0,
             softens: [0.0; 2],
             melt: None,
+            flows: vec![],
+            wets: None,
+            molten: None,
             note: String::new(),
             sources: Sources::default(),
         }))
@@ -296,8 +309,36 @@ impl Material {
         let (from, way) = (ROOM / melt, kelvin / melt);
         Some(cold * (a * (from - way.min(0.5)) - b * (way - 0.5).max(0.0)).exp())
     }
+    /// K from which on it is known how much of it evaporates.
+    pub fn dries(&self) -> Option<f64> {
+        self.vapour.as_ref().map(|t| t[0][0])
+    }
+    /// kg/m³ when it is frozen. For what is a liquid in a room, `density` is that of the liquid.
+    pub fn frozen(&self) -> f64 {
+        let ice = Self::all().iter().find(|m| m.molten.as_deref() == Some(self.id.as_str()));
+        ice.map_or(self.density, |m| m.density)
+    }
+    /// The angles inside its liquid at which its surface meets what it lies on, in degrees, if it wets. See `wets`.
+    pub fn wets(&self) -> Option<[f64; 2]> {
+        self.wets
+    }
+    /// The material that shows how it looks as a liquid.
+    pub fn melted(&self) -> &Material {
+        self.molten.as_deref().and_then(Self::find).unwrap_or(self)
+    }
     /// As a liquid at this temperature; no cooler than where it freezes.
     pub fn liquid(&self, kelvin: f64) -> Option<Liquid> {
+        if let [first, .., last] = self.flows.as_slice() {
+            let t = kelvin.clamp(first[0], last[0]);
+            let i = self.flows.partition_point(|r| r[0] <= t).clamp(1, self.flows.len() - 1);
+            let (a, b) = (self.flows[i - 1], self.flows[i]);
+            let f = (t - a[0]) / (b[0] - a[0]);
+            return Some(Liquid {
+                density: a[1] + (b[1] - a[1]) * f,
+                tension: a[2] + (b[2] - a[2]) * f,
+                viscosity: 1e-3 * a[3] * (b[3] / a[3]).powf(f),
+            });
+        }
         let ([rho, thins, tension, loses, viscosity, energy], melts) = (self.melt?, self.melts()?);
         let over = (kelvin - melts).max(0.0);
         Some(Liquid {

@@ -15,7 +15,9 @@ struct Stage {
   heads: u32, shares: u32,
   // Seconds that the oxide grows, only in the last part of a step; where it comes off, and what air makes of a bare
   // surface at once, 0 for what gets none.
-  grow: f32, melts: f32, first_film: f32, p2: f32, p3: f32,
+  grow: f32, melts: f32, first_film: f32,
+  // J/kg where melting begins, and one over the heat of fusion, or 0.
+  begins: f32, fuses: f32,
 }
 struct Cell {
   // Conduction to the neighbours: -x, +x, -y, +y, then -z, +z; per kg.
@@ -38,7 +40,8 @@ struct Cell {
 @group(0) @binding(7) var<storage, read_write> extra: array<vec4f>;
 // Two rows for each box that shares heat: its number, its first tie and how many; its kilograms, m² under cover from the
 // air, and m² under cover from everything. Then two rows for each tie: the other box and its law, m², one over the
-// metres of air; metres of solid contact, and metres from the middle of both boxes to the surface.
+// metres of air; metres of solid contact, or less than zero, metres of liquid under the one that its law's two highest
+// digits name; metres from the middle of both boxes to the surface; and which of them wets from how many kelvin on.
 @group(0) @binding(8) var<storage, read> ties: array<vec4u>;
 
 fn table(which: u32, kelvin: f32) -> f32 { return table_of(S.law, which, kelvin); }
@@ -55,7 +58,12 @@ fn tell(@builtin(global_invocation_id) id: vec3u) {
   if (S.start == 0u) { j += last(c); }
   let t = even(S.law, CONTENTS, (j - S.least) * f32(CONTENTS - 1u) / (S.most - S.least));
   var film = state[c].zw;
-  if (S.grow > 0.0 && S.first_film > 0.0) { film = grown(film, t); }
+  if (S.first_film > 0.0) {
+    if (S.grow > 0.0) { film = grown(film, t); }
+  } else if (S.fuses > 0.0) {
+    // Without an oxide there is room for how molten it is, which no thermometer shows.
+    film.y = clamp((j - S.begins) * S.fuses, 0.0, 1.0);
+  }
   state[c] = vec4f(t, table(FLOW, t), film);
 }
 // The film after this step, as thick as if it had been this warm all along. What melts sheds it.
@@ -76,6 +84,18 @@ fn loses(kelvin: f32, nm: f32) -> f32 {
   if (nm <= 0.0) { return bare; }
   return bare + film_glow(S.law, kelvin, nm);
 }
+// A surface is a little cooler than the middle of its box, by what heat needs to get there. So it loses this part of what it
+// would lose otherwise.
+fn cooler(c: u32, t: f32, nm: f32) -> f32 {
+  let way = 0.5 / max(cells[c].bare * S.density, 1e-20);
+  let slope = (loses(t + 2.0, nm) - loses(t - 2.0, nm)) / (table(FLOW, t + 2.0) - table(FLOW, t - 2.0));
+  return 1.0 / (1.0 + max(slope * way, 0.0));
+}
+
+// As in share.rs.
+const SOAKED = 0.6;
+const LEAVES = 0.4;
+const NARROW = 5e3;
 
 @compute @workgroup_size(64)
 fn share(@builtin(global_invocation_id) id: vec3u) {
@@ -87,16 +107,43 @@ fn share(@builtin(global_invocation_id) id: vec3u) {
   // What flows may have left the place, or come to it since its mass was worked out.
   if (t <= 0.0 || size.x <= 0.0) { extra[head.x].x = 0.0; return; }
   let k = conducts(S.law, t);
-  var watts = size.y * table(AIR, t) + size.z * loses(t, mine.z);
+  var watts = 0.0;
+  if (cells[head.x].bare > 0.0) {
+    watts = (size.y * table(AIR, t) + size.z * loses(t, mine.z)) * cooler(head.x, t, mine.z);
+  }
   for (var i = 0u; i < head.z; i++) {
     let a = ties[head.y + 2u * i];
     let b = bitcast<vec4f>(ties[head.y + 2u * i + 1u]);
     let area = bitcast<f32>(a.z);
     let u = state[a.x].x;
     if (u <= 0.0) { continue; }
-    let q = conducts(a.y, u);
-    let gap = air(0.5 * (t + u)) * bitcast<f32>(a.w) * area + 2.0 * k * q / (k + q) * b.x;
-    watts += (u - t) * gap / (1.0 + gap * (b.y / k + b.z / q) / area);
+    let q = conducts(a.y & 0x3fffffffu, u);
+    let thin = bitcast<f32>(a.w) * area;
+    let who = floor(b.w / 1000.0);
+    let melts = b.w - 1000.0 * who;
+    let both = 2.0 * k * q / (k + q) * max(b.x, 0.0);
+    // Its own weight presses the liquid out from under what melts from below.
+    let film = -b.x / SOAKED;
+    if (film > 0.0) {
+      let own = (a.y & 0x40000000u) != 0u && film < b.y / k && u > melts && t - melts < LEAVES * (u - melts);
+      let next = a.y >= 0x80000000u && film < b.z / q && t > melts && u - melts < LEAVES * (t - melts);
+      if (own || next) {
+        watts += (u - t) * area / (film + select(b.y / k, b.z / q, own));
+        continue;
+      }
+    }
+    let way = (b.y / k + b.z / q) / area;
+    var gap = air(0.5 * (t + u)) * thin + both;
+    var each = gap / (1.0 + gap * way);
+    // Where the surface of what wets has melted, its liquid fills the gap: `conductance` in share.rs.
+    if (b.w > 0.0 && bitcast<f32>(a.w) > NARROW) {
+      let flows = each * (u - t) / area;
+      if ((who != 2.0 && t + flows * b.y / k >= melts) || (who >= 2.0 && u - flows * b.z / q >= melts)) {
+        gap = SOAKED * thin + both;
+        each = gap / (1.0 + gap * way);
+      }
+    }
+    watts += (u - t) * each;
   }
   extra[head.x].x = watts / size.x;
 }
@@ -115,11 +162,7 @@ fn flow(@builtin(global_invocation_id) id: vec3u) {
   if (b.side.w > 0.0) { rate += b.side.w * (state[c + S.stride.y].y - here.y); }
   if (b.up.x > 0.0) { rate += b.up.x * (state[c - S.stride.z].y - here.y); }
   if (b.up.y > 0.0) { rate += b.up.y * (state[c + S.stride.z].y - here.y); }
-  if (b.bare > 0.0) {
-    let way = 0.5 / (b.bare * S.density);
-    let slope = (loses(here.x + 2.0, here.z) - loses(here.x - 2.0, here.z)) / (table(FLOW, here.x + 2.0) - table(FLOW, here.x - 2.0));
-    rate -= b.bare * loses(here.x, here.z) / (1.0 + max(slope * way, 0.0));
-  }
+  if (b.bare > 0.0) { rate -= b.bare * loses(here.x, here.z) * cooler(c, here.x, here.z); }
   rate += table(GAIN, here.x) / S.density + extra[c].x + extra[c].y;
   if (S.shine > 0.0 && b.bare > 0.0) {
     let p = vec3f(vec3u(id.x % S.stride.y, (id.x % S.stride.z) / S.stride.y, id.x / S.stride.z)) + 0.5;

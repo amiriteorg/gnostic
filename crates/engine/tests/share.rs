@@ -230,3 +230,29 @@ fn heat_crosses_a_joint_as_hegazy_measured() {
     }
     assert_eq!(sets.iter().map(|s| s.1.len()).sum::<usize>(), 86);
 }
+
+/// Ice on something warm rests on a film of its own water, which Stefan's law makes thin under a heavy block. The more of the
+/// ice the water around it carries, the thicker the film, until it only fills the gap under something that floats.
+#[test]
+fn the_film_under_ice_grows_until_the_ice_floats() {
+    let ice = Material::find("ice").unwrap();
+    let water = ice.liquid(278.15).unwrap();
+    let (area, over) = (2e-4, 10.0);
+    let lifts = 9.81 * water.density * area;
+    let film = |newton: f64| squeezed(ice, area, newton, lifts, over).unwrap();
+    // By hand for half a newton, which the little that the gap itself lifts does not change.
+    let flows = 0.569 * over / (water.density * 333.5e3);
+    let [thick, sinks, holds] = film(0.5);
+    let warms = 4200.0 * 0.5 * over / 333.5e3;
+    let h = (1.5 / PI * water.viscosity * flows / (1.0 + warms) * area * area / 0.5).powf(0.25);
+    near("film under half a newton, µm", 1e6 * thick, 1e6 * h * (1.0 + warms), 1.5);
+    near("sinks, mm/s", 1e3 * sinks, 1e3 * flows / (1.0 + warms) * water.density / ice.density / h, 0.03);
+    near("holds it back, mN s/m", 1e3 * holds, 1e3 * water.viscosity * area / thick, 1e-6);
+    // Lifted off by as much as half a millimetre of water carries.
+    let floats = film(-0.5e-3 * lifts)[0];
+    assert!((0.5e-3..0.6e-3).contains(&floats), "{floats} m under what floats half a millimetre high");
+    let all: Vec<f64> = [1.0, 0.1, 0.01, 1e-3, 0.0, -1e-3].map(|n| film(n)[0]).to_vec();
+    println!("films: {all:.6?} m");
+    assert!(all.is_sorted(), "{all:?}");
+    assert!(squeezed(ice, area, 0.0, 0.0, over).is_none() && squeezed(ice, area, 1.0, lifts, -1.0).is_none());
+}

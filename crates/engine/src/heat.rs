@@ -114,6 +114,18 @@ impl Grid {
         g.cut(b);
         g
     }
+    /// The same for many, `boxes` for each. What is alike is worked out once.
+    pub fn all(bodies: &[Body], boxes: &[usize]) -> Vec<Self> {
+        let mut out: Vec<Self> = vec![];
+        for (i, b) in bodies.iter().enumerate() {
+            let alike = |j: &usize| {
+                let o = &bodies[*j];
+                boxes[*j] == boxes[i] && o.part.solid == b.part.solid && o.drives == b.drives
+            };
+            out.push((0..i).find(alike).map_or_else(|| Self::new(b, boxes[i]), |j| out[j].clone()));
+        }
+        out
+    }
     pub fn at(&self, [i, j, k]: [usize; 3]) -> usize {
         i + self.n[0] * (j + self.n[1] * k)
     }
@@ -441,11 +453,15 @@ pub fn over_plate(wide: f64, kelvin: f64, room: f64) -> f64 {
     let ra = 9.80665 / film * (kelvin - room).abs() * l.powi(3) * 0.71 / (nu * nu);
     (0.54 * ra.powf(0.25)).max(1.0) * k / l
 }
+/// Share of the vapour in the air of the room that it could hold at most.
+pub const MOIST: f64 = 0.5;
 /// W/m² that leave with what evaporates. A vacuum takes everything that comes off. In air the vapour has to find its way
 /// through the same thin layer as the heat, until it is strong enough to push the air away: then it boils.
 pub fn steam(b: &Body, kelvin: f64, w: &World) -> f64 {
     let m = b.part.material;
-    let Some([p, free, heat]) = m.vapour(kelvin).filter(|_| kelvin > 700.0) else { return 0.0 };
+    let Some([p, free, heat]) = m.vapour(kelvin).filter(|_| m.dries().is_some_and(|t| kelvin > t)) else {
+        return 0.0;
+    };
     if !w.air {
         return free * heat;
     }
@@ -453,8 +469,18 @@ pub fn steam(b: &Body, kelvin: f64, w: &World) -> f64 {
     let mol = (free / p).powi(2) * 2.0 * PI * 8.314_462_618 * kelvin;
     let share = (p / ATMOSPHERE).min(0.999);
     let part = share * mol / (share * mol + (1.0 - share) * 0.028_96);
-    // Heat and vapour cross warm air about equally well (Lewis number 1); 1150 J/kg/K is the heat capacity of hot air.
-    let slow = still_air(b, kelvin, w.room) / 1150.0 * -(1.0 - part).ln();
+    // Heat and vapour cross warm air about equally well (Lewis number 1); 1150 J/kg/K is the heat capacity of hot air. Water
+    // is lighter and somewhat quicker (Lewis number 0.86), and there is some in the air already: on what is colder than
+    // the dew point it settles.
+    let (cp, there) =
+        match m.vapour(w.room).filter(|_| w.room < 320.0 && m.dries().is_some_and(|t| t < 300.0)) {
+            Some([p, ..]) => {
+                let share = MOIST * p / ATMOSPHERE;
+                (1007.0 * 0.86f64.powf(2.0 / 3.0), share * mol / (share * mol + (1.0 - share) * 0.028_96))
+            }
+            None => (1150.0, 0.0),
+        };
+    let slow = still_air(b, kelvin, w.room) / cp * ((1.0 - there) / (1.0 - part)).ln();
     // Of the molecules above a boiling surface about a fifth fall back.
     let boil = 0.82 * free * (1.0 - ATMOSPHERE / p).max(0.0);
     (slow.min(free) + boil) * heat
@@ -479,9 +505,12 @@ pub struct Law {
     pub flow: Vec<f64>,
     pub loss: Vec<f64>,
     pub gain: Vec<f64>,
-    /// The parts of the loss that still air carries away, and that is radiation, both less what the room gives back.
+    /// The parts of the loss that go off into the open air, as warmth and as vapour, and that is radiation, both less what the
+    /// room gives back. Under something close by the air stands still and is full of vapour: neither goes off there.
     pub air: Vec<f64>,
     pub glow: Vec<f64>,
+    /// Only the warmth that the air carries away.
+    pub warmth: Vec<f64>,
     /// Share of a black body's heat that the surface takes, for [`SURFACES`] temperatures of its own times [`SOURCES`] of the
     /// body that sends it, both in even steps of their logarithm from [`COLD`] to [`HOT`].
     pub take: Vec<f64>,
@@ -584,6 +613,11 @@ impl Law {
             },
             |k| m.resistivity(k).unwrap_or(0.0) * (b.current / cross).powi(2),
         );
+        if w.air {
+            for (i, a) in law.air.iter_mut().enumerate() {
+                *a += steam(b, COLD + (HOT - COLD) * i as f64 / (STEPS - 1) as f64, w);
+            }
+        }
         if let Some(o) = b.part.grows() {
             law.film = Some(Film::new(m, o, &law, w));
         }
@@ -624,11 +658,13 @@ impl Law {
             loss: vec![],
             gain: table(&gain),
             air: table(&|k| air(k) * (k - w.room)),
+            warmth: vec![],
             glow,
             take,
             density: m.density,
             film: None,
         };
+        law.warmth.clone_from(&law.air);
         law.loss = (0..STEPS).map(|i| law.air[i] + law.glow[i] + more(at(i))).collect();
         law.kelvin = (0..CONTENTS)
             .map(|i| {
@@ -640,6 +676,16 @@ impl Law {
     }
     pub fn air(&self, kelvin: f64) -> f64 {
         by_kelvin(&self.air, kelvin)
+    }
+    pub fn warmth(&self, kelvin: f64) -> f64 {
+        by_kelvin(&self.warmth, kelvin)
+    }
+    /// A surface is a little cooler than the middle of its box, by what heat needs to get there over so many metres. So it
+    /// loses this part of what it would lose otherwise.
+    pub fn cooler(&self, loss: impl Fn(f64) -> f64, kelvin: f64, way: f64) -> f64 {
+        let slope =
+            (loss(kelvin + 1.0) - loss(kelvin - 1.0)) / (self.flow(kelvin + 1.0) - self.flow(kelvin - 1.0));
+        1.0 / (1.0 + (slope * way).max(0.0))
     }
     pub fn glow(&self, kelvin: f64) -> f64 {
         by_kelvin(&self.glow, kelvin)
@@ -868,15 +914,7 @@ impl Heat {
                     watts[e] += w;
                 }
             }
-            let mut out = 0.0;
-            if b.bare > 0.0 {
-                // The surface is a little cooler than the middle of its box, by what heat needs to get there.
-                let loss = |t: f64| self.loss_at(c, t);
-                let way = 0.5 * b.fill * g.volume() / b.bare;
-                let slope = (loss(k[c] + 1.0) - loss(k[c] - 1.0))
-                    / (self.law.flow(k[c] + 1.0) - self.law.flow(k[c] - 1.0));
-                out = b.bare * loss(k[c]) / (1.0 + (slope * way).max(0.0));
-            }
+            let out = if b.bare > 0.0 { b.bare * self.loss_at(c, k[c]) * self.cooler(c, k[c]) } else { 0.0 };
             let mut into = b.fill * g.volume() * self.law.gain(k[c])
                 + b.bare
                     * self
@@ -900,6 +938,11 @@ impl Heat {
     }
     fn loss_at(&self, c: usize, kelvin: f64) -> f64 {
         self.instead.map_or_else(|| self.law.loss_under(self.film[c], kelvin), |f| f(kelvin))
+    }
+    fn cooler(&self, c: usize, kelvin: f64) -> f64 {
+        let b = &self.grid.boxes[c];
+        let way = 0.5 * b.fill * self.grid.volume() / b.bare.max(1e-30);
+        self.law.cooler(|t| self.loss_at(c, t), kelvin, way)
     }
     /// The film after a step: as thick as if it had been this warm all along. What melts sheds it.
     fn grow(&mut self, seconds: f64) {
@@ -960,8 +1003,8 @@ pub fn together(all: &mut [Heat], shared: &Shared, seconds: f64) {
             let bare = h.grid.boxes[b].bare;
             let sealed = c.all.min(bare);
             // What was counted as lost there is not.
-            let back = c.air.min(bare - sealed) * if h.instead.is_some() { 0.0 } else { h.law.air(t) }
-                + sealed * h.loss_at(b, t);
+            let open = if h.instead.is_some() { 0.0 } else { h.law.air(t) };
+            let back = (c.air.min(bare - sealed) * open + sealed * h.loss_at(b, t)) * h.cooler(b, t);
             out[i].0[b] += back;
             out[i].1[1] -= back;
         }

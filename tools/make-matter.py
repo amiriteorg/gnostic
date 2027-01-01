@@ -9,6 +9,7 @@ FOLDER holds the sources as they were downloaded:
   tdb/sgte.tdb   SGTE's Gibbs energies of the pure elements, for gold and platinum
   xray/z*.html   NIST: X-ray mass attenuation of the elements
   cie/*.csv      CIE: colour matching functions of 1931 and daylight D65
+Water and ice come from the package iapws (pip install iapws), which holds the equations of the international standard.
 Thermal conductivity, resistivity, stiffness and hardness were read by eye from tables and are written out below. Nothing here is
 fitted except the free-electron part of each metal's infrared, which is what lets its optics follow temperature.
 """
@@ -302,6 +303,45 @@ def sgte(symbol, mass, tm, top, liquid):
     return [[a, float(f"{b:.7g}")] for a, b in rows], [["solid", 200.0, tm], [liquid, tm, float(top)]]
 
 
+IAPWS = ("International Association for the Properties of Water and Steam: SR6-08 (liquid water at 0.1 MPa), R7-97 (hotter than "
+         "100 °C, under its own pressure), R10-06 (ice)")
+IAPWS_P = "IAPWS SR1-86 and R14-08: pressure of the vapour over water and over ice"
+WOLF = "Ice: Wolfenbarger et al., Data in Brief 36, 107079 (2021), 612 W/m over the temperature in K, fitted to 30 to 273 K"
+IAPWS_L = "IAPWS SR6-08 (density, viscosity), R12-08 (viscosity under pressure) and R1-76 (surface tension)"
+
+
+def water():
+    """Ice and water between 200 and 620 K. Beyond 100 °C it is water under the pressure of its own vapour."""
+    from iapws import IAPWS97
+    from iapws._iapws import _Ice, _Liquid, _Sublimation_Pressure, _Tension
+    from iapws.iapws97 import _PSat_T
+    f = lambda v, n=6: float(f"{v:.{n}g}")
+    hot = lambda t: IAPWS97(T=t, x=0)
+    zero = 1e3 * _Liquid(293.15)["h"]
+    heat = [[float(t), f(1e3 * _Ice(t, 0.101325)["h"] - zero)] for t in [*np.arange(200, 270, 5), 270, 273.15]]
+    leads = [[float(t), f(612 / t, 4)] for t in [*np.arange(200, 270, 10), 273.15]]
+    flows = []
+    for t in [273.15, 275, 277, 280, 285, 290, 293.15, 300, 310, 320, 330, 340, 350, 360, 370, *range(380, 621, 20)]:
+        w = _Liquid(t) if t <= 370 else None
+        h, k, rho, mu = (w["h"], w["k"], w["rho"], w["mu"]) if w else (lambda q: (q.h, q.k, q.rho, q.mu))(hot(t))
+        heat.append([float(t), f(1e3 * h - zero)])
+        leads.append([float(t), f(k, 4)])
+        flows.append([float(t), f(rho, 5), f(_Tension(t), 4), f(1e3 * mu, 4)])
+    steam = []
+    mass = .01801528
+    for t in [*range(200, 270, 10), 270, 273.15, *range(275, 621, 5)]:
+        # Where ice and vapour, or water and vapour, are in balance; the heat follows from the slope (Clausius, Clapeyron),
+        # with the volumes that a real vapour has.
+        if t < 273.15:
+            p = lambda q: 1e6 * _Sublimation_Pressure(q)
+            l = R * t * t * (math.log(p(t + .05)) - math.log(p(t - .05))) / .1 / mass
+        else:
+            p = lambda q: 1e6 * _PSat_T(q)
+            l = 1e3 * (IAPWS97(T=max(t, 273.16), x=1).h - IAPWS97(T=max(t, 273.16), x=0).h)
+        steam.append([float(t), f(p(t), 5), f(p(t) * math.sqrt(mass / (2 * math.pi * R * t)), 5), f(l, 5)])
+    return dict(enthalpy=heat, phases=[["ice", 200.0, 273.15], ["liquid", 273.15, 620.0]], vapour=steam, conductivity=leads, flows=flows)
+
+
 def xray(mix):
     grid = [0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3]
     total = np.zeros(len(grid))
@@ -378,6 +418,7 @@ STIFF = dict(
     silicon=([155, .22, 10, 10], .078, MEAN, ["Shear modulus 63.7 GPa: Frost, Ashby: Deformation-Mechanism Maps (1982); hardness assumed, it only matters against something harder"]),
     graphite=([8.96, .157, .22, .22], 0, [0, 0], ["Grade IG-110: Burchell et al., ORNL/TM-2009/025; hardness taken as three times its crushing strength of 73 MPa"]),
     diamond=([1050, .1, 98, 98], 0, [0, 0], ["Diamond Materials GmbH: CVD diamond, mechanical properties"]),
+    ice=([9.58, .33, .03, .03], 0, [0, 0], ["Elvin: Number of grains required to homogenize elastic properties of polycrystalline ice, Mechanics of Materials 22, 51 (1996), at -16 °C; hardness assumed"]),
     silica=([71.7, .17, 8.8, 8.8], 0, [0, 0], ["Fused quartz, Wikipedia, read in December 2026"]),
     glass=([72, .21, 5.74, 5.74], 0, [0, 0], ["Soda-lime glass, Wikipedia, read in December 2026 (Knoop hardness)"]),
     sapphire=([356, .30, 22.5, 22.5], .35, MEAN, ["Goodfellow (AZoM 1721): stiffness; Kyocera SA100: hardness; Frost, Ashby: Deformation-Mechanism Maps (1982): how stiffness falls with heat"]),
@@ -431,7 +472,10 @@ M = [
          nk=[("soda-lime_nk_Rubin-clear", "glass", 0.31, 4.6), ("soda-lime_nk_Rubin-IR", "glass", 4.6, 300)]),
     dict(id="sapphire", name="Sapphire", formula="Al2O3", density=3987, z=[(13, .529251), (8, .470749)], k="alumina",
          nk=[("Al2O3_nk_Malitson-o", "main", 0.2, 3.0), ("Al2O3_nk_Querry-o", "main", 3.0, 56)], cea=[("AL2O3(a)", SOLID), ("AL2O3(L)", "liquid")], top=3200),
-    dict(id="water", name="Water", formula="H2O", density=998.2, z=[(1, .111894), (8, .888106)],
+    # The same stuff twice: what is called ice starts as ice, with its density and its light, and becomes water.
+    dict(id="ice", name="Ice", formula="H2O, frozen", density=917.0, z=[(1, .111894), (8, .888106)], water=True, molten="water",
+         nk=[("H2O_nk_Warren-2008", "main", 0.0443, 2e6)]),
+    dict(id="water", name="Water", formula="H2O", density=998.2, z=[(1, .111894), (8, .888106)], water=True,
          nk=[("H2O_nk_Segelstein", "main", 0.03, 1e7)]),
     dict(id="magnetite", name="Magnetite", formula="Fe3O4", density=5175, z=[(26, .723588), (8, .276412)],
          nk=[("Fe3O4_nk_Querry", "main", 0.21, 56)]),
@@ -461,6 +505,13 @@ def main():
             sources["heat"] = [SGTE]
             r["vapour"] = vapour_by_formula(m["boil"], m["sgte"][1], m["sgte"][3])
             sources["heat"].append("Vapour pressure: equations listed in Vapor pressures of the elements (data page), Wikipedia, read in December 2026; for the liquid used beyond their range")
+        if "water" in m:
+            r.update(water())
+            # How it meets glass, metal and stone that are clean, but not perfectly: chosen.
+            r["wets"] = [25, 55]
+            sources.update(heat=[IAPWS, IAPWS_P], conductivity=[WOLF, IAPWS], melt=[IAPWS_L])
+            if "molten" in m:
+                r["molten"] = m["molten"]
         if "sheet" in m:  # what its maker says, measured near room temperature
             a = m["sheet"]
             r["enthalpy"] = [[t, round(a["cp"] * (t - 293.15), 1)] for t in (200, 293.15, a["top"])]

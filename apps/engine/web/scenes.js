@@ -53,6 +53,26 @@ cup 34 x 12 x 2 mm graphite 700 C at 0 0 finish matte feed bottom 500 W
 cube 16 mm aluminium 640 C at 0 0 2 finish satin`,
     text: ['An aluminium cube in a dish of graphite, heated from below.', 'Water climbs up the side of a glass. Molten aluminium does the opposite here: its atoms hold on to each other much more than to the graphite, so the surface bends down where it meets the wall. Cut it open to see the curve.', 'The edge also clings a little to where it is. That is why it can stand higher on one side than on the other.'],
     acts: [['Cut it open', e => { e.cut(.5); }], ['Look with a heat camera', e => { e.see('heat'); }], ['Gold instead', e => { e.see('light'); e.rewrite(t => t.replace('700 C', '1040 C').replace('500 W', '700 W').replace(/aluminium \d+ C/, 'gold 1040 C')); }], ['Again', e => { e.see('light'); e.cut(0); e.again(); }]] },
+  { group: 'Water', name: 'Ice on copper, ice on glass', world: `light 700 lux
+block 50 x 50 x 10 mm copper at -32 0 finish satin
+cube 14 mm ice -5 C at -32 0 10
+block 50 x 50 x 10 mm window glass at 32 0
+cube 14 mm ice -5 C at 32 0 10`,
+    text: ['Two ice cubes from the freezer, one on a block of copper and one on a block of window glass. Both blocks are as warm as the room.', 'To the finger the copper would feel colder, because it carries heat away four hundred times as well as glass. It brings heat to the ice just as well. After a minute most of the cube on the copper is water, and the other has hardly begun.', 'Melting takes a lot of heat. With as much, the water from this cube could be warmed by 80 degrees. So even the block of copper, ninety times as heavy as the ice, cools by several degrees.', 'The ice lies on a film of its own water, about a seventh of a millimetre thick, and slides about on it. Its weight keeps pressing the film out, and a thin film lets more heat through. Here the film is drawn thicker than it is.'],
+    acts: [['Three times as fast', e => { e.speed(3); }], ['Look with a heat camera', e => { e.see('heat'); }], ['Cut them open', e => { e.see('light'); e.cut(.5); }], ['Copper at 60 °C', e => { e.cut(0); e.rewrite(t => t.replace('copper at', 'copper 60 C at')); }], ['Start again', e => { e.see('light'); e.cut(0); e.reset(); }]] },
+  { group: 'Water', name: 'The rod that breaks', world: `light 800 lux
+cup 60 x 70 x 1.5 mm silica at 0 0
+disc 20 x 1.6 mm gold fixed at -6 -8 1.5 finish polished
+rod 6 x 90 mm copper at 8 4 3 turn 70 y finish satin
+disc 56.8 x 40 mm water at 0 0 1.6`,
+    text: ['A glass of water with a copper rod and a gold coin in it. The rod is straight.', 'In water light is a quarter slower than in air, and so it turns where it comes out. The eye does not know that and looks for things straight ahead. So the rod seems to break at the surface, and the coin seems to lie higher than it does. Seen from right above, water looks only three quarters as deep as it is.', 'Look at the edge of the water: there it climbs up a little. Water holds on to glass more tightly than to itself.', 'A heat camera sees neither through water nor through glass. Pour in hot water, and it shows how the glass grows warm as high as the water stands.'],
+    acts: [['Take the water away', e => { e.rewrite(t => t.replace(/\n.*water.*/, '')); }], ['Pour it back', e => { e.see('light'); e.reset(); }], ['Hot water, heat camera', e => { e.see('heat'); e.rewrite(t => t.replace(/mm water.* at/, 'mm water 70 C at')); }], ['Look with X-rays', e => { e.see('xray'); }]] },
+  { group: 'Water', name: 'A drop is a lens', speed: .1, tilt: .5, world: `light 900 lux
+${Array.from({ length: 15 }, (_, i) => `rod 0.3 x 22 mm copper at 0 ${(1.2 * (i - 7)).toFixed(1)} finish satin`).join('\n')}
+block 24 x 24 x 1 mm silica fixed at 0 0 0.3
+ball 4 mm water at 0 0 9`,
+    text: ['A drop of water falls onto a thin sheet of glass. Time runs at a tenth of its speed. Under the glass lie copper wires, each three times as thick as a hair.', 'On the glass the drop flattens, springs back and settles as a round cap. Its surface pulls together like a stretched skin and gives it that shape. Light turns where it goes through a curved surface, and so the drop is a lens: seen through it, the wires are thicker and farther apart.', 'A bigger drop is a weaker lens: its surface bends less, and its own weight presses it flat.'],
+    acts: [['Again', e => { e.speed(.1); e.again(); }], ['A bigger drop', e => { e.speed(.1); e.rewrite(t => t.replace(/ball .*/, 'ball 6 mm water at 0 0 9')); }], ['The same drop on the Moon', e => { e.speed(.1); e.rewrite(t => `gravity 1.62\n${t.replace(/gravity.*\n/, '').replace(/ball .*/, 'ball 6 mm water at 0 0 9')}`); }], ['As it was', e => { e.speed(.1); e.reset(); }]] },
   { group: 'Light', name: 'Clear things', world: `light 900 lux
 ball 22 mm silica glass at -30 0
 prism 18 x 26 mm window glass at 0 -2 turn 24

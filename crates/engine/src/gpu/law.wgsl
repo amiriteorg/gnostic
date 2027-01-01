@@ -7,7 +7,7 @@ const COLD = 200.0;
 const HOT = 4248.0;
 const SURFACES = 12u;
 const SOURCES = 24u;
-// Which table: conduction added up, all that the surface loses, heat made inside; and of the loss, what still air takes
+// Which table: conduction added up, all that the surface loses, heat made inside; and of the loss, what the open air takes
 // and what is radiation.
 const FLOW = 0u;
 const LOSS = 1u;

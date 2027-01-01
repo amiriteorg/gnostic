@@ -8,7 +8,9 @@ struct Melt {
   // Heat content where melting begins, and the heat of fusion, J/kg; kilograms; metres from cube to cube.
   start: f32, latent: f32, kilograms: f32, step: f32,
   // 1 if the lowest layer stands on the bench; where its part of the picture begins.
-  base: u32, high: u32, p0: u32, p1: u32,
+  base: u32, high: u32,
+  // 1 while something solid lies on the ground and its weight presses out what melts under it.
+  lies: u32, p1: u32,
   // From cubes to the boxes that the body had before it began to melt, and those boxes.
   x: vec4f, y: vec4f, z: vec4f,
   old_n: vec3u, old_first: u32,
@@ -98,6 +100,11 @@ fn pour(@builtin(global_invocation_id) id: vec3u) {
   }
   speed[c].w = heat;
 }
+fn warmth(q: vec3i) -> f32 { return (content[M.first + at(q)] - M.start) / M.latent; }
+fn passes(heat: f32, up: vec3i) -> f32 {
+  if (!within(up) || content[M.first + at(up)] < -1e19) { return 0.0; }
+  return min(max(heat - 1.0, 0.0), max(1.0 - warmth(up), 0.0));
+}
 @compute @workgroup_size(4, 4, 4)
 fn weigh(@builtin(global_invocation_id) id: vec3u) {
   let q = vec3i(id);
@@ -105,9 +112,17 @@ fn weigh(@builtin(global_invocation_id) id: vec3u) {
   let c = at(q);
   let j = content[M.first + c];
   if (j < -1e19) { return; }
-  let heat = (j - M.start) / M.latent;
-  speed[c].w = heat;
+  var heat = (j - M.start) / M.latent;
   add(0u, heat, 1.0);
+  // Under it no whole layer of cubes stays molten: what comes in more than that takes goes on to the solid above.
+  if (M.lies == 1u) {
+    if (walled(q - Z)) {
+      heat -= passes(heat, q + Z);
+    } else if (within(q - Z) && walled(q - 2 * Z) && holds(q - Z)) {
+      heat += min(max(warmth(q - Z) - 1.0, 0.0), max(1.0 - heat, 0.0));
+    }
+  }
+  speed[c].w = heat;
 }
 @compute @workgroup_size(4, 4, 4)
 fn tally(@builtin(global_invocation_id) id: vec3u) {
@@ -135,6 +150,7 @@ fn walled(q: vec3i) -> bool {
   if (q.z < 0) { return (M.base & 1u) != 0u; }
   return within(q) && work[at(q)].w > 0.0;
 }
+fn deep(q: vec3i) -> f32 { return work[at(clamp(q, vec3i(0), vec3i(M.n) - 1))].w; }
 @compute @workgroup_size(4, 4, 4)
 fn put_back(@builtin(global_invocation_id) id: vec3u) {
   let q = vec3i(id);
@@ -149,11 +165,15 @@ fn put_back(@builtin(global_invocation_id) id: vec3u) {
     let kg = M.kilograms / f32(max(atomicLoad(&note[CUBES]), 1u));
     var open: array<vec2f, 3>;
     var faces = select(0.0, 1.0, phi[c] > -1.0);
+    // The steps by which the cubes follow a wall that runs aslant have more surface than the wall.
+    var steep = vec3f(0.0);
+    for (var k = 0; k < 3; k++) { steep += (deep(q + axis(k)) - deep(q - axis(k))) * vec3f(axis(k)); }
+    let part = select(abs(steep) / max(length(steep), 1e-6), vec3f(1.0), length(steep) < 0.2);
     for (var k = 0; k < 3; k++) {
       let low = q - axis(k);
       let high = q + axis(k);
       open[k] = vec2f(select(0.0, 1.0, holds(low)), select(0.0, 1.0, holds(high)));
-      faces += select(0.0, 1.0, walled(low)) + select(0.0, 1.0, walled(high));
+      faces += select(0.0, select(part[k], 1.0, low.z < 0), walled(low)) + select(0.0, part[k], walled(high));
     }
     // Through one face over the way between two middles, for each kilogram.
     let g = M.step / kg;
@@ -169,8 +189,8 @@ fn put_back(@builtin(global_invocation_id) id: vec3u) {
     content[i] = NOTHING;
     cells[i] = Cell(vec4f(0.0), vec2f(0.0), 0.0, 0.0);
   }
-  // Into a wall it goes on out of sight, but not so far that it would show on the other side.
-  let deep = work[c].w;
-  let shown = select(phi[c], max(phi[c], deep - 0.6), deep > 0.0);
+  // Into a wall it goes on out of sight, but not so far that it would show on the other side. Before the wall it comes to
+  // that evenly: deep water right next to it would push the place where it ends out of a thin glass.
+  let shown = max(phi[c], work[c].w - 0.6);
   textureStore(picture, q + vec3i(0, 0, i32(M.high)), vec4f(shown, clamp(heat, 0.0, 1.0), once[c], 0.0));
 }

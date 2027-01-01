@@ -12,7 +12,11 @@ struct View {
   low: f32, high: f32, bench: f32, bare: u32,
   lamp: array<Lamp, 3>,
   // Bodies that glow enough to light others, one bit each, and how many.
-  hot: u32, hots: u32, p0: u32, p1: u32,
+  hot: u32, hots: u32,
+  // The first body that is a clear liquid, or NONE.
+  liquid: u32,
+  // 1 while a liquid flows: then there is no time to look at each colour alone, and all take the way of one.
+  hurry: u32,
   // The piece of the bench whose heat is worked out: its corner and the size of its boxes; its first box, how many there
   // are both ways, and whether there is one.
   slab: vec4f, slab_n: vec4u,
@@ -35,20 +39,33 @@ const WHOLE = false;
 // Whether there is any viewing film. What needs one is left out of the program otherwise: Windows' cards were up to a fifth
 // slower for it.
 override FILM = true;
+// The same for clear liquids.
+override WATER = true;
 // Tables of the index: visible every 5 nm from 380 nm, heat every 0.1 µm from 7.5 µm, at 12 temperatures.
 const SEEN = 81u;
 const WARM = 61u;
 const LEVELS = 12u;
 
-fn nearest(o: vec3f, d: vec3f, most: f32, inside: u32) -> Hit {
+// `inside` is the solid that the way runs in, `wet` the liquid. Solids that lie in a liquid count, it ends at them.
+fn nearest(o: vec3f, d: vec3f, most: f32, inside: u32, wet: u32) -> Hit {
   var best = Hit(most, NONE, NONE, vec3f(0.0));
   // Two micrometres: less than any surface here is flat.
   let start = 2e-4;
   // From inside only the body itself counts.
   let only = inside != NONE;
   let end = select(V.bodies, inside + 1u, only);
-  for (var i = select(0u, inside, only); i < end; i++) { within(i, o, d, start, only, &best); }
+  for (var i = select(0u, inside, only); i < end; i++) { within(i, o, d, start, only || (WATER && i == wet), &best); }
   return best;
+}
+// The clear liquid at this place.
+fn soaked(p: vec3f) -> u32 {
+  for (var i = V.liquid; i < V.bodies; i++) {
+    let b = bodies[i];
+    if (b.melt == 0u || (b.clear & 1u) == 0u) { continue; }
+    let g = (p - b.lo) / b.step;
+    if (all(g > vec3f(0.0)) && all(g < vec3f(b.n)) && melted(b, g).x < 0.0) { return i; }
+  }
+  return NONE;
 }
 // The surface's direction. Every real edge is a little round, and that is where it catches the light.
 fn normal(h: Hit) -> vec3f {
@@ -385,6 +402,10 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
   // Chance of the last turn; negative if it was the only one possible.
   var chance = -1.0;
   var inside = NONE;
+  var wet = NONE;
+  // What all clear liquids do with light.
+  var water = Index(vec4f(1.0), vec4f(0.0));
+  if (WATER && V.liquid != NONE) { water = index(bodies[V.liquid].bare, um, 293.0); }
   for (var turn = 0u; turn <= V.bounces; turn++) {
     // Where the way itself ends, what it meets there, and how it goes on.
     var p: vec3f;
@@ -413,8 +434,10 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
       }
       let from_ = select(o, p, aside);
       let v = to_.d;
-      let h = nearest(from_, v, to_.most, select(inside, NONE, aside));
+      let h = nearest(from_, v, to_.most, select(inside, NONE, aside), wet);
       if (aside && h.body != to_.body) { continue; }
+      let deep_ = WATER && wet != NONE && inside == NONE;
+      if (deep_ && !aside) { gain *= exp(-min(4.0e4 * PI * water.k / um * h.t, vec4f(60.0))); }
       if (h.body == NONE) {
         if (aside) { sum += gain * to_.gain; continue; }
         if (inside != NONE) { return sum; }
@@ -433,7 +456,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         let kelvin = stone(p.xy);
         if (V.band == 1u) { return sum + gain * planck(um, kelvin); }
         if (kelvin > 700.0) { sum += gain * (1.0 - V.bench) * planck(um, kelvin); }
-        s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5), vec4f(0.0)), 0.22, V.bench * grain(p.xy), vec4f(0.0));
+        s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5) / select(vec4f(1.0), water.n, deep_), vec4f(0.0)), 0.22, V.bench * grain(p.xy), vec4f(0.0));
         rough = V.band == 0u;
         continue;
       }
@@ -446,7 +469,8 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         film = vec3f((h.p.xy - b.lo.xy) / b.box_.xy, (f32(b.clear >> 4u) - 0.5) / f32(textureDimensions(films).z));
         if (q < 0.997 * b.box_.z) { film.z = 0.0; b.face = b.bare; }
       }
-      if (!aside && inside != NONE) { n = -n; }
+      let out = h.body == select(inside, wet, deep_);
+      if (!aside && out) { n = -n; }
       if (dot(n, v) > -1e-3) { n = normalize(n - v * (dot(n, v) + 2e-3)); }
       let warm = warmth(b, h.p);
       let kelvin = warm.x;
@@ -462,6 +486,11 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         if (aside) { continue; }
         // Clear matter: some light is swallowed on the way, and there it also glows.
         var ratio = m.n;
+        var next_wet = wet;
+        if (WATER && b.melt != 0u) {
+          ratio = select(water.n, 1.0 / water.n, out);
+          next_wet = select(h.body, NONE, out);
+        } else if (deep_) { ratio = m.n / water.n; }
         if (inside != NONE) {
           let fade = exp(-min(4.0e4 * PI * m.k / um * h.t, vec4f(60.0)));
           let deep = -log(1.0 - roll().x * (1.0 - fade.x) + 1e-9) / max(4.0e4 * PI * m.k.x / um.x, 1e-9);
@@ -469,6 +498,10 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
           sum += gain * (1.0 - fade) * planck(um, warmth(b, inner(b, q - b.at)).x);
           gain *= fade;
           ratio = 1.0 / m.n;
+          if (WATER && V.liquid != NONE) {
+            next_wet = soaked(p);
+            if (next_wet != NONE) { ratio *= water.n; }
+          }
         }
         let c = -dot(n, d);
         let f = glassy(ratio, c);
@@ -481,14 +514,16 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         } else {
           // Every colour is bent by a different angle, so only one of the four goes on.
           next.f = (1.0 - f) / (1.0 - back);
-          if (gain.y != 0.0 || gain.z != 0.0) { next.f = vec4f(4.0 * next.f.x, 0.0, 0.0, 0.0); }
+          if (V.hurry == 0u && (gain.y != 0.0 || gain.z != 0.0)) { next.f = vec4f(4.0 * next.f.x, 0.0, 0.0, 0.0); }
           let e = 1.0 / ratio.x;
           let c2 = sqrt(max(1.0 - e * e * (1.0 - c * c), 0.0));
           next.d = normalize(e * d + (e * c - c2) * n);
-          inside = select(NONE, h.body, inside == NONE);
+          wet = next_wet;
+          if (b.melt == 0u) { inside = select(NONE, h.body, inside == NONE); }
         }
         continue;
       }
+      if (deep_) { m = Index(m.n / water.n, m.k / water.n); }
       // Nothing gets through: what is not thrown back is swallowed, and by the same share the surface glows. Glow that is
       // looked for from the last surface as well counts by the share that this way deserves.
       var w = 1.0;
@@ -741,7 +776,7 @@ fn shine(@builtin(global_invocation_id) id: vec3u) {
     var bright = 0.0;
     // First what the camera sees, then whether the laser reaches it.
     for (var k = 0u; k < 2u; k++) {
-      let h = nearest(o, way, most, NONE);
+      let h = nearest(o, way, most, NONE, NONE);
       if (k == 1u) {
         if (h.body != NONE) { bright = 0.0; }
         break;

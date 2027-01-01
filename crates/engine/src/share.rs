@@ -29,7 +29,18 @@ pub struct Tie {
     pub pressed: f64,
     /// Metres from the middle of each box to its surface.
     pub way: [f64; 2],
+    /// From this temperature on each side is wet, in K: its liquid then fills what else holds air. 0 for what does not wet.
+    pub melts: [f64; 2],
+    /// Metres of its own liquid that the weight of a side leaves under it while it melts from below, from [`squeezed`];
+    /// 0 for what does not lie on the other.
+    pub films: [f64; 2],
 }
+/// How well the liquid conducts that fills a gap, in W/m/K. Water is the only one here that wets what it touches.
+pub const SOAKED: f64 = 0.6;
+/// The warmest that the liquid gets under something that melts from below, as a share of how much warmer the other side is.
+const LEAVES: f64 = 0.4;
+/// In a gap wider than a fifth of a millimetre nothing stays by itself.
+const NARROW: f64 = 5e3;
 /// Surface that lies under something else.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Cover {
@@ -45,10 +56,59 @@ pub struct Shared {
 }
 /// W/K between two boxes at these temperatures, whose materials conduct this well.
 pub fn conductance(t: &Tie, kelvin: [f64; 2], k: [f64; 2]) -> f64 {
+    for (i, j) in [(0, 1), (1, 0)] {
+        // The liquid of what melts here is pressed out as it comes, half as warm as the other side at most. Otherwise it stays,
+        // and the boxes know how thick it is.
+        let (film, over) = (t.films[i] / SOAKED, kelvin.map(|v| v - t.melts[i]));
+        if film > 0.0 && film < t.way[i] / k[i] && over[j] > 0.0 && over[i] < LEAVES * over[j] {
+            return t.area / (film + t.way[j] / k[j]);
+        }
+    }
     let both = 2.0 * k[0] * k[1] / (k[0] + k[1]);
-    let gap = air(0.5 * (kelvin[0] + kelvin[1])).0 * t.thin * t.area + both * t.pressed;
     let way = (t.way[0] / k[0] + t.way[1] / k[1]) / t.area;
-    gap / (1.0 + way * gap)
+    let filled = |with: f64| {
+        let gap = with * t.thin * t.area + both * t.pressed;
+        gap / (1.0 + way * gap)
+    };
+    let dry = filled(air(0.5 * (kelvin[0] + kelvin[1])).0);
+    // How warm the surface itself is.
+    let face = |i: usize| kelvin[i] + dry * (kelvin[1 - i] - kelvin[i]) * t.way[i] / (k[i] * t.area);
+    let wet = t.thin > NARROW && (0..2).any(|i| t.melts[i] > 0.0 && face(i) >= t.melts[i]);
+    if wet { filled(SOAKED) } else { dry }
+}
+
+/// Something that melts from below, on something warmer, sinks as fast as its liquid gets out from under it: the thinner the
+/// film between the two, the faster it melts, and the harder the film is to press out. For a flat round foot of `area` m²
+/// that rests with `newton` on something `over` kelvin hotter than its melting point, Stefan's law for two plates that
+/// approach each other (1874), N = 3π/2 μ v r⁴ / h³, and v = k `over` / (ρ L h) leave only one thickness h.
+/// `newton` is what it would weigh right on the ground, less than nothing if the liquid around it lifts it off; for every
+/// metre above the ground the liquid carries `lifts` newton less.
+/// What heats the liquid to half of `over` before it leaves does not melt anything: the film is given as much thicker.
+/// Metres, metres per second that the solid sinks, and newton per metre per second with which the film holds it back when it
+/// slides.
+pub fn squeezed(m: &Material, area: f64, newton: f64, lifts: f64, over: f64) -> Option<[f64; 3]> {
+    let melts = m.melts()?;
+    let [_, latent] = m.fusion()?;
+    let l = m.liquid(melts + 0.5 * over)?;
+    if area <= 0.0 || over <= 0.0 || (newton <= 0.0 && lifts <= 0.0) {
+        return None;
+    }
+    let warms = m.heat_capacity(melts + 0.5 * over)? * 0.5 * over / latent;
+    let flows = SOAKED * over / (l.density * latent * (1.0 + warms));
+    let holds = 1.5 / std::f64::consts::PI * l.viscosity * flows * area * area;
+    // Too thin below, thick enough above.
+    let rests = |h: f64| h.powi(4) * (newton + lifts * h * (1.0 + warms)) >= holds;
+    let mut low = if newton < 0.0 { -newton / (lifts * (1.0 + warms)) } else { 0.0 };
+    let mut high = low + 1e-5;
+    while !rests(high) {
+        high += high - low;
+    }
+    for _ in 0..40 {
+        let h = 0.5 * (low + high);
+        *if rests(h) { &mut high } else { &mut low } = h;
+    }
+    let thick = high * (1.0 + warms);
+    Some([thick, flows * l.density / m.density / high, l.viscosity * area / thick])
 }
 
 /// Farther than this no air is counted as lying between two things.
@@ -135,6 +195,14 @@ impl<'a> Piece<'a> {
             film,
         }
     }
+    /// The film under it, if this side of it faces down.
+    fn film_below(&self, down: bool) -> f64 {
+        self.blob.filter(|_| down).map_or(0.0, |b| b.film)
+    }
+    /// The temperature from which on it is wet, or 0.
+    fn wets(&self) -> f64 {
+        self.material.melts().filter(|_| self.material.wets().is_some()).unwrap_or(0.0)
+    }
     fn version(&self) -> u32 {
         self.blob.map_or(0, |b| b.version + 1)
     }
@@ -145,6 +213,11 @@ impl<'a> Piece<'a> {
         })
     }
     fn way(&self, cell: usize) -> f64 {
+        if let Some(b) = self.blob {
+            // The cubes of what flows are cut by nothing: some of their middles lie closer to a wall than others.
+            let near = if b.walls[cell] > -1.0 { -b.walls[cell] as f64 } else { 0.5 };
+            return near.clamp(0.1, 1.0) * b.basin.step;
+        }
         let b = &self.grid.boxes[cell];
         0.5 * b.fill * self.grid.volume() / (b.bare + b.driven).max(1e-30)
     }
@@ -297,23 +370,44 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
                 continue;
             }
             let Some(cell) = other.at(there) else { continue };
-            let boxes = [me.first + p.cell as u32, other.first + cell as u32];
-            let share = (1.0 - gap.max(0.0) / o.reach).clamp(0.0, 1.0);
-            let t = ties.entry((boxes[0], boxes[1])).or_insert(Tie {
-                boxes,
-                way: [me.way(p.cell), other.way(cell)],
-                ..Default::default()
-            });
-            t.area += w;
-            if gap < 0.0 {
-                // One piece: as if a thousandth of a millimetre of solid lay between them.
-                t.pressed += w * 1e6;
-            } else if other.film > 0.0 {
-                t.thin += w * share / (gap + o.rest);
+            // A face of a cube of what flows is flat, and lies the same way before several boxes of the other.
+            let mut cells = [cell; N * N];
+            let mut parts = 1;
+            if me.blob.is_some() {
+                let (u, v) = frame(p.out);
+                let [u, v] = [u, v].map(|u| me.pose.outer_way(u));
+                parts = N * N;
+                for (s, c) in cells.iter_mut().enumerate() {
+                    let [a, b] =
+                        [(s % N) as f64, (s / N) as f64].map(|x| ((x + 0.5) / N as f64 - 0.5) * wide);
+                    *c = other.at(mad(mad(there, u, a), v, b)).unwrap_or(cell);
+                }
             }
-            for b in boxes {
-                let c = covers.entry(b).or_insert(Cover { cell: b, ..Default::default() });
-                if gap < 0.0 { c.all += w } else { c.air += w * share }
+            let share = (1.0 - gap.max(0.0) / o.reach).clamp(0.0, 1.0);
+            let w = w / parts as f64;
+            for cell in &cells[..parts] {
+                let boxes = [me.first + p.cell as u32, other.first + *cell as u32];
+                let t = ties.entry((boxes[0], boxes[1])).or_insert_with(|| Tie {
+                    boxes,
+                    way: [me.way(p.cell), other.way(*cell)],
+                    melts: [me.wets(), other.wets()],
+                    films: {
+                        let up = me.pose.outer_way(p.out)[2];
+                        [me.film_below(up < -0.7), other.film_below(up > 0.7)]
+                    },
+                    ..Default::default()
+                });
+                t.area += w;
+                if gap < 0.0 {
+                    // One piece: as if a thousandth of a millimetre of solid lay between them.
+                    t.pressed += w * 1e6;
+                } else if other.film > 0.0 {
+                    t.thin += w * share / (gap + o.rest);
+                }
+                for b in boxes {
+                    let c = covers.entry(b).or_insert(Cover { cell: b, ..Default::default() });
+                    if gap < 0.0 { c.all += w } else { c.air += w * share }
+                }
             }
         }
     }
@@ -340,6 +434,8 @@ pub fn press(all: &[Piece], i: usize, j: usize, at: V, newton: f64) -> Option<Ti
         thin: 0.0,
         pressed: peaks(u[0].hypot(v[0]), u[1].hypot(v[1]), LIGHT) / LIGHT * newton / soft,
         way: [a.way(cells[0]), b.way(cells[1])],
+        melts: [0.0; 2],
+        films: [0.0; 2],
     })
 }
 

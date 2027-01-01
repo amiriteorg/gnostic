@@ -6,11 +6,13 @@ struct Settings {
   was: Eye,
   size: vec2u, step: u32, still: u32,
   // Most samples that a pixel remembers; the brightest single sample allowed.
-  most: f32, cap: f32, fresh: f32, p: f32,
+  most: f32, cap: f32, fresh: f32,
+  // Most samples that a pixel remembers where something flows: between these, in shares of the picture. 1 if nothing at
+  // all is to be remembered there.
+  brief: f32,
   // Size of the last picture, which may have been another.
-  before: vec2u, q: vec2u,
-  // Whatever lies between these, in shares of the picture, is not to be remembered.
-  lost: vec4f,
+  before: vec2u, forget: u32, q: u32,
+  stirs: vec4f,
 }
 @group(0) @binding(0) var<uniform> P: Settings;
 @group(0) @binding(1) var<storage, read> a: array<vec4f>;
@@ -47,7 +49,8 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
   var past2 = 0.0;
   let s = seen[i];
   let here = (vec2f(id.xy) + 0.5) / vec2f(P.size);
-  let lost = all(here > P.lost.xy) && all(here < P.lost.zw);
+  let stirs = all(here > P.stirs.xy) && all(here < P.stirs.zw);
+  let lost = stirs && P.forget == 1u;
   // A pixel on the border of two bodies shows now one, now the other. While something moves its past would never fit; so
   // there any past will do that lies between what is around it now.
   var border = false;
@@ -114,7 +117,7 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
       if (border) { past = vec4f(clamp(past.xyz, low, high), past.w); past2 = past.y * past.y; }
     }
   }
-  let have = min(past.w, max(P.most, 0.0));
+  let have = min(past.w, max(select(P.most, P.brief, stirs), 0.0));
   let count = have + P.fresh;
   var light = (past.xyz * have + new_.xyz * P.fresh) / count;
   if (border && P.cap > 0.0) {

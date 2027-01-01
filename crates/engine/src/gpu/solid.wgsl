@@ -5,6 +5,8 @@
 struct Side { a: vec3f, c: f32, m: vec3f, kind: u32, b: vec3f, p0: f32, tip: vec3f, p1: f32, way: vec3f, p2: f32 }
 struct Body {
   x: vec3f, first: u32,
+  // For something that melts: the cosines of the angles at which it meets what it lies on, while its edge creeps on and
+  // while it draws back.
   y: vec3f, keep: u32,
   z: vec3f, sides: u32,
   at: vec3f, reach: f32,
@@ -25,9 +27,6 @@ const LAST = 2u;
 const TIP = 4u;
 // Stands for the surface of something that melts, which has no formula.
 const SKIN = 0xfffffffeu;
-// Cosines of the angles at which a melt meets what it lies on, as in blob.rs.
-const ON = -0.7660;
-const BACK = -0.4226;
 var<private> seed: vec4u;
 fn roll() -> vec4f {
   // Jarzynski and Olano, Hash Functions for GPU Rendering (2020).
@@ -123,7 +122,8 @@ fn melted(b: Body, g: vec3f) -> vec4f {
   // Below the middles of the lowest cubes it goes on as it comes down to the bench.
   if (V.bare == 0u && g.z < 0.5) {
     let next = textureSampleLevel(melts, soft, vec3f(c.xy, c.z + f32(b.melt)) / size, 0.0).x;
-    m.x += clamp(next - m.x, ON, BACK) * (g.z - 0.5);
+    let lean = unpack2x16snorm(b.keep);
+    m.x += clamp(next - m.x, lean.x, lean.y) * (g.z - 0.5);
   }
   return m;
 }
@@ -145,6 +145,7 @@ fn melt_out(b: Body, p: vec3f) -> vec3f {
   d[3] = 0.5 * f * f;
   let from_ = vec3i(i) - 1;
   let last = vec3i(b.n) - 1;
+  let lean = unpack2x16snorm(b.keep);
   var n = vec3f(0.0);
   for (var z = 0; z < 4; z++) {
     let deep = from_.z + z;
@@ -153,7 +154,7 @@ fn melt_out(b: Body, p: vec3f) -> vec3f {
         let q = clamp(from_ + vec3i(x, y, z), vec3i(0), last);
         var v = textureLoad(melts, q + vec3i(0, 0, i32(b.melt) - 1), 0).x;
         if (deep < 0 && V.bare == 0u) {
-          v += clamp(textureLoad(melts, q + vec3i(0, 0, i32(b.melt)), 0).x - v, ON, BACK) * f32(deep);
+          v += clamp(textureLoad(melts, q + vec3i(0, 0, i32(b.melt)), 0).x - v, lean.x, lean.y) * f32(deep);
         }
         n += v * vec3f(d[x].x * w[y].y * w[z].z, w[x].x * d[y].y * w[z].z, w[x].x * w[y].y * d[z].z);
       }
@@ -161,8 +162,8 @@ fn melt_out(b: Body, p: vec3f) -> vec3f {
   }
   return normalize(n + vec3f(0.0, 0.0, 1e-9));
 }
-// The next surface of something that melts, after `start`.
-fn melt_border(b: Body, o: vec3f, d: vec3f, start: f32, most: f32) -> Meet {
+// The next surface of something that melts, after `start`; from inside, where the way comes out again.
+fn melt_border(b: Body, o: vec3f, d: vec3f, start: f32, most: f32, inside: bool) -> Meet {
   let nothing = Meet(FAR, NONE);
   let g = (o - b.lo) / b.step;
   let v = d / b.step;
@@ -186,6 +187,7 @@ fn melt_border(b: Body, o: vec3f, d: vec3f, start: f32, most: f32) -> Meet {
       let away = -value(sides[b.first], o + d * t) / b.step.x;
       if (away > f) { f = away; side = b.first; }
     }
+    if (inside) { f = -f; }
     if (f < 0.0 && (free || f < -0.35)) {
       if (free) { t = mix(from_.x, t, from_.y / (from_.y - f)); }
       return Meet(max(t, start), side);
@@ -207,7 +209,7 @@ fn within(i: u32, o: vec3f, d: vec3f, start: f32, inside: bool, best: ptr<functi
   let off = c - b.mid;
   if (dot(off, off) > b.reach * b.reach || near + b.reach < start || near - b.reach > (*best).t) { return; }
   if (b.melt != 0u) {
-    let m = melt_border(b, o, d, start, (*best).t);
+    let m = melt_border(b, o, d, start, (*best).t, inside);
     if (m.side != NONE && m.t < (*best).t) { *best = Hit(m.t, i, m.side, o + d * m.t); }
     return;
   }

@@ -107,6 +107,37 @@ fn a_hot_ball_warms_the_tray_it_lands_in() {
     );
 }
 
+/// Hot water poured into a glass: while it still washes about, heat goes into the glass, and the heat that is gone is the heat
+/// that was reported.
+#[test]
+fn hot_water_warms_its_glass() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let text = "cup 60 x 70 x 1.5 mm silica at 0 0\ndisc 56.8 x 40 mm water 70 C at 0 0 1.6
+rod 6 x 90 mm copper at 8 4 3 turn 70 y";
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+    let start = above(&d);
+    let (mut lost, mut then) = (0.0, 0.0);
+    watch(&mut d, |d| {
+        lost += d.now.iter().flat_map(|n| n.gives).sum::<f64>() * (d.time - then);
+        then = d.time;
+        d.time > 15.0
+    });
+    let now = above(&d);
+    let [glass, water, rod] = [0, 1, 2].map(|i| d.now[i].mean - 273.15);
+    println!(
+        "after {:.1} s: glass {glass:.1} °C, water {water:.1}, rod {rod:.1}, {:?}",
+        d.time, d.now[1].gives
+    );
+    let gone = start.iter().sum::<f64>() - now.iter().sum::<f64>();
+    println!("joules: {start:.0?} to {now:.0?}, {gone:.0} are gone and {lost:.0} were reported");
+    assert!(d.time > 15.0, "only {:.1} s passed", d.time);
+    assert!((55.0..69.0).contains(&water) && (35.0..water).contains(&glass) && rod > 30.0);
+    assert!((gone - lost).abs() < 0.001 * start.iter().sum::<f64>());
+}
+
 /// Cubic millimetres that a melt fills, how far its middle is from the middle of the bench, and its size in millimetres.
 fn form(d: &Desk, i: usize) -> Option<(f64, f64, [f64; 3])> {
     let b = d.world.bodies[i].blob.as_ref()?;
@@ -235,4 +266,247 @@ fn what_hangs_still_can_be_heard() {
     }
     println!("{:.2} s, up to {loud:.2} Pa", d.motion().time);
     assert!(d.motion().time >= 0.79 && loud > 0.1);
+}
+
+/// Red, green and blue of every pixel, after this many more pictures of a bench that has come to rest.
+fn look(d: &mut Desk, [wide, high]: [u32; 2], pictures: usize) -> Vec<[u8; 3]> {
+    let gpu = d.gpu.clone();
+    let size = wgpu::Extent3d { width: wide, height: high, depth_or_array_layers: 1 };
+    let t = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = t.create_view(&Default::default());
+    let mut k = 0;
+    while k < pictures {
+        if d.ready() {
+            d.frame(&view, [wide, high]);
+            k += 1;
+        } else {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    let line = (4 * wide).next_multiple_of(256);
+    let b = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: (line * high) as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let mut e = gpu.device.create_command_encoder(&Default::default());
+    let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(line), rows_per_image: None };
+    e.copy_texture_to_buffer(t.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &b, layout }, size);
+    gpu.queue.submit([e.finish()]);
+    let raw: Vec<u8> = wait_for(&gpu, &b).unwrap();
+    raw.chunks(line as usize)
+        .flat_map(|row| row[..4 * wide as usize].chunks(4).map(|p| [p[0], p[1], p[2]]))
+        .collect()
+}
+/// Water in a glass with a leaning rod in it: none gets lost and none gets out, it comes to rest, and then the bench does
+/// too. A piece of gold on the ground is seen where Snell's law puts it.
+#[test]
+fn water_in_a_glass_comes_to_rest() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let text = "cup 60 x 50 x 1.5 mm silica fixed at 0 0
+disc 56.8 x 30 mm water 20 C at 0 0 1.6
+rod 6 x 70 mm copper fixed at -10 14 3 turn 75 y
+disc 10 x 1 mm gold fixed at 0 0 1.6";
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+    let put = 1e9 * d.world.bodies[1].part.solid.size()[0];
+    let mut least = f64::MAX;
+    watch(&mut d, |d| {
+        least = least.min(form(d, 1).map_or(f64::MAX, |f| f.0));
+        d.time > 5.0
+    });
+    let (fills, _, size) = form(&d, 1).expect("it is a liquid");
+    println!("{fills:.0} mm³ of {put:.0}, at least {least:.0}, {size:.1?} mm");
+    assert!(
+        (fills / put - 1.0).abs() < 0.01 && least > 0.97 * put,
+        "{fills:.0} mm³ of {put:.0}, once {least:.0}"
+    );
+    assert!(size.iter().take(2).all(|v| (55.0..60.1).contains(v)), "{size:?}");
+    let (mut version, mut since) = (0, d.time);
+    watch(&mut d, |d| {
+        let now = d.world.bodies[1].blob.as_ref().unwrap().version;
+        if now != version {
+            (version, since) = (now, d.time);
+        }
+        d.time > since + 1.0 || d.time > 20.0
+    });
+    println!("at rest after {since:.1} s");
+    assert!(since < 12.0, "it never comes to rest");
+
+    // How high it stands, away from the walls.
+    let level = {
+        let b = d.world.bodies[1].blob.as_ref().unwrap();
+        let up = |z: f64| b.away([0.012, -0.012, z]);
+        let (mut lo, mut hi) = (0.01, 0.049);
+        for _ in 0..40 {
+            let z = 0.5 * (lo + hi);
+            if up(z) < 0.0 { lo = z } else { hi = z }
+        }
+        lo
+    };
+    // What stands in it lifts it: the gold, and 28 mm of the rod. What creeps up the wall is missing in the middle: its weight
+    // is what the surface pulls up all around, 72.8 mN/m times the cosine of an angle between 25° and 55°.
+    let pi = std::f64::consts::PI;
+    let free = pi * 28.5f64.powi(2);
+    let rod = pi * 9.0 * 28.0 / 15f64.to_radians().cos();
+    let creeps = |a: f64| 1e6 * 0.0728 * a.to_radians().cos() * 2.0 * pi * 28.5 / (998.0 * 9.81);
+    let should = |a: f64| 1.5 + (put + 78.5 + rod - creeps(a)) / free;
+    let (high, [low, top]) = (1e3 * level, [should(25.0), should(55.0)]);
+    println!("it stands {high:.2} mm high, by its volume {low:.2} to {top:.2}");
+    // The wall is known to a part of a cube of 1.6 mm.
+    assert!(
+        high > low - 0.3 && high < top + 0.3,
+        "it stands {high:.2} mm high instead of {low:.2} to {top:.2}"
+    );
+
+    // A hand on the camera, or the bench would choose the view.
+    d.turn(0.0, 0.0);
+    (d.target, d.pitch, d.yaw, d.far) = ([0.0, 0.0, 0.01], 1.15, 0.0, 0.4);
+    let size = [640u32, 400];
+    let all = look(&mut d, size, 60);
+    let (mut sum, mut mid) = (0.0, [0.0; 2]);
+    for (i, p) in all.iter().enumerate() {
+        let at = [i as f64 % size[0] as f64, (i / size[0] as usize) as f64];
+        // Gold is yellow. Lower down it is seen once more, in the wall of the glass.
+        let near = (at[0] - 320.0).abs() < 40.0 && (180.0..225.0).contains(&at[1]);
+        if near && p[0] as f64 > 1.25 * p[2] as f64 && p[1] as f64 > 1.15 * p[2] as f64 {
+            sum += 1.0;
+            (0..2).for_each(|k| mid[k] += at[k] + 0.5);
+        }
+    }
+    let mid = mid.map(|v| v / sum);
+    let c = d.camera();
+    // Where a place on the ground is seen, through water with this index.
+    let seen = |x: f64, y: f64, n: f64| {
+        let z = 0.0026;
+        let flat = [c.eye[0] - x, c.eye[1] - y];
+        let far = flat[0].hypot(flat[1]);
+        let (mut lo, mut hi) = (0.0, far);
+        for _ in 0..60 {
+            let r = 0.5 * (lo + hi);
+            let below = r / r.hypot(level - z);
+            let over = (far - r) / (far - r).hypot(c.eye[2] - level);
+            if n * below < over { lo = r } else { hi = r }
+        }
+        let p = [x + flat[0] * lo / far, y + flat[1] * lo / far, level];
+        let into = [0, 1, 2].map(|k| (c.target[k] - c.eye[k]) / d.far);
+        let q = [0, 1, 2].map(|k| p[k] - c.eye[k]);
+        let dot = |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| a[k] * b[k]).sum::<f64>();
+        let up = [0.0, d.pitch.sin(), d.pitch.cos()];
+        let deep = dot(q, into) * c.wide;
+        [320.0 * (1.0 + q[0] / deep), 200.0 - 320.0 * dot(q, up) / deep]
+    };
+    let mean = |n: f64| {
+        let mut sum = [0.0; 3];
+        for i in 0..400 {
+            let [x, y] = [(i % 20) as f64 / 9.5 - 1.0, (i / 20) as f64 / 9.5 - 1.0];
+            if x.hypot(y) < 1.0 {
+                let p = seen(5e-3 * x, 5e-3 * y, n);
+                sum = [sum[0] + p[0], sum[1] + p[1], sum[2] + 1.0];
+            }
+        }
+        [sum[0] / sum[2], sum[1] / sum[2]]
+    };
+    let (snell, dry) = (mean(1.334), mean(1.0));
+    println!("gold in {sum} pixels around {mid:.1?}, by Snell {snell:.1?}, without water {dry:.1?}");
+    assert!(
+        (mid[0] - snell[0]).abs() < 1.5 && (mid[1] - snell[1]).abs() < 1.5,
+        "{mid:?} instead of {snell:?}"
+    );
+}
+/// A drop falls on copper: nothing of it is lost, and it stays there as a low lens.
+#[test]
+fn a_drop_stays_whole() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let text = "block 40 x 40 x 4 mm copper 20 C fixed at 0 0\nball 5 mm water 20 C at 0 0 14";
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+    let put = 1e9 * d.world.bodies[1].part.solid.size()[0];
+    let (mut least, mut most) = (f64::MAX, 0.0f64);
+    watch(&mut d, |d| {
+        if let Some((v, ..)) = form(d, 1) {
+            (least, most) = (least.min(v), most.max(v));
+        }
+        d.time > 1.5
+    });
+    let (fills, far, size) = form(&d, 1).expect("it is a liquid");
+    println!(
+        "{fills:.1} mm³ of {put:.1}, {least:.1} to {most:.1} on the way, {far:.2} mm away, {size:.1?} mm"
+    );
+    assert!((fills / put - 1.0).abs() < 0.02, "{fills:.1} mm³ of {put:.1}");
+    assert!(least > 0.95 * put && most < 1.05 * put, "{least:.1} to {most:.1} mm³ of {put:.1}");
+    // As a part of a ball it would be 8.4 mm wide where its edge creeps on and 11.4 mm where it draws back; its own weight
+    // makes it a little wider.
+    assert!(
+        size.iter().take(2).all(|w| (8.0..14.0).contains(w)) && (0.9..2.6).contains(&size[2]),
+        "{size:?}"
+    );
+    assert!(far < 0.5, "it went {far:.2} mm away");
+}
+/// Ice on warm copper swims on its own melt. How fast it sinks is what Stefan's law for the film says, reckoned here from
+/// scratch, and what the ice takes in is what the copper gives.
+#[test]
+fn ice_sinks_as_fast_as_its_film_lets_it() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    let text = "block 90 x 90 x 8 mm copper 40 C fixed at 0 0 finish satin\ncube 14 mm ice -1 C at 0 0 8";
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+    let ice = d.world.bodies[1].part.material;
+    let kg = 1e-9 * 14f64.powi(3) * 917.0;
+    let holds = |d: &Desk| {
+        let a = above(d);
+        a[0] + a[1] + kg * ice.fusion().unwrap()[1] * d.now[1].liquid
+    };
+    // Half a cube under the foot the copper is this much colder than in the mean: heat comes in from the sides to a spot of
+    // 14 mm in a plate of 8 mm.
+    let (mut slow, mut fast, mut then) = (0.0, 0.0, 0.0);
+    let (mut gone, mut start, mut from) = (0.0, None, 0.0);
+    watch(&mut d, |d| {
+        let dt = d.time - then;
+        then = d.time;
+        if d.time < 1.0 {
+            return false;
+        }
+        if start.is_none() {
+            (start, from) = (Some([holds(d), above(d)[0]]), d.now[1].liquid);
+        }
+        gone += d.now.iter().map(|n| n.gives.iter().sum::<f64>()).sum::<f64>() * dt;
+        // Water between 0 and 15 °C: 0.58 W/m/K, 1.4 mPa s, 4.2 kJ/kg/K. A square foot is as good as a round one of the same
+        // area within 2 %.
+        let left = 14.0 * (1.0 - d.now[1].liquid);
+        for (sum, level, colder) in [(&mut fast, 0.0f64, 0.0), (&mut slow, 3.5, 5.0)] {
+            let over = d.now[0].mean - 273.15 - colder;
+            let press = 9.81 * (0.917 * left - level.min(0.6 * left));
+            let latent = 333.6e3 + 0.5 * 4.2e3 * over;
+            let a2 = 14e-3f64.powi(2);
+            let melts = 0.58 * over / (1000.0 * latent);
+            let film = (1.5 / std::f64::consts::PI * 1.4e-3 * melts * a2 / press).powf(0.25);
+            *sum += 1e3 * melts * 1000.0 / 917.0 / film * dt;
+        }
+        d.time > 11.0
+    });
+    let went = 14.0 * (d.now[1].liquid - from);
+    let [all, copper] = start.unwrap();
+    let (lost, passed) = (holds(&d) - all + gone, copper - above(&d)[0]);
+    println!("{went:.2} mm melted in 10 s; by the film alone {slow:.2} to {fast:.2} mm");
+    println!("{passed:.0} J came out of the copper, {lost:.1} J are missing");
+    // Its sides melt as well, in the water around them and in the air.
+    assert!(went > 0.95 * slow && went < 1.15 * fast, "{went:.2} mm instead of {slow:.2} to {fast:.2}");
+    assert!(lost.abs() < 0.03 * passed, "{lost:.1} J of {passed:.0} are missing");
 }
