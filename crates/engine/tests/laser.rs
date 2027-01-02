@@ -55,6 +55,7 @@ impl Lit {
             moves: false,
             stirs: [0.0; 4],
             brief: f32::MAX,
+            parts: 1,
         };
         for _ in 0..24 {
             let mut e = gpu.device.create_command_encoder(&Default::default());

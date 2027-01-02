@@ -1,6 +1,7 @@
 //! Instruments on the card: an eye behind a lens, a heat camera and X-rays, all looking at the same bodies.
 use super::{
-    Air, Atlas, Drift, Fetch, Films, Gpu, Heater, Laser, SLOWS, Scene, Slab, Strains, Sunlight, Swings,
+    Air, Atlas, Bask, Drift, Fetch, Films, Gpu, Heater, Holds, Laser, SLOWS, Scene, Slab, Strains, Sunlight,
+    Swings,
 };
 use crate::{
     MOST, World,
@@ -95,7 +96,10 @@ struct ViewData {
     liquid: u32,
     hurry: u32,
     slab: Slab,
-    dye: [u32; 4],
+    dye: u32,
+    parts: u32,
+    part: u32,
+    late: u32,
     air: [f32; 4],
     air_n: [u32; 4],
 }
@@ -240,6 +244,9 @@ pub struct Frame {
     pub stirs: [f32; 4],
     /// Samples that a pixel in there remembers at most.
     pub brief: f32,
+    /// By light and heat, and as long as nothing moves, only one of so many parts of the picture gets new samples: 1, 2, 4 or 8.
+    /// So a picture that takes long can be as sharp as any other, and new things still show at once.
+    pub parts: u32,
 }
 /// Colours of the last step.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -288,10 +295,9 @@ impl Section {
 
 /// What draws, translated for this card.
 pub struct EyePrograms {
-    /// The plain one, and those for viewing films, for clear liquids, for both, for ink in liquids, and for that and films,
-    /// and all six with the sun, which are made when they are needed.
-    look: wgpu::ComputePipeline,
-    looks: [OnceLock<wgpu::ComputePipeline>; 11],
+    /// One for every kind of world, all of these for viewing films, too, and all of that with the sun, made when they are
+    /// needed.
+    looks: [OnceLock<wgpu::ComputePipeline>; 4 * Holds::KINDS],
     eye: wgpu::ShaderModule,
     expose: wgpu::ComputePipeline,
     /// Made when somebody switches the laser on.
@@ -317,11 +323,14 @@ pub struct Eye {
     optic: wgpu::Buffer,
     /// What magnetic viewing films show.
     pub films: Films,
-    /// What sunlight does that comes in through an opening.
+    /// What sunlight does that comes in through an opening, and what it leaves behind as heat.
     pub sun: Sunlight,
+    pub bask: Bask,
     /// Whether anything here is or may become a clear liquid, and whether something is dyed.
     water: bool,
     dyed: bool,
+    /// Whether anything has begun to melt or is a liquid.
+    melts: bool,
     /// Ink in liquids, one above the other, and for every body that has some one more than the layer where its begins, and
     /// how many cubes of it lie along one of the liquid's.
     inks: Option<Atlas>,
@@ -353,6 +362,11 @@ pub struct Eye {
     count: u32,
     /// Which of the two pictures is the newest.
     turn: usize,
+    /// Which of the two lists says what every pixel shows. It stays the same while the picture comes in parts.
+    sight: usize,
+    /// Parts of the picture, as in [`Frame`], and pictures since all of them got new samples at once.
+    parts: u32,
+    round: u32,
     shown: usize,
     seat: Seat,
     /// Whether the last picture was simply added to the one before.
@@ -360,8 +374,12 @@ pub struct Eye {
     band: Option<Band>,
     stale: bool,
     held: f32,
+    /// The same since the eye or anything before it moved last. What is older was carried along and is less sharp.
+    own: f32,
     pub exposure: f32,
     metered: bool,
+    /// Through which instrument that was seen which is on its way to the light meter.
+    sent: Option<Band>,
     lux: f64,
     /// Kelvin.
     room: f64,
@@ -377,6 +395,8 @@ const SUNNY: f64 = 0.15;
 /// Bytes between two uniforms.
 const APART: u64 = 256;
 const ROUNDS: u32 = 6;
+/// Samples of its own after which a picture at rest need not forget any more what was there before.
+const OWN: f32 = 64.0;
 
 impl Eye {
     pub fn new(gpu: &Gpu, w: &World, heater: &Heater, format: wgpu::TextureFormat) -> Self {
@@ -391,7 +411,9 @@ impl Eye {
             optic: optics(gpu, w),
             films: Films::new(gpu, w),
             sun: Sunlight::new(gpu, w),
+            bask: Bask::new(gpu, sunny(gpu, w)),
             water: watery(w),
+            melts: molten(w),
             dyed: dyed(w),
             inks: None,
             layers: vec![],
@@ -414,14 +436,19 @@ impl Eye {
             base: base(w),
             count: 0,
             turn: 0,
+            sight: 0,
+            parts: 1,
+            round: 0,
             shown: 0,
             seat: Seat::default(),
             still: false,
             band: None,
             stale: true,
             held: 0.0,
+            own: OWN,
             exposure: 0.0,
             metered: false,
+            sent: None,
             lux: w.lux,
             room: w.room,
             pale: 0.0,
@@ -442,12 +469,26 @@ impl Eye {
     }
     /// The heat camera does not see the sun, and needs the program without it.
     fn ask(&self, gpu: &Gpu, ink: bool) {
-        for sun in [false, true] {
-            if self.sun.shines() || !sun {
-                self.programs.look(gpu, self.films.any(), self.water, ink, sun);
+        let now = self.holds(ink);
+        // In a browser also for the time when something melts: until then there is a faster one without all that.
+        let later = Holds { melts: true, ..now };
+        for (holds, spare) in [(now, false), (later, true)] {
+            if spare && (holds == now || !cfg!(target_arch = "wasm32")) {
+                continue;
+            }
+            for sun in [false, true] {
+                if self.sun.shines() || !sun {
+                    self.programs.look(gpu, self.films.any(), holds, sun, spare);
+                }
+            }
+            self.sun.prepare(gpu, holds, spare);
+            if self.sun.shines() {
+                self.bask.program(gpu, holds, spare);
             }
         }
-        self.sun.prepare(gpu, self.water, ink);
+    }
+    fn holds(&self, ink: bool) -> Holds {
+        Holds { melts: self.melts || self.water || ink, water: self.water || ink, ink }
     }
     /// From now on this is the ink in the bodies; `layers` has one more than where its begins for every body that has some,
     /// and how much finer it is.
@@ -479,7 +520,8 @@ impl Eye {
         self.optic = optics(gpu, w);
         self.films = Films::new(gpu, w);
         self.sun.turn_to(gpu, w);
-        self.water = watery(w);
+        self.bask.turn_to(sunny(gpu, w));
+        (self.water, self.melts) = (watery(w), molten(w));
         (self.dyed, self.inks, self.layers) = (dyed(w), None, vec![]);
         (self.swings, self.drifts) = (Swings::default(), vec![]);
         self.laser.forget();
@@ -489,15 +531,23 @@ impl Eye {
         (self.lux, self.room) = (w.lux, w.room);
         (self.air, self.stress) = (None, None);
         self.hottest = w.bodies.iter().map(|b| b.kelvin).collect();
-        self.metered = false;
+        (self.metered, self.sent) = (false, None);
         self.stale = true;
         self.poses.clear();
         self.place(gpu, w, heater, None, 80.0);
+    }
+    /// The sun has come or gone; everything else is as it was.
+    pub fn shut(&mut self, gpu: &Gpu, w: &World) {
+        self.sun.turn_to(gpu, w);
+        self.bask.begin();
+        self.prepare(gpu);
+        self.stale = true;
     }
     /// Tell the card where all bodies are.
     pub fn place(&mut self, gpu: &Gpu, w: &World, heater: &Heater, section: Option<Section>, kev: f64) {
         self.poses.resize_with(w.bodies.len(), Default::default);
         self.pale = w.sun_on_white();
+        self.melts |= molten(w);
         for (p, b) in self.poses.iter_mut().zip(&w.bodies) {
             // One that was never seen before was always there.
             *p = [b.pose, if p[1] == Pose::default() { b.pose } else { p[1] }];
@@ -636,14 +686,35 @@ impl Eye {
             0.0
         } else if past.is_some() {
             f.memory.min(12.0)
+        } else if !still {
+            // Every time a picture is carried along it gets a little less sharp.
+            f.memory.min(24.0)
         } else if alive {
             f.memory
-        } else if still {
-            1e7
         } else {
-            f.memory.min(24.0)
+            1e7
         };
-        self.held = self.held.min(most) + f.samples as f32;
+        // What was carried along until here has to go: each new sample counts for so much more than the ones before that
+        // little is left of it after a dozen, and next to nothing after fifty.
+        let most =
+            if still && !f.moves && self.own < OWN { most.min((0.5 * self.own).max(7.0)) } else { most };
+        let forget = u32::from(f.moves && self.still);
+        self.still = still && !f.moves;
+        let whole = !self.still || most == 0.0 || !matches!(f.band, Band::Light | Band::Heat);
+        let parts = if whole { 1 } else { f.parts.max(1) };
+        // The first time all of them: every pixel has to know what it shows, and no light may be waiting from before.
+        let before = std::mem::replace(&mut self.parts, parts);
+        self.round = if parts == before && parts > 1 { self.round + 1 } else { 0 };
+        let parts = if self.round > 0 { parts } else { 1 };
+        if before > 1
+            && parts == 1
+            && let Some(k) = &self.canvas
+        {
+            e.clear_buffer(&k.specks, 0, None);
+        }
+        let samples = f.samples as f32 / parts as f32;
+        self.own = if most == 0.0 { OWN } else { samples + if self.still { self.own } else { 0.0 } };
+        self.held = self.held.min(most) + samples;
         self.count = self.count.wrapping_add(1);
         let (band, low, high) = match f.band {
             Band::Light => (0, 0.0, 0.0),
@@ -674,6 +745,10 @@ impl Eye {
             hot,
             hots: hot.count_ones(),
             hurry: u32::from(f.brief < 400.0),
+            parts,
+            // Neighbours do not follow each other.
+            part: (self.round % parts).reverse_bits().checked_shr(parts.leading_zeros() + 1).unwrap_or(0),
+            late: self.round.clamp(1, parts),
             slab: Slab::of(heater),
             air: self.air.as_ref().map_or([0.0; 4], |a| a.1),
             air_n: self.air.as_ref().map_or([0; 4], |a| a.2),
@@ -683,8 +758,6 @@ impl Eye {
         if f.band == Band::Laser {
             self.laser.set(gpu, [c.eye, c.target, right, up], self.wide, &self.drifts, &self.swings);
         }
-        let forget = u32::from(f.moves && self.still);
-        self.still = still && !f.moves;
         if !self.still {
             self.speckle = self.count;
         }
@@ -720,6 +793,7 @@ impl Eye {
             gpu.queue.write_buffer(&self.halo, APART * i as u64, bytemuck::bytes_of(&s));
         }
         let (new, old) = (1 - self.turn, self.turn);
+        let (now, was) = (if parts > 1 { self.sight } else { 1 - self.sight }, self.sight);
         let k = self.canvas.as_ref().expect("made above");
         let from = past.as_ref().unwrap_or(k);
         let slice = |buffer, i: u64, size: usize| {
@@ -743,9 +817,11 @@ impl Eye {
                 inks,
                 specks: &k.specks,
             };
-            let photons = 0.25 * (w * h * f.samples) as f64;
-            let same = [still && !f.moves, most == 0.0 && past.is_none()];
-            self.sun.shine(gpu, e, &scene, [self.water, ink], photons, same);
+            let photons = 0.25 * (w * h * f.samples / parts) as f64;
+            // Where its light lands does not depend on where somebody looks from.
+            let anew = most == 0.0 && past.is_none();
+            let long = (f.brief / samples) as f64;
+            self.sun.shine(gpu, e, &scene, self.holds(ink), photons, if anew { 0.0 } else { long }, f.moves);
         }
         let mut air = self.air.as_ref().map_or(&heater.atlas.view, |a| &a.0);
         let mut table = &self.laser.room;
@@ -755,7 +831,7 @@ impl Eye {
         let look = gpu.bind(
             &p.look_group,
             &[
-                &[&self.view, &self.sides, &self.bodies, &heater.state, &self.optic, &k.fresh, &k.seen[new]]
+                &[&self.view, &self.sides, &self.bodies, &heater.state, &self.optic, &k.fresh, &k.seen[now]]
                     .map(|b| b.as_entire_binding())[..],
                 &[
                     wgpu::BindingResource::TextureView(&heater.atlas.view),
@@ -776,9 +852,9 @@ impl Eye {
         let first = slice(&self.settings, 0, size_of::<Settings>());
         let rest = [
             &k.fresh,
-            &k.seen[new],
+            &k.seen[now],
             &from.light[old],
-            &from.seen[old],
+            &from.seen[was],
             &k.light[new],
             &k.work[0],
             &k.square[new],
@@ -799,7 +875,10 @@ impl Eye {
             Band::Laser => p.shine(gpu),
             Band::Air => p.bend(gpu),
             Band::Stress => p.cross(gpu),
-            _ => p.look(gpu, self.films.any(), self.water, ink, self.sun.shines() && f.band == Band::Light),
+            _ => {
+                let sun = self.sun.shines() && f.band == Band::Light;
+                p.look(gpu, self.films.any(), self.holds(ink), sun, false)
+            }
         };
         go(program, &look, tiles);
         go(&p.blend, &blend, tiles);
@@ -810,7 +889,7 @@ impl Eye {
             let entries = [
                 (0, slice(&self.settings, i as u64 + 1, size_of::<Settings>())),
                 (1, from.as_entire_binding()),
-                (2, k.seen[new].as_entire_binding()),
+                (2, k.seen[now].as_entire_binding()),
                 (5, to.as_entire_binding()),
             ]
             .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource });
@@ -837,18 +916,42 @@ impl Eye {
             go(if i == 0 { &p.shrink } else { &p.blur }, &g, less);
         }
         drop(pass);
-        k.fetch.send(e, &k.small[0]);
-        self.turn = new;
+        if k.fetch.send(e, &k.small[0]) {
+            self.sent = Some(f.band);
+        }
+        (self.turn, self.sight) = (new, now);
         self.seat = seat;
         self.band = Some(f.band);
         self.stale = false;
         self.metered &= !fresh_band;
     }
+    /// What the sun brings as heat to everything that stands as the last picture shows it: whether anything has moved since the
+    /// time before, and whether anything gets warmer or colder fast.
+    pub fn warm(&mut self, gpu: &Gpu, e: &mut wgpu::CommandEncoder, heater: &Heater, changes: [bool; 2]) {
+        // The colours of the eye are of no use here, nor what it writes to; the sun's own numbers are.
+        let scene = Scene {
+            view: &self.view,
+            solids: [&self.sides, &self.bodies],
+            state: &heater.state,
+            optic: &self.optic,
+            melts: &heater.atlas.view,
+            soft: &heater.atlas.soft,
+            inks: &self.inks.as_ref().unwrap_or(&heater.atlas).view,
+            specks: &self.scale,
+        };
+        let ink = self.dyed || self.inks.is_some();
+        self.bask.run(gpu, e, &self.sun, heater, &scene, self.holds(ink), changes);
+    }
+    /// Into how many parts the last picture fell, of which one got new samples.
+    pub fn parts(&self) -> u32 {
+        if self.round > 0 { self.parts } else { 1 }
+    }
     /// After the commands of [`Self::frame`] were handed over: ask for what the light meter needs, and use what came.
     pub fn meter(&mut self, seconds: f64) {
         let Some(k) = &self.canvas else { return };
+        // What is on its way from a look through something else says nothing about light.
         if let Some(mut light) = k.fetch.take::<[f32; 4]>()
-            && self.band == Some(Band::Light)
+            && [self.band, self.sent] == [Some(Band::Light); 2]
         {
             light.truncate(k.size[0].div_ceil(8) as usize * k.size[1].div_ceil(8) as usize);
             let mut y: Vec<f32> = light.iter().map(|l| l[1]).filter(|y| y.is_finite()).collect();
@@ -907,7 +1010,7 @@ impl Eye {
         gpu.queue.write_buffer(&self.show, 0, bytemuck::bytes_of(&show));
         let g = gpu.bind(
             &self.programs.paint_group,
-            &[&self.show, &k.work[self.shown], &k.seen[self.turn], &self.scale, &k.small[2]]
+            &[&self.show, &k.work[self.shown], &k.seen[self.sight], &self.scale, &k.small[2]]
                 .map(|b| b.as_entire_binding()),
         );
         let colour = wgpu::RenderPassColorAttachment {
@@ -953,6 +1056,10 @@ fn watery(w: &World) -> bool {
         .iter()
         .any(|b| !b.part.material.opaque() && b.part.skin.is_none() && b.part.material.wets().is_some())
 }
+/// Whether something has begun to melt, or is so hot that it will at once.
+fn molten(w: &World) -> bool {
+    w.bodies.iter().any(|b| b.blob.is_some() || b.part.material.melts().is_some_and(|t| b.kelvin >= t))
+}
 /// Whether there is dye in here from the start.
 fn dyed(w: &World) -> bool {
     !w.inks.is_empty() || w.bodies.iter().any(|b| b.part.dyed > 0.0)
@@ -976,14 +1083,29 @@ fn faces(w: &World) -> Vec<&'static Material> {
 }
 /// The index of refraction of every surface in this world, by wavelength and temperature; then the eye and the daylight.
 fn optics(gpu: &Gpu, w: &World) -> wgpu::Buffer {
-    let faces = faces(w);
-    let mut optic = vec![];
-    for m in &faces {
+    let seen = |i: usize| if i < SEEN { 0.38 + 0.005 * i as f64 } else { 7.5 + 0.1 * (i - SEEN) as f64 };
+    let mut optic = indices(w, &seen);
+    for i in 0..SEEN {
+        let nm = 380.0 + 5.0 * i as f64;
+        let [x, y, z] = observer(nm);
+        optic.extend([[x as f32, y as f32], [z as f32, daylight(nm) as f32]]);
+    }
+    gpu.filled("optic", &optic, wgpu::BufferUsages::STORAGE)
+}
+/// The same for everything that the sun sends, as `slot` in optics.wgsl has it with `SUNNY`.
+fn sunny(gpu: &Gpu, w: &World) -> wgpu::Buffer {
+    const ROW: usize = SEEN + WARM;
+    let um = |i: usize| 0.3 * (4.0f64 / 0.3).powf(i as f64 / (ROW - 1) as f64);
+    gpu.filled("sunny optic", &indices(w, &um), wgpu::BufferUsages::STORAGE)
+}
+/// What every face does with light of `um(i)` micrometres, at every level of temperature.
+fn indices(w: &World, um: &dyn Fn(usize) -> f64) -> Vec<[f32; 2]> {
+    let row = (0..SEEN + WARM).map(um);
+    let mut all = vec![];
+    for m in faces(w) {
         for l in 0..LEVELS {
             let t = 250.0 + 300.0 * l as f64;
-            let um =
-                (0..SEEN).map(|i| 0.38 + 0.005 * i as f64).chain((0..WARM).map(|i| 7.5 + 0.1 * i as f64));
-            optic.extend(um.map(|um| {
+            all.extend(row.clone().map(|um| {
                 let i = m.index(um, t);
                 // Light that comes back from below the surface stands here as less than none that dies there.
                 [i.n as f32, if m.opaque() && !m.metal { -m.white(um) as f32 } else { i.k as f32 }]
@@ -991,20 +1113,9 @@ fn optics(gpu: &Gpu, w: &World) -> wgpu::Buffer {
         }
     }
     // As if it were one more surface: what one milligram of dye in a litre adds to the index.
-    for _ in 0..LEVELS {
-        for i in 0..SEEN + WARM {
-            let um = 0.38 + 0.005 * i as f64;
-            let k =
-                if i < SEEN { Dye::blue().fades(um) * um * 1e-6 / (4.0 * std::f64::consts::PI) } else { 0.0 };
-            optic.push([0.0, k as f32]);
-        }
-    }
-    for i in 0..SEEN {
-        let nm = 380.0 + 5.0 * i as f64;
-        let [x, y, z] = observer(nm);
-        optic.extend([[x as f32, y as f32], [z as f32, daylight(nm) as f32]]);
-    }
-    gpu.filled("optic", &optic, wgpu::BufferUsages::STORAGE)
+    let dye = |um: f64| [0.0, (Dye::blue().fades(um) * um * 1e-6 / (4.0 * std::f64::consts::PI)) as f32];
+    (0..LEVELS).for_each(|_| all.extend(row.clone().map(dye)));
+    all
 }
 fn base(w: &World) -> ViewData {
     let room = Room::of(w);
@@ -1015,7 +1126,9 @@ fn base(w: &World) -> ViewData {
         liquid: u32::MAX,
         bench: room.bench as f32,
         bare: u32::from(w.bare),
-        dye: [faces(w).len() as u32, 0, 0, 0],
+        dye: faces(w).len() as u32,
+        parts: 1,
+        late: 1,
         lamp: room.lamps.map(|l| Lamp {
             mid: f3(mul(l.mid, CM)),
             area: (l.area() * CM * CM) as f32,
@@ -1083,14 +1196,14 @@ impl EyePrograms {
     pub fn cross(&self, gpu: &Gpu) -> &wgpu::ComputePipeline {
         self.cross.get_or_init(|| gpu.program(&self.look_group, &self.eye, "cross_"))
     }
-    fn look(&self, gpu: &Gpu, film: bool, water: bool, ink: bool, sun: bool) -> &wgpu::ComputePipeline {
-        let (water, high) = (water || ink, 2 * usize::from(water || ink) + 2 * usize::from(ink));
-        let Some(which) = (usize::from(film) + high + 6 * usize::from(sun)).checked_sub(1) else {
-            return &self.look;
-        };
-        let with =
-            [("FILM", film), ("WATER", water), ("INK", ink), ("SUN", sun)].map(|(n, v)| (n, f64::from(v)));
-        self.looks[which].get_or_init(|| gpu.program_with(&self.look_group, &self.eye, "look", &with))
+    fn look(&self, gpu: &Gpu, film: bool, holds: Holds, sun: bool, spare: bool) -> &wgpu::ComputePipeline {
+        let which = holds.kind() + Holds::KINDS * (usize::from(film) + 2 * usize::from(sun));
+        self.looks[which].get_or_init(|| {
+            let [melts, water, ink] = holds.constants();
+            let with = [("FILM", f64::from(film)), melts, water, ink, ("SUN", f64::from(sun))];
+            let make = if spare { Gpu::spare } else { Gpu::program_with };
+            make(gpu, &self.look_group, &self.eye, "look", &with)
+        })
     }
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
         use wgpu::ShaderStages as At;
@@ -1115,13 +1228,7 @@ impl EyePrograms {
             bind_group_layouts: &[Some(&paint_group)],
             immediate_size: 0,
         });
-        Self {
-            look: gpu.program_with(
-                &look_group,
-                &eye,
-                "look",
-                &["FILM", "WATER", "INK", "SUN"].map(|n| (n, 0.0)),
-            ),
+        let me = Self {
             looks: Default::default(),
             expose: gpu.program(&look_group, &eye, "expose"),
             shine: OnceLock::new(),
@@ -1164,7 +1271,10 @@ impl EyePrograms {
             blend_group,
             halo_group,
             paint_group,
-        }
+        };
+        // The one that the first bench begins with.
+        me.look(gpu, false, Holds::default(), false, false);
+        me
     }
 }
 /// Which body a way from the camera meets first, where, and in the body's own coordinates.

@@ -10,6 +10,22 @@ pub const STEFAN: f64 = 5.670_374_419e-8;
 /// Lumens in a watt at 555 nm.
 pub const LUMENS: f64 = 683.0;
 
+/// Wavelengths in nanometres between which the light that comes straight from the sun carries an equal part of its energy each:
+/// worked out from the spectrum of ASTM G173-03, direct and circumsolar, at the ground under one and a half atmospheres.
+pub const SUNSHINE: [f64; 129] = [
+    300.0, 347.0, 366.8, 381.4, 396.2, 405.2, 413.1, 420.6, 427.8, 435.7, 442.2, 448.2, 453.8, 459.2, 464.5,
+    470.0, 475.2, 480.4, 485.6, 491.1, 496.3, 501.6, 506.8, 512.0, 517.3, 522.8, 528.1, 533.2, 538.3, 543.6,
+    548.7, 553.9, 559.1, 564.3, 569.6, 574.8, 580.1, 585.3, 590.7, 596.1, 601.4, 606.7, 612.0, 617.4, 622.7,
+    628.3, 633.8, 639.2, 644.6, 650.1, 655.7, 661.5, 667.1, 672.5, 678.1, 683.6, 690.0, 696.2, 702.2, 708.2,
+    714.1, 721.1, 728.1, 734.8, 741.2, 747.4, 753.7, 761.5, 770.7, 777.3, 783.8, 790.6, 797.5, 804.6, 811.7,
+    820.2, 828.5, 836.6, 844.1, 851.8, 859.8, 867.7, 875.6, 883.7, 891.8, 902.0, 912.7, 923.6, 941.3, 962.3,
+    975.1, 986.4, 996.5, 1006.7, 1017.1, 1027.9, 1038.8, 1050.0, 1061.6, 1073.7, 1086.1, 1099.7, 1121.0,
+    1160.2, 1177.9, 1194.9, 1212.0, 1228.3, 1244.2, 1260.6, 1279.2, 1297.2, 1318.7, 1455.5, 1508.7, 1536.3,
+    1563.1, 1592.5, 1623.0, 1654.8, 1688.7, 1725.8, 1771.6, 2035.1, 2122.8, 2209.5, 2313.7, 3115.7, 4000.0,
+];
+/// Watts that come with one lumen of that light.
+pub const WATTS: f64 = 900.14 / 97_139.0;
+
 /// Radiance of a black body, W/m²/sr per metre of wavelength.
 pub fn planck(metres: f64, kelvin: f64) -> f64 {
     let x = PLANCK * LIGHT / (metres * BOLTZMANN * kelvin);

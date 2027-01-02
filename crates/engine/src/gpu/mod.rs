@@ -1,5 +1,6 @@
 //! The engine on a graphics card.
 mod air;
+mod bask;
 mod drift;
 mod eye;
 mod fetch;
@@ -16,6 +17,7 @@ mod thaw;
 mod wade;
 
 pub use air::*;
+pub use bask::*;
 pub use drift::*;
 pub use eye::*;
 pub use fetch::*;
@@ -31,6 +33,34 @@ pub use sun::*;
 pub use thaw::*;
 pub use wade::*;
 
+/// What a program that follows light has to reckon with. Anything else is left out of it: even what is never reached takes up
+/// room on a card and makes it slower.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Holds {
+    /// Something that has melted or is a liquid.
+    pub melts: bool,
+    /// One that is clear. It is a melt, too.
+    pub water: bool,
+    /// And dye in such a one.
+    pub ink: bool,
+}
+impl Holds {
+    /// How many kinds of programs there are.
+    pub const KINDS: usize = 4;
+    pub fn kind(self) -> usize {
+        if self.ink {
+            3
+        } else if self.water {
+            2
+        } else {
+            usize::from(self.melts)
+        }
+    }
+    pub fn constants(self) -> [(&'static str, f64); 3] {
+        let kind = self.kind();
+        [("MELTS", 1), ("WATER", 2), ("INK", 3)].map(|(name, from)| (name, f64::from(kind >= from)))
+    }
+}
 /// The card. Copies stand for the same one.
 #[derive(Clone)]
 pub struct Gpu {
@@ -176,9 +206,29 @@ impl Gpu {
     ) -> wgpu::ComputePipeline {
         self.program_in(&[layout], module, name, constants)
     }
+    /// One that may be needed later. The page does not wait for it.
+    pub(crate) fn spare(
+        &self,
+        layout: &wgpu::BindGroupLayout,
+        module: &wgpu::ShaderModule,
+        name: &str,
+        constants: &[(&str, f64)],
+    ) -> wgpu::ComputePipeline {
+        self.program_called(&format!("spare {name}"), &[layout], module, name, constants)
+    }
     /// With more than one group of buffers.
     pub(crate) fn program_in(
         &self,
+        layouts: &[&wgpu::BindGroupLayout],
+        module: &wgpu::ShaderModule,
+        name: &str,
+        constants: &[(&str, f64)],
+    ) -> wgpu::ComputePipeline {
+        self.program_called(name, layouts, module, name, constants)
+    }
+    fn program_called(
+        &self,
+        label: &str,
         layouts: &[&wgpu::BindGroupLayout],
         module: &wgpu::ShaderModule,
         name: &str,
@@ -191,7 +241,7 @@ impl Gpu {
             immediate_size: 0,
         });
         self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some(name),
+            label: Some(label),
             layout: Some(&layout),
             module,
             entry_point: Some(name),

@@ -9,7 +9,6 @@ use crate::{
 };
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::Material;
-use std::collections::BTreeMap;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -95,6 +94,10 @@ pub struct Heater {
     places: u32,
     /// The form of all that has begun to melt.
     pub atlas: Atlas,
+    /// One over the kilograms of every box. For a melt, whose cubes the card fills by itself, one over the metres from cube to
+    /// cube, and less than none. And how often that has changed.
+    pub(super) light: Vec<f32>,
+    pub(super) cut: u32,
 }
 /// The same for every world.
 #[derive(Clone)]
@@ -127,6 +130,7 @@ impl Heater {
     /// With about this many boxes for each body.
     pub fn with(gpu: &Gpu, programs: &HeatPrograms, w: &World, boxes: &[usize]) -> Self {
         let (mut cells, mut content, mut laws, mut state) = (vec![], vec![], vec![], vec![]);
+        let mut light = vec![];
         let bench = !w.bare;
         let list = w.bodies.iter().map(Some).chain(bench.then_some(None));
         let mut grids = Grid::all(&w.bodies, boxes).into_iter();
@@ -156,6 +160,7 @@ impl Heater {
                     }
                 }
                 cells.extend(open(&grid, m.density));
+                light.extend(one_over(&grid, m.density));
                 let mut drive = [0.0f32; 4];
                 for (i, d) in drives.iter().take(2).enumerate() {
                     let (a, c) = match *d {
@@ -205,7 +210,7 @@ impl Heater {
         let content = gpu.filled("content", &content, U::STORAGE | U::COPY_SRC);
         let state = gpu.filled("state", &state, U::STORAGE | U::COPY_SRC);
         let change = gpu.room("change", 8 * n, U::STORAGE | U::COPY_SRC);
-        let began = gpu.room("began", 8 * n, U::STORAGE | U::COPY_SRC);
+        let began = gpu.room("began", 16 * n, U::STORAGE | U::COPY_SRC);
         let cells = gpu.filled("cells", &cells, U::STORAGE | U::COPY_SRC);
         let laws = gpu.filled("laws", &laws, U::STORAGE);
         let stages = gpu.room("stages", APART * ROOM, U::UNIFORM);
@@ -232,6 +237,8 @@ impl Heater {
             programs: programs.clone(),
             places: n as u32,
             atlas: Atlas::new(gpu, [1; 3]),
+            light,
+            cut: 0,
         };
         // Temperatures before the first step.
         let mut e = gpu.device.create_command_encoder(&Default::default());
@@ -249,7 +256,7 @@ impl Heater {
     pub(super) fn contents(&self) -> [&wgpu::Buffer; 2] {
         [&self.content, &self.rest[2]]
     }
-    /// What the air brings to every box, in the second of two numbers: J/kg/s.
+    /// What the air brings to every box in the second of its numbers, and the sun in the third: J/kg/s.
     pub(super) fn aired(&self) -> &wgpu::Buffer {
         &self.rest[1]
     }
@@ -275,7 +282,7 @@ impl Heater {
         let [change, began, cells, stages, content] = &self.rest;
         let rest = [
             longer(change, "change", 8),
-            longer(began, "began", 8),
+            longer(began, "began", 16),
             longer(cells, "cells", size_of::<Cell>() as u64),
             stages.clone(),
             longer(content, "content", 4),
@@ -299,6 +306,8 @@ impl Heater {
             ..f.base
         };
         f.first = first;
+        self.light.extend(std::iter::repeat_n((-1.0 / grid.step[0]) as f32, more as usize));
+        self.cut += 1;
         // The melt is a little lighter, and how many cubes there are changes by some.
         f.simple = 0.8 * simple_step(&grid, f.material);
         f.grid = grid;
@@ -323,6 +332,9 @@ impl Heater {
             f.first as u64 * size_of::<Cell>() as u64,
             bytemuck::cast_slice(&cells),
         );
+        let (from, light) = (f.first as usize, one_over(&grid, f.law.density));
+        self.light[from..from + light.len()].copy_from_slice(&light);
+        self.cut += 1;
         f.simple = simple_step(&grid, f.material);
         f.grid = grid;
         self.regroup();
@@ -333,40 +345,71 @@ impl Heater {
     }
     /// Which boxes share heat from now on, and how well.
     pub fn tie(&mut self, gpu: &Gpu, shared: &Shared, room: f64) {
-        #[derive(Default)]
+        #[derive(Clone, Copy, Default)]
         struct Head {
+            cell: u32,
+            /// Number of the body, and of its first tie.
+            body: usize,
+            first: usize,
+            ties: usize,
             air: f64,
             all: f64,
-            ties: Vec<[[u32; 4]; 2]>,
             quick: f64,
         }
-        let find = |c: u32| {
-            let i = self.whose(c).expect("a box of some body");
-            (i, self.fields[i].as_ref().expect("a body with boxes"))
+        // As warm air and most metals conduct; only the length of a safe step depends on this.
+        let warm = room.max(900.0);
+        let holds = self.fields.iter().flatten().map(|f| f.first + f.base.count).max().unwrap_or(0);
+        let about = |f: &Field| {
+            let most = f.law.conducts(room).max(f.law.conducts(warm));
+            (most, f.material.heat_capacity(room).unwrap_or(1e3))
         };
-        let kg =
-            |f: &Field, c: u32| f.law.density * f.grid.volume() * f.grid.boxes[(c - f.first) as usize].fill;
-        // Boxes that no longer share anything have to be told so once.
-        let mut heads: BTreeMap<u32, Head> =
-            self.shares.iter().filter(|c| self.whose(**c).is_some()).map(|c| (*c, Head::default())).collect();
+        let about: Vec<(f64, f64)> =
+            self.fields.iter().map(|f| f.as_ref().map_or((0.0, 1.0), about)).collect();
+        // Every box that shares something, in order. Those that no longer do have to be told so once.
+        const NONE: u32 = u32::MAX;
+        let mut at = vec![NONE; holds as usize];
+        for c in self.shares.iter().filter(|c| self.whose(**c).is_some()) {
+            at[*c as usize] = 0;
+        }
+        shared.ties.iter().flat_map(|t| t.boxes).for_each(|c| at[c as usize] = 0);
+        shared.covers.iter().for_each(|c| at[c.cell as usize] = 0);
+        let mut heads: Vec<Head> = vec![];
+        for (i, f) in self.fields.iter().enumerate().filter_map(|(i, f)| Some((i, f.as_ref()?))) {
+            for c in (f.first..f.first + f.base.count).filter(|c| at[*c as usize] != NONE) {
+                heads.push(Head { cell: c, body: i, ..Default::default() });
+            }
+        }
+        heads.sort_by_key(|h| h.cell);
+        heads.iter().enumerate().for_each(|(n, h)| at[h.cell as usize] = n as u32);
+        let at = |c: u32| at[c as usize] as usize;
+        shared.ties.iter().flat_map(|t| t.boxes).for_each(|c| heads[at(c)].ties += 1);
+        let mut first = 2 * heads.len();
+        for h in &mut heads {
+            h.first = first;
+            first += 2 * std::mem::take(&mut h.ties);
+        }
+        let field = |h: &Head| self.fields[h.body].as_ref().expect("a body with boxes");
+        let kg = |h: &Head| {
+            let f = field(h);
+            f.law.density * f.grid.volume() * f.grid.boxes[(h.cell - f.first) as usize].fill
+        };
+        let mut rows: Vec<[u32; 4]> = vec![[0; 4]; first];
         let mut links: Vec<[usize; 2]> = vec![];
         let bits = |v: f64| (v as f32).to_bits();
         for t in &shared.ties {
-            let at = t.boxes.map(find);
-            // As warm air and most metals conduct; only the length of a safe step depends on this.
-            let warm = room.max(900.0);
-            let most = at.map(|(_, f)| f.law.conducts(room).max(f.law.conducts(warm)));
+            let at = t.boxes.map(at);
+            let bodies = at.map(|n| heads[n].body);
+            let most = bodies.map(|i| about[i].0);
             let mut g = conductance(t, [warm; 2], most);
             for i in (0..2).filter(|i| t.films[*i] > 0.0) {
                 let mut k = [t.melts[i] + 1.0; 2];
                 k[i] = t.melts[i];
                 g = g.max(conductance(t, k, most));
             }
-            if !links.contains(&[at[0].0, at[1].0]) {
-                links.push([at[0].0, at[1].0]);
+            if !links.contains(&bodies) {
+                links.push(bodies);
             }
             for (i, j) in [(0, 1), (1, 0)] {
-                let (f, c) = (at[i].1, t.boxes[i]);
                 // Which of the two wets, this one, the other or both, in thousands; and from how many kelvin on.
                 let [own, other] = [t.melts[i], t.melts[j]].map(|v| f64::from(u8::from(v > 0.0)));
                 let wet = bits(1000.0 * (own + 2.0 * other) + t.melts[i].max(t.melts[j]));
@@ -374,41 +417,38 @@ impl Heater {
                 let film = t.films[i].max(t.films[j]);
                 let whose = u32::from(t.films[i] > 0.0) << 30 | u32::from(t.films[j] > 0.0) << 31;
                 let pressed = if film > 0.0 { -film } else { t.pressed };
-                let head = heads.entry(c).or_default();
+                let tables = field(&heads[at[j]]).tables;
                 // What flows may have left the box since this tie was found; the card leaves those out.
-                let holds = kg(f, c) * f.material.heat_capacity(room).unwrap_or(1e3);
+                let holds = kg(&heads[at[i]]) * about[bodies[i]].1;
+                let head = &mut heads[at[i]];
                 if holds > 0.0 {
                     head.quick += g / holds;
                 }
-                head.ties.push([
-                    [t.boxes[j], at[j].1.tables | whose, bits(t.area), bits(t.thin)],
-                    [bits(pressed), bits(t.way[i]), bits(t.way[j]), wet],
-                ]);
+                let n = head.first + 2 * head.ties;
+                head.ties += 1;
+                rows[n] = [t.boxes[j], tables | whose, bits(t.area), bits(t.thin)];
+                rows[n + 1] = [bits(pressed), bits(t.way[i]), bits(t.way[j]), wet];
             }
         }
         for c in &shared.covers {
-            let bare = {
-                let f = find(c.cell).1;
-                f.grid.boxes[(c.cell - f.first) as usize].bare
-            };
-            let head = heads.entry(c.cell).or_default();
+            let n = at(c.cell);
+            let f = field(&heads[n]);
+            let bare = f.grid.boxes[(c.cell - f.first) as usize].bare;
+            let head = &mut heads[n];
             // Several bodies may cover the same box, but no more than all of it.
             head.all = (head.all + c.all).min(bare);
             head.air = (head.air + c.air).min(bare - head.all);
         }
-        let mut rows: Vec<[u32; 4]> = vec![[0; 4]; 2 * heads.len()];
         let mut quick = vec![0.0f64; self.fields.len()];
         let mut spans = vec![[0u32; 2]; self.fields.len()];
-        for (n, (c, h)) in heads.iter().enumerate() {
-            let (i, f) = find(*c);
-            if spans[i][1] == 0 {
-                spans[i][0] = 2 * n as u32;
+        for (n, h) in heads.iter().enumerate() {
+            if spans[h.body][1] == 0 {
+                spans[h.body][0] = 2 * n as u32;
             }
-            spans[i][1] += 1;
-            quick[i] = quick[i].max(h.quick);
-            rows[2 * n] = [*c, rows.len() as u32, h.ties.len() as u32, 0];
-            rows[2 * n + 1] = [bits(kg(f, *c)), bits(h.air), bits(h.all), 0];
-            rows.extend(h.ties.iter().flatten());
+            spans[h.body][1] += 1;
+            quick[h.body] = quick[h.body].max(h.quick);
+            rows[2 * n] = [h.cell, h.first as u32, h.ties as u32, 0];
+            rows[2 * n + 1] = [bits(kg(h)), bits(h.air), bits(h.all), 0];
         }
         self.shares =
             shared.ties.iter().flat_map(|t| t.boxes).chain(shared.covers.iter().map(|c| c.cell)).collect();
@@ -598,6 +638,11 @@ fn bind(
     let all = [content, change, began, state, cells, laws, extra, ties].map(|b| b.as_entire_binding());
     gpu.bind(&programs.layout, &[&[one][..], &all[..]].concat())
 }
+/// One over the kilograms of every box.
+fn one_over(grid: &Grid, density: f64) -> Vec<f32> {
+    let whole = density * grid.volume();
+    grid.boxes.iter().map(|b| if b.fill > 0.0 { (1.0 / (whole * b.fill)) as f32 } else { 0.0 }).collect()
+}
 /// What every box is open to, for each kilogram in it.
 fn open(grid: &Grid, density: f64) -> Vec<Cell> {
     let stride = [1, grid.n[0], grid.n[0] * grid.n[1]];
@@ -634,6 +679,22 @@ fn slab(w: &World) -> Grid {
     }
     if w.bodies.is_empty() {
         (lo, hi) = ([-0.02; 2], [0.02; 2]);
+    }
+    // And where the sun falls on it, straight from its opening, as long as that is close by.
+    if let Some(s) = w.sun.filter(|s| s.along[2] < -0.05) {
+        let [u, v] = s.across();
+        let wide = [0.5 * (s.size[0] + s.every * (s.slits - 1) as f64), 0.5 * s.size[1]];
+        let (from, to) = (lo.map(|v| v - 0.1), hi.map(|v| v + 0.1));
+        for i in 0..4 {
+            let [x, y] = [0, 1].map(|k| if i >> k & 1 == 1 { wide[k] } else { -wide[k] });
+            let o = mad(mad(s.from, u, x), v, y);
+            let p = mad(o, s.along, -o[2] / s.along[2]);
+            for k in 0..2 {
+                let at = p[k].clamp(from[k], to[k]);
+                // The warmth creeps on a little way beyond the light.
+                (lo[k], hi[k]) = (lo[k].min(at - 0.02), hi[k].max(at + 0.02));
+            }
+        }
     }
     const MORE: f64 = 0.02;
     Grid::stone(lo.map(|v| v - MORE), hi.map(|v| v + MORE), 60_000)

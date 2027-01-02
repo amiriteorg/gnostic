@@ -1,5 +1,6 @@
 // What surfaces do with light, for the eye, which follows it backwards, and for the sun, whose light is followed forwards.
-// Needs solid.wgsl, the table `optic`, ink in a picture `inks`, and the constants `WATER` and `INK`.
+// Needs solid.wgsl, the table `optic`, ink in a picture `inks`, and the constants `WATER` and `INK`, and `SUNNY` for all that
+// the sun sends instead of what an eye or a heat camera sees.
 struct Lamp { mid: vec3f, area: f32, u: vec3f, bright: f32, v: vec3f, p0: f32, out: vec3f, p1: f32 }
 struct View {
   eye: vec3f, lens: f32,
@@ -20,7 +21,10 @@ struct View {
   // are both ways, and whether there is one.
   slab: vec4f, slab_n: vec4u,
   // Where the dye stands among the surfaces.
-  dye: vec4u,
+  dye: u32,
+  // The picture falls into so many parts, tiles that lie spread all over it. Only those of `part` get new samples now, and the
+  // last time that happened was `late` pictures ago.
+  parts: u32, part: u32, late: u32,
   // The air that is worked out: its lower corner and how many of its cubes lie along a centimetre; how many there are.
   air: vec4f, air_n: vec4u,
 }
@@ -72,7 +76,7 @@ fn tint(b: Body, o: vec3f, d: vec3f, far: f32, r: f32) -> f32 {
 // The surface's direction. Every real edge is a little round, and that is where it catches the light.
 fn normal(h: Hit) -> vec3f {
   let b = bodies[h.body];
-  if (h.side == SKIN) { return melt_out(b, h.p); }
+  if (MELTS && h.side == SKIN) { return melt_out(b, h.p); }
   let s = sides[h.side];
   let sign = select(1.0, -1.0, (s.kind & CUT) != 0u);
   let own = normalize(gradient(s, h.p)) * sign;
@@ -108,6 +112,8 @@ fn dressed(h: Hit, out: vec3f) -> Body {
 }
 
 fn slot(um: vec4f) -> vec4f {
+  // From 0.3 to 4 µm, each row of the table as many percent farther on.
+  if (SUNNY) { return clamp(log(um / 0.3) * (f32(SEEN + WARM) - 1.0) / 2.5902672, vec4f(0.0), vec4f(f32(SEEN + WARM) - 1.001)); }
   if (V.band == 0u) { return clamp((um - 0.38) * 200.0, vec4f(0.0), vec4f(f32(SEEN) - 1.001)); }
   return clamp((um - 7.5) * 10.0, vec4f(0.0), vec4f(f32(WARM) - 1.001)) + f32(SEEN);
 }

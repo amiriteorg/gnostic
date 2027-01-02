@@ -30,7 +30,7 @@ fn main() -> Result<(), String> {
     let window = [size[0], size[1]];
     d.frame(&view, window);
     d.fit();
-    let (mut torch, mut off) = (None, f64::MAX);
+    let (mut torch, mut off, mut shut) = (None, f64::MAX, f64::MAX);
     for w in &a[4..] {
         let Some((k, v)) = w.split_once('=') else { continue };
         let n: Vec<f64> = v.split(',').filter_map(|v| v.parse().ok()).collect();
@@ -39,6 +39,7 @@ fn main() -> Result<(), String> {
             "beat" => d.beat = Some(n[0]),
             "torch" => torch = Some(n),
             "off" => off = n[0],
+            "shut" => shut = n[0],
             "see" => d.look_with(match v {
                 "heat" => Band::Heat,
                 "air" => Band::Air,
@@ -50,6 +51,7 @@ fn main() -> Result<(), String> {
             "pitch" => d.pitch = n[0],
             "yaw" => d.yaw = n[0],
             "up" => d.target[2] = 1e-3 * n[0],
+            "at" => d.target = [1e-3 * n[0], 1e-3 * n[1], 1e-3 * n[2]],
             _ => return Err(format!("what is {k}?")),
         }
     }
@@ -68,6 +70,10 @@ fn main() -> Result<(), String> {
             d.heat(None, 0.0);
             off = f64::MAX;
         }
+        if d.time >= shut {
+            d.shut(true);
+            shut = f64::MAX;
+        }
         d.frame(&view, window);
         frames += 1;
         if d.time < next {
@@ -85,7 +91,12 @@ fn main() -> Result<(), String> {
                 let [x, y, z] = b.pose.at.map(|v| 1e3 * v);
                 let left = 100.0 * d.left(i);
                 let heat = format!("{:.0} to {:.0} K, {:.1} % molten", n.least, n.most, 100.0 * n.liquid);
-                format!("{} at {x:.1} {y:.1} {z:.1}, {heat}, {left:.0} % left", b.name)
+                let sun = if d.world.sun.is_some() {
+                    format!(", {:.3} W from the sun", n.basks)
+                } else {
+                    String::new()
+                };
+                format!("{} at {x:.1} {y:.1} {z:.1}, {heat}, {left:.0} % left{sun}", b.name)
             })
             .collect();
         println!(

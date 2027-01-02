@@ -162,6 +162,19 @@ fn what_is_known_stays_known() {
     c.again(&World::read(&BAR.replace("aluminium", "silver")).unwrap());
     assert!(c.work());
 }
+/// Ice that is just about to melt gives way without pushing back. A blow on it never ends, and the ears must not wait for that.
+#[test]
+fn a_blow_on_melting_ice_comes_to_an_end() {
+    let text = |ice: f64| {
+        format!(
+            "block 40 x 40 x 20 mm ice {ice} C at 0 0\nblock 12 x 50 x 2 mm aluminium at 0 0 60 turn 20 y"
+        )
+    };
+    let loud = |ice: f64| hear(&text(ice), 0.3, 256, 1.0).0.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+    let (cold, soft) = (loud(-20.0), loud(0.0));
+    println!("onto ice at -20 °C up to {cold:.3} Pa, at 0 °C {soft:.3} Pa");
+    assert!(cold > 0.01 && soft.is_finite());
+}
 /// A bench on which nothing moves by itself, listened to for so many hundredths of a second.
 fn listen(w: &World, m: &mut Motion, c: &mut Choir, times: usize) {
     for _ in 0..times {

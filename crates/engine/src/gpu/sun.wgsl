@@ -18,6 +18,8 @@
 @group(0) @binding(11) var<storage, read_write> specks: array<atomic<u32>>;
 
 const WHOLE = false;
+const SUNNY = false;
+override MELTS = true;
 override WATER = true;
 override INK = true;
 const ONE = 1024.0;
@@ -36,15 +38,6 @@ fn onwards(c: f32) -> f32 {
   let g = 0.75;
   let s = 1.0 + g * g - 2.0 * g * c;
   return (1.0 - g * g) / (4.0 * PI * s * sqrt(s));
-}
-// One such direction by chance, for light that came along `d`.
-fn aside(d: vec3f) -> vec3f {
-  let g = 0.75;
-  let r = roll();
-  let k = (1.0 - g * g) / (1.0 - g + 2.0 * g * r.x);
-  let c = clamp((1.0 + g * g - k * k) / (2.0 * g), -1.0, 1.0);
-  let s = sqrt(1.0 - c * c);
-  return axes(d) * vec3f(s * cos(2.0 * PI * r.y), s * sin(2.0 * PI * r.y), c);
 }
 // Counts how the mist along a way is lit, and says where it throws the light aside, if it does.
 fn haze(o: vec3f, d: vec3f, far: f32, w: vec3f) -> f32 {
@@ -121,31 +114,13 @@ fn land(piece: vec4f, from_: u32, p: vec2f, w: vec4f) {
 }
 @compute @workgroup_size(64)
 fn send(@builtin(global_invocation_id) id: vec3u) {
-  // Places that fill the opening evenly (Roberts 2018), another set of them in every picture, and each a little beside its
-  // place, or the grid that they lie on would show. Every 64 photons share out the colours and the disc of the sun evenly,
-  // and no two such groups in the same way: where a photon starts says nothing about its colour.
-  seed = vec4u(S.first, 0u, 0u, 7u);
-  let shift = roll().xy;
-  seed = vec4u(S.first, id.x >> 6u, 0u, 8u);
-  let group = roll().xyz;
-  seed = vec4u(S.first + id.x, id.x, V.frame, 0u);
-  let spot = fract(vec2f(id.x * vec2u(3242174889u, 2447445414u)) / 4294967296.0 + shift + (roll().xy - 0.5) / sqrt(f32(S.many)));
-  let way = fract(vec3f(id.x * vec3u(3518319155u, 2882110345u, 2360945575u)) / 4294967296.0 + group);
-  let r = vec4f(spot, way.xy);
-  let r5 = way.z;
-  var x: vec2f;
-  if (S.round != 0u) {
-    x = sqrt(r.x) * S.half.x * vec2f(cos(2.0 * PI * r.y), sin(2.0 * PI * r.y));
-  } else {
-    let k = r.x * f32(S.slits);
-    x = vec2f((floor(k) - 0.5 * f32(S.slits - 1u)) * S.every + (2.0 * fract(k) - 1.0) * S.half.x, (2.0 * r.y - 1.0) * S.half.y);
-  }
-  var o = S.mid + S.u * x.x + S.v * x.y;
-  let q = sqrt(r.w) * S.angle;
-  var d = normalize(S.along + S.u * (q * cos(2.0 * PI * r5)) + S.v * (q * sin(2.0 * PI * r5)));
-  let at = min(u32(r.z * HUES), u32(HUES) - 1u);
+  let from_ = photon(id.x);
+  var o = from_.o;
+  var d = from_.d;
+  let hue = from_.hue * HUES;
+  let at = min(u32(hue), u32(HUES) - 1u);
   let light = hues[at].yzw;
-  let um = vec4f(mix(hues[at].x, hues[at + 1u].x, fract(r.z * HUES)));
+  let um = vec4f(mix(hues[at].x, hues[at + 1u].x, fract(hue)));
   var gain = 1.0;
   var inside = NONE;
   var wet = NONE;
@@ -155,7 +130,7 @@ fn send(@builtin(global_invocation_id) id: vec3u) {
   var water = Index(vec4f(1.0), vec4f(0.0));
   if (WATER && V.liquid != NONE) { water = index(bodies[V.liquid].bare, um, 293.0); }
   var dye = 0.0;
-  if (INK) { dye = index(V.dye.x, um, 293.0).k.x; }
+  if (INK) { dye = index(V.dye, um, 293.0).k.x; }
   for (var turn = 0u; turn < 24u; turn++) {
     var far = FAR;
     if (inside == NONE && d.z < 0.0 && V.bare == 0u) { far = max(-o.z / d.z, 0.0); }

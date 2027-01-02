@@ -1,5 +1,5 @@
 //! Sunlight on the card: followed forwards, through glass and off metal, to where it lands on the bench or meets mist.
-use super::Gpu;
+use super::{Gpu, Holds};
 use crate::{World, vec::*, world};
 use bytemuck::{Pod, Zeroable};
 use gnostic_matter::{LUMENS, daylight, observer};
@@ -18,6 +18,8 @@ const ONE: f64 = 1024.0;
 /// How much of what was counted is kept for the next picture while something moves, and for how many pictures after.
 const KEEPS: f32 = 0.75;
 const CALM: u32 = 14;
+/// Of what the programs have to know about the sun.
+pub(super) const BYTES: u64 = size_of::<SunData>() as u64;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -46,8 +48,7 @@ struct SunData {
 }
 struct Programs {
     layout: wgpu::BindGroupLayout,
-    /// For a world without clear liquids, for one with some, and for one with ink.
-    casts: [OnceLock<wgpu::ComputePipeline>; 3],
+    casts: [OnceLock<wgpu::ComputePipeline>; Holds::KINDS],
     shader: wgpu::ShaderModule,
     settles: wgpu::BindGroupLayout,
     bench: [[wgpu::ComputePipeline; 3]; 2],
@@ -69,7 +70,7 @@ pub struct Sunlight {
     pub(super) plate: wgpu::TextureView,
     pub(super) around: wgpu::TextureView,
     pub(super) mist: wgpu::TextureView,
-    sun: Option<world::Sun>,
+    pub(super) sun: Option<world::Sun>,
     /// Photons behind the pictures, and pictures since something moved.
     count: f64,
     calm: u32,
@@ -137,7 +138,7 @@ impl Sunlight {
             programs: OnceLock::new(),
             lit: None,
             data: Zeroable::zeroed(),
-            settings: gpu.room("sun", size_of::<SunData>() as u64, wgpu::BufferUsages::UNIFORM),
+            settings: gpu.room("sun", BYTES, wgpu::BufferUsages::UNIFORM),
             plate: picture(gpu, "plate", [1; 3]),
             around: picture(gpu, "around", [1; 3]),
             mist: picture(gpu, "mist", [1; 3]),
@@ -236,10 +237,14 @@ impl Sunlight {
         self.mist = picture(gpu, "mist", if misty { FOG } else { [1; 3] });
     }
     /// Ask for the programs: a browser translates them in the background.
-    pub fn prepare(&self, gpu: &Gpu, water: bool, ink: bool) {
+    pub(super) fn prepare(&self, gpu: &Gpu, holds: Holds, spare: bool) {
         if self.shines() {
-            self.program(gpu, water, ink);
+            self.program(gpu, holds, spare);
         }
+    }
+    /// The same sun for somebody else who follows this many photons of it, from this one on.
+    pub(super) fn starts(&self, first: u32, many: u32) -> Vec<u8> {
+        bytemuck::bytes_of(&SunData { first, many, ..self.data }).to_vec()
     }
     fn programs(&self, gpu: &Gpu) -> &Programs {
         self.programs.get_or_init(|| {
@@ -257,6 +262,7 @@ impl Sunlight {
                         include_str!("beam.wgsl"),
                         include_str!("solid.wgsl"),
                         include_str!("optics.wgsl"),
+                        include_str!("rays.wgsl"),
                         include_str!("sun.wgsl")
                     ),
                 ),
@@ -269,37 +275,30 @@ impl Sunlight {
             }
         })
     }
-    fn program(&self, gpu: &Gpu, water: bool, ink: bool) -> &wgpu::ComputePipeline {
+    fn program(&self, gpu: &Gpu, holds: Holds, spare: bool) -> &wgpu::ComputePipeline {
         let p = self.programs(gpu);
-        let water = water || ink;
-        p.casts[usize::from(water) + usize::from(ink)].get_or_init(|| {
-            let with = [("WATER", f64::from(water)), ("INK", f64::from(ink))];
-            gpu.program_with(&p.layout, &p.shader, "send", &with)
-        })
+        let make = if spare { Gpu::spare } else { Gpu::program_with };
+        p.casts[holds.kind()].get_or_init(|| make(gpu, &p.layout, &p.shader, "send", &holds.constants()))
     }
-    /// Send about this many photons more. `still` says that nothing has moved since the last time, `anew` that nothing of
-    /// what was there counts any more.
+    /// Send about this many photons more. What came in the last `long` pictures still counts, unless something `moves`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn shine(
         &mut self,
         gpu: &Gpu,
         e: &mut wgpu::CommandEncoder,
         scene: &Scene<'_>,
-        [water, ink]: [bool; 2],
+        holds: Holds,
         photons: f64,
-        [still, anew]: [bool; 2],
+        long: f64,
+        moves: bool,
     ) {
         if !self.shines() {
             return;
         }
         let groups = ((photons / 64.0) as u32).clamp(64, 60_000);
-        self.calm = if still { self.calm + 1 } else { 0 };
-        let keep = if anew {
-            0.0
-        } else if self.calm < CALM {
-            KEEPS
-        } else {
-            1.0
-        };
+        self.calm = if moves { 0 } else { self.calm + 1 };
+        let keep = (1.0 - 1.0 / long.max(1.0)) as f32;
+        let keep = if self.calm < CALM { keep.min(KEEPS) } else { keep };
         self.count = self.count * keep as f64 + 64.0 * groups as f64;
         self.data.keep = keep;
         self.data.many = 64 * groups;
@@ -307,7 +306,7 @@ impl Sunlight {
         gpu.queue.write_buffer(&self.settings, 0, bytemuck::bytes_of(&now));
         self.data.first = self.data.first.wrapping_add(64 * groups);
         let Some(lit) = &self.lit else { return };
-        let program = self.program(gpu, water, ink);
+        let program = self.program(gpu, holds, false);
         let p = self.programs(gpu);
         use wgpu::BindingResource::{Sampler, TextureView};
         let cast = gpu.bind(

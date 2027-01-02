@@ -30,6 +30,8 @@ const FAINT: f64 = 5e-6;
 const EAR: f64 = 0.09;
 /// Forms and materials that are kept in mind when the bench changes.
 const KINDS: usize = 40;
+/// A push that takes longer, in seconds, is not heard.
+const SLOW: f64 = 0.05;
 /// Seconds by which the ear is behind the picture, so that a blow is known before its time has come.
 const BEHIND: f64 = 0.03;
 
@@ -541,6 +543,11 @@ impl Choir {
         let (most, slope) = (hertz * k.radius.sqrt() * limit.powf(1.5), PI * k.radius * k.hard);
         // A soft contact takes as long as a weight on a spring of that stiffness.
         let long = (2.94 * deep / k.speed).max(if deep > limit { PI * (k.mass / slope).sqrt() } else { 0.0 });
+        // What gives way for longer than the deepest tone swings once makes no sound. On something that is about to melt and
+        // has no hardness left, a blow would never end.
+        if !(long > 0.0 && long < SLOW) {
+            return;
+        }
         let quick = parts.iter().map(|p| p.turn).fold(0.0, f64::max);
         let h = (long / 120.0).min(if quick > 0.0 { 0.12 / quick } else { f64::MAX });
         let (mut x, mut v, mut top) = (0.0f64, k.speed, (0.0f64, 0.0f64));

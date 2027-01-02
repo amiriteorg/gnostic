@@ -35,7 +35,7 @@ pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
             });
             json!({
                 "name": b.name, "line": b.line, "material": b.part.material.id,
-                "least": n.least, "most": n.most, "mean": n.mean, "liquid": n.liquid, "left": digits(d.left(i), 3), "gives": n.gives.map(|w| digits(w, 3)),
+                "least": n.least, "most": n.most, "mean": n.mean, "liquid": n.liquid, "left": digits(d.left(i), 3), "gives": n.gives.map(|w| digits(w, 3)), "basks": digits(n.basks, 3),
                 "at": [b.pose.at[0] * 1e3, b.pose.at[1] * 1e3],
                 "fixed": b.fixed, "rests": m.rests(i), "grams": digits(1e3 * b.part.solid.size()[0] * b.part.material.density, 3),
                 "tug": digits(m.tugged(i), 3), "speed": digits(len(speed), 3), "spins": digits(len(spin) / std::f64::consts::TAU, 3), "blow": blow,
@@ -45,7 +45,7 @@ pub fn status(d: &Desk, probe: Option<Spot>) -> Value {
         .collect();
     json!({
         "time": d.time, "running": d.running, "speed": d.speed, "pace": d.pace, "done": d.done, "toil": digits(d.toil, 2),
-        "share": share, "samples": samples, "held": held, "exposure": exposure, "boxes": d.boxes(),
+        "share": share, "parts": d.parts(), "samples": samples, "held": held, "exposure": exposure, "boxes": d.boxes(),
         "scale": d.scale, "room": d.world.room, "bench": digits(d.bench, 5), "bodies": bodies,
         "band": match d.band { Band::Light => "light", Band::Heat => "heat", Band::Xray(_) => "xray", Band::Laser => "laser", Band::Air => "air", Band::Stress => "stress" },
         "probe": probe.and_then(|p| at(d, p)),

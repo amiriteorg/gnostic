@@ -30,9 +30,9 @@ struct Cell {
 @group(0) @binding(0) var<uniform> S: Stage;
 @group(0) @binding(1) var<storage, read_write> content: array<f32>;
 @group(0) @binding(2) var<storage, read_write> change: array<vec2f>;
-// The rate at the start of a step; and what the air brings, or takes more than it does from a body alone in a quiet room,
-// J/kg/s, from give.wgsl.
-@group(0) @binding(3) var<storage, read_write> began: array<vec2f>;
+// The rate at the start of a step; what the air brings, or takes more than it does from a body alone in a quiet room, J/kg/s,
+// from give.wgsl; and what the sun brings, from store.wgsl.
+@group(0) @binding(3) var<storage, read_write> began: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> state: array<vec4f>;
 @group(0) @binding(5) var<storage, read> cells: array<Cell>;
 @group(0) @binding(6) var<storage, read> law: array<f32>;
@@ -202,7 +202,7 @@ fn flow(@builtin(global_invocation_id) id: vec3u) {
       rate += b.bare * (lit * fading(here.x) - loses(here.x, here.z) * cooler(c, here.x, here.z));
     }
   }
-  rate += table(GAIN, here.x) / S.density + extra[c].x + extra[c].y + began[c].y;
+  rate += table(GAIN, here.x) / S.density + extra[c].x + extra[c].y + began[c].y + began[c].z;
   if (b.driven > 0.0) { rate += b.driven * (S.drive.x - S.drive.y * here.y); }
   if (b.driven < 0.0) { rate -= b.driven * (S.drive.z - S.drive.w * here.y); }
   var next: f32;

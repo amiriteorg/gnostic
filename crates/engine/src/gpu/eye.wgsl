@@ -30,10 +30,14 @@
 @group(0) @binding(17) var<storage, read_write> specks: array<atomic<u32>>;
 
 const WHOLE = false;
+const SUNNY = false;
 // Whether there is any viewing film. What needs one is left out of the program otherwise: Windows' cards were up to a fifth
 // slower for it.
 override FILM = true;
-// The same for clear liquids.
+// The same for all that may have melted or is a liquid. That counts most: one of AMD's cards draws more than twice as many
+// pictures without it.
+override MELTS = true;
+// For clear liquids.
 override WATER = true;
 // And for dye in them, or in ice.
 override INK = true;
@@ -253,7 +257,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
   if (WATER && V.liquid != NONE) { water = index(bodies[V.liquid].bare, um, 293.0); }
   // And what one milligram of dye in a litre adds.
   var dye = vec4f(0.0);
-  if (INK) { dye = index(V.dye.x, um, 293.0).k; }
+  if (INK) { dye = index(V.dye, um, 293.0).k; }
   // Whatever the sun sends to the bench, straight or by way of glass and metal, is known there and must not count twice. This
   // share of it is not known: after the bench, how much its gloss throws on.
   var news = 1.0;
@@ -746,6 +750,10 @@ fn cross_(@builtin(global_invocation_id) id: vec3u) {
 fn look(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= V.size)) { return; }
   let at = id.x + V.size.x * id.y;
+  if (V.parts > 1u && (id.x / 8u + 3u * (id.y / 8u)) % V.parts != V.part) {
+    fresh[at] = vec4f(0.0, 0.0, 0.0, -1.0);
+    return;
+  }
   seed = vec4u(id.xy, V.frame, 0u);
   var light = vec3f(0.0);
   var square = 0.0;
@@ -753,7 +761,7 @@ fn look(@builtin(global_invocation_id) id: vec3u) {
   var shown = vec3f(0.0);
   if (SUN && V.band == 0u) {
     let all_ = vec3u(atomicExchange(&specks[3u * at], 0u), atomicExchange(&specks[3u * at + 1u], 0u), atomicExchange(&specks[3u * at + 2u], 0u));
-    shown = vec3f(all_) * 1e3 * S.speck.x * f32(V.size.x * V.size.y) / (f32(S.many) * 4.0 * V.focus * V.focus * length(V.right) * length(V.up));
+    shown = vec3f(all_) * 1e3 * S.speck.x * f32(V.size.x * V.size.y) / (f32(S.many) * f32(V.late) * 4.0 * V.focus * V.focus * length(V.right) * length(V.up));
   }
   for (var s = 0u; s < V.samples; s++) {
     let r = roll();

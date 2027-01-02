@@ -131,6 +131,14 @@ impl Engine {
     pub fn fit(&mut self) {
         self.desk.fit();
     }
+    /// Look at this place, in millimetres.
+    pub fn aim(&mut self, x: f64, y: f64, z: f64) {
+        self.desk.aim([x, y, z].map(|v| 1e-3 * v));
+    }
+    /// Close a shutter before the sun, or open it again.
+    pub fn shut(&mut self, closed: bool) {
+        self.desk.shut(closed);
+    }
     pub fn go_round(&mut self, by: f64) {
         self.desk.go_round(by);
     }

@@ -58,6 +58,7 @@ fn lit(gpu: &Gpu, text: &str, millions: usize) -> (Camera, Eye) {
         moves: false,
         stirs: [0.0; 4],
         brief: f32::MAX,
+        parts: 1,
     };
     // What the first pictures leave is blended out again later.
     for _ in 0..millions + 14 {
@@ -506,6 +507,7 @@ fn light_through_a_pane_falls_on_other_things() {
                 moves: false,
                 stirs: [0.0; 4],
                 brief: f32::MAX,
+                parts: 1,
             };
             for _ in 0..150 {
                 let mut e = gpu.device.create_command_encoder(&Default::default());
@@ -555,6 +557,7 @@ fn light_from_mist_falls_on_other_things() {
                 moves: false,
                 stirs: [0.0; 4],
                 brief: f32::MAX,
+                parts: 1,
             };
             for _ in 0..600 {
                 let mut e = gpu.device.create_command_encoder(&Default::default());
@@ -567,5 +570,68 @@ fn light_from_mist_falls_on_other_things() {
         let for_one = (bright("sun 30 mm from 0 0 100 to 0 0 0") - bright("")) / 100.0;
         let beside = bright(&format!("{sun}\nmist 3")) - bright("mist 3");
         near(&format!("what mist throws onto {name}"), beside / for_one, here, 0.05);
+    }
+}
+
+/// Where nothing moves, a slow card draws only some tiles of a picture at a time. It has to become the same picture.
+#[test]
+fn a_picture_in_parts_is_the_same_picture() {
+    let (_one, gpu) = card();
+    if slow(&gpu) {
+        return;
+    }
+    let w = World::read(
+        "light 300 lux
+sun 14 mm from 60 -30 120 to 0 0 6
+block 40 x 40 x 6 mm marble fixed at 0 0
+ball 10 mm copper fixed at 12 10 6
+block 12 x 12 x 3 mm silica fixed at 10 -6 30",
+    )
+    .unwrap();
+    let heater = Heater::new(&gpu, &w, 4000);
+    const N: u32 = 300;
+    let drawn = |parts: u32| {
+        let mut eye = Eye::new(&gpu, &w, &heater, wgpu::TextureFormat::Rgba8Unorm);
+        let c = Camera { eye: [0.05, -0.2, 0.12], target: [0.0, 0.0, 0.004], wide: 0.2, lens: 0.0 };
+        let f = Frame {
+            size: [320, 200],
+            samples: 1,
+            bounces: 8,
+            band: Band::Light,
+            memory: 1e6,
+            smooth: 0,
+            moves: false,
+            stirs: [0.0; 4],
+            brief: f32::MAX,
+            parts,
+        };
+        // The first two are always whole.
+        for _ in 0..2 + N * parts {
+            let mut e = gpu.device.create_command_encoder(&Default::default());
+            eye.frame(&gpu, &mut e, &heater, &c, &f, false);
+            gpu.queue.submit([e.finish()]);
+        }
+        eye.light(&gpu).unwrap()
+    };
+    // Means over squares of 20 pixels, which cut the tiles in every way.
+    let squares = |l: &[[f32; 4]]| -> Vec<f64> {
+        let mut all = vec![0.0; 160];
+        l.iter()
+            .enumerate()
+            .for_each(|(i, v)| all[i % 320 / 20 + 16 * (i / 320 / 20)] += v[1] as f64 / 400.0);
+        all
+    };
+    let whole = squares(&drawn(1));
+    for parts in [2, 8] {
+        let light = drawn(parts);
+        // Every pixel has seen as much as any other.
+        assert!(light.iter().all(|l| l[3] == (N + 2) as f32));
+        let mut off: Vec<f64> = squares(&light).iter().zip(&whole).map(|(a, b)| a / b - 1.0).collect();
+        off.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+        // A single lucky way by glass and copper can bring as much light as all others to a square: leave out some of them.
+        let off = &off[..150];
+        let sum = |of: fn(f64) -> f64| off.iter().map(|v| of(*v)).sum::<f64>() / 150.0;
+        println!("{parts} parts: {:+.5} brighter, a square is off by {:.4}", sum(|v| v), sum(f64::abs));
+        assert!(sum(|v| v).abs() < 0.002 && sum(f64::abs) < 0.01);
     }
 }

@@ -1,7 +1,7 @@
 // Bodies as the card sees them, for every program that follows a way through the room. Lengths are centimetres.
 // A program that puts this in front of itself has the bindings `sides`, `bodies` and `state`, the melts in a picture
 // `melts` that `soft` reads between its points, a uniform `V` that knows the room and the bench, and says with `WHOLE`
-// whether it looks past the cut that opens bodies for the eye.
+// whether it looks past the cut that opens bodies for the eye, and with `MELTS` whether anything may have melted.
 struct Side { a: vec3f, c: f32, m: vec3f, kind: u32, b: vec3f, p0: f32, tip: vec3f, p1: f32, way: vec3f, p2: f32 }
 struct Body {
   x: vec3f, first: u32,
@@ -211,7 +211,7 @@ fn within(i: u32, o: vec3f, d: vec3f, start: f32, inside: bool, best: ptr<functi
   let c = o + d * near;
   let off = c - b.mid;
   if (dot(off, off) > b.reach * b.reach || near + b.reach < start || near - b.reach > (*best).t) { return; }
-  if (b.melt != 0u) {
+  if (MELTS && b.melt != 0u) {
     let m = melt_border(b, o, d, start, (*best).t, inside);
     if (m.side != NONE && m.t < (*best).t) { *best = Hit(m.t, i, m.side, o + d * m.t); }
     return;

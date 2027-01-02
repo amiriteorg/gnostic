@@ -328,6 +328,7 @@ fn pictures(gpu: &Gpu, w: &World, c: &Camera, size: [usize; 2], samples: u32, ba
         moves: false,
         stirs: [0.0; 4],
         brief: f32::MAX,
+        parts: 1,
     };
     for _ in 0..samples.div_ceil(16) {
         let mut e = gpu.device.create_command_encoder(&Default::default());
@@ -428,6 +429,7 @@ fn x_rays_fade_by_the_measured_law() {
                 moves: false,
                 stirs: [0.0; 4],
                 brief: f32::MAX,
+                parts: 1,
             },
             false,
         );

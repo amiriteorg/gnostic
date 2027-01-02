@@ -17,9 +17,23 @@ fn programs_are_well_formed() {
                 include_str!("../src/gpu/beam.wgsl"),
                 include_str!("../src/gpu/solid.wgsl"),
                 include_str!("../src/gpu/optics.wgsl"),
+                include_str!("../src/gpu/rays.wgsl"),
                 include_str!("../src/gpu/sun.wgsl")
             ),
         ),
+        (
+            "bask",
+            concat!(
+                include_str!("../src/gpu/beam.wgsl"),
+                include_str!("../src/gpu/solid.wgsl"),
+                include_str!("../src/gpu/optics.wgsl"),
+                include_str!("../src/gpu/rays.wgsl"),
+                include_str!("../src/gpu/bask.wgsl")
+            ),
+        ),
+        ("store", include_str!("../src/gpu/store.wgsl")),
+        ("give", include_str!("../src/gpu/give.wgsl")),
+        ("hull", concat!(include_str!("../src/gpu/solid.wgsl"), include_str!("../src/gpu/hull.wgsl"))),
         ("settle", concat!(include_str!("../src/gpu/beam.wgsl"), include_str!("../src/gpu/settle.wgsl"))),
         ("heat", concat!(include_str!("../src/gpu/law.wgsl"), include_str!("../src/gpu/heat.wgsl"))),
         (

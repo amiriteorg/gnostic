@@ -10,9 +10,9 @@ use crate::{
     share::{Piece, Shared, Watch, conductance, squeezed},
     thaw::{Thaw, thaws},
     vec::*,
-    world::{Body, Drop, ZERO, inked},
+    world::{Body, Drop, Sun, ZERO, inked},
 };
-use gnostic_matter::Material;
+use gnostic_matter::{Material, colour, planck};
 use std::sync::{
     Arc, Mutex, OnceLock,
     atomic::{AtomicU32, Ordering::Relaxed},
@@ -32,6 +32,8 @@ pub struct Now {
     /// Watts that leave it as radiation, with the air, and to what it touches or lies close to, each less what comes back
     /// the same way. The fourth is what evaporates.
     pub gives: [f64; 4],
+    /// Watts of sunlight that end in it.
+    pub basks: f64,
     /// How much light it sends out, in no unit.
     pub glow: f64,
     /// Share that its surface sends out of the heat that a black one would.
@@ -117,12 +119,20 @@ const NIMBLE: f64 = 7.0;
 const PART: f64 = 0.65;
 /// Milliseconds of each picture in which it may look for things that lie close together.
 const CLOSE: f64 = 2.5;
+/// Seconds after which it is looked for again at the latest, on however slow a computer.
+const LATELY: f64 = 0.1;
 /// Steps of slow currents in one picture at most: how fast they are is heard of only some pictures later.
 const AHEAD: f64 = 24.0;
 /// Widths and heights that a picture may have, as a share of the window's.
 const SHARES: [f64; 7] = [1.0, 0.85, 0.7, 0.58, 0.48, 0.4, 0.33];
+/// Parts into which one may fall where nothing changes.
+const PARTS: [u32; 4] = [1, 2, 4, 8];
 /// More pixels than this are not worth their work.
 const MOST: f64 = 2.6e6;
+/// Seconds without any change after which the picture is at rest.
+const CALM: f64 = 0.35;
+/// Milliseconds that the card may work on a picture in which nothing changes that anybody could see.
+const LATE: f64 = 40.0;
 /// Share of a picture's time for the air when nobody looks at it: most of it until it has got from one thing to the other, for
 /// so many of its own seconds, and little from then on.
 const BREATHES: [(f64, f64); 3] = [(0.6, 0.9), (1.5, 0.45), (f64::MAX, 0.12)];
@@ -206,6 +216,13 @@ pub struct Desk {
     asked_form: f64,
     /// What every box gets from other bodies, now and then.
     heard: Fetch,
+    /// The same for what the sun brings: watts for every body, and last what goes on into the sky.
+    basks: Fetch,
+    sunny: [f32; SUMS],
+    /// When that was asked for last, in seconds of pictures.
+    basked: f64,
+    /// The sun behind a closed shutter.
+    shutter: Option<Sun>,
     listened: f64,
     taken: Vec<f64>,
     /// Whether any temperature may change.
@@ -238,14 +255,23 @@ pub struct Desk {
     /// Milliseconds per million samples, per million boxes worked on, and for every picture whatever is in it: where others
     /// keep the card busy, most of that is waiting.
     price: Price,
-    asked: [f64; 3],
+    /// Pictures since the card was given something new.
+    young: u32,
+    asked: [f64; 4],
     share: usize,
-    wish: (usize, u32),
+    wish: ((usize, u32), u32),
+    /// The same while nobody sees anything change, and whether that is so now.
+    rest: usize,
+    rests: bool,
+    /// Then a picture may come in parts: see [`Frame`].
+    parts: u32,
     samples: u32,
     window: [u32; 2],
     /// Seconds since the last change, and the view of the last picture.
     calm: f64,
     view: (f64, f64, f64, V),
+    /// Seconds that have to pass without a change until the picture is at rest.
+    waits: f64,
     moved: bool,
     /// Something swings another way than in the last picture.
     swung: bool,
@@ -318,6 +344,7 @@ impl Desk {
         let eye = Eye::with(&gpu, eye, &world, &heater);
         let fetch = Fetch::new(&gpu, heater.state.size());
         let heard = Fetch::new(&gpu, heater.extra.size());
+        let basks = Fetch::new(&gpu, 4 * SUMS as u64);
         let glow = Glow::new(&gpu, &glows, &world, &heater, &eye);
         let mut me = Self {
             now: vec![],
@@ -351,6 +378,10 @@ impl Desk {
             stiff: vec![],
             asked_form: 0.0,
             heard,
+            basks,
+            sunny: [0.0; SUMS],
+            basked: 0.0,
+            shutter: None,
             listened: 0.0,
             taken: vec![],
             warm: false,
@@ -370,14 +401,19 @@ impl Desk {
             busy,
             took: Arc::default(),
             ended: Arc::default(),
-            price: Price::new([9.0, 0.6, 1.0]),
-            asked: [0.0; 3],
+            price: Price::new([9.0, 0.6, 1.0, 6.0]),
+            young: 0,
+            asked: [0.0; 4],
             share: 2,
-            wish: (2, 0),
+            wish: ((2, 1), 0),
+            rest: 2,
+            rests: false,
+            parts: 1,
             samples: 1,
             window: [0; 2],
             calm: 0.0,
             view: (0.0, 0.0, 0.0, [0.0; 3]),
+            waits: CALM,
             moved: false,
             swung: false,
             grip: None,
@@ -430,6 +466,7 @@ impl Desk {
         self.shared = Shared::default();
         self.shares = 0.0;
         self.taken = vec![0.0; self.now.len()];
+        self.sunny = [0.0; SUMS];
         self.melts.clear();
         self.before = vec![None; self.now.len()];
         self.fast = vec![false; self.now.len()];
@@ -473,11 +510,13 @@ impl Desk {
             && (self.torch.is_some()
                 || far(self.bench)
                 || self.now.iter().any(|n| far(n.least) || far(n.most))
+                || self.world.sun.is_some()
                 || self.world.bodies.iter().any(|b| b.current != 0.0 || !b.drives.is_empty()))
     }
     /// Another world, or this one from its start.
     pub fn read(&mut self, text: &str) -> Result<(), String> {
         self.world = World::read(text)?;
+        self.shutter = None;
         self.motion = Motion::new(&self.world);
         self.size = self.world.extent().1;
         self.melts.clear();
@@ -487,12 +526,31 @@ impl Desk {
         self.eye.turn_to(&self.gpu, &self.world, &self.heater);
         self.glow = Glow::new(&self.gpu, &self.glows, &self.world, &self.heater, &self.eye);
         self.forget();
-        self.seat = None;
+        (self.seat, self.young) = (None, 0);
         self.breathe(true);
         self.strain();
         self.arrange();
         self.expect_ink();
         Ok(())
+    }
+    /// Close a shutter before the sun, or open it again.
+    pub fn shut(&mut self, closed: bool) {
+        let sun = if closed { self.world.sun.take() } else { self.shutter.take() };
+        if closed {
+            self.shutter = sun.or(self.shutter);
+        } else if sun.is_some() {
+            self.world.sun = sun;
+        }
+        self.sunny = [0.0; SUMS];
+        self.heater.calm(&self.gpu);
+        (self.stirred, self.breath) = (true, 0.0);
+        self.eye.shut(&self.gpu, &self.world);
+        self.arrange();
+        self.done = false;
+    }
+    /// Whether there is a sun to be shut out, and whether it is.
+    pub fn shutter(&self) -> Option<bool> {
+        (self.world.sun.is_some() || self.shutter.is_some()).then_some(self.shutter.is_some())
     }
     /// Something else covers these shares of the picture's height, at the lower and the upper end.
     pub fn cover(&mut self, low: f64, high: f64) {
@@ -822,6 +880,10 @@ impl Desk {
         self.fitted = None;
         self.far = (self.far * by).clamp(0.4 * r, 40.0 * r);
         self.done = false;
+    }
+    /// Look at this place from now on, from where the view comes now.
+    pub fn aim(&mut self, at: V) {
+        (self.target, self.fitted, self.done) = (at, None, false);
     }
     /// Along the picture, in shares of its width.
     pub fn shift(&mut self, dx: f64, dy: f64) {
@@ -1247,13 +1309,12 @@ impl Desk {
     pub fn motion(&self) -> &Motion {
         &self.motion
     }
+    /// Into how many parts a picture falls now, of which one gets new samples.
+    pub fn parts(&self) -> u32 {
+        self.eye.parts()
+    }
     pub fn stage(&self) -> (f64, u32, f32, f32) {
-        (
-            if self.calm > 0.35 { 1.0 } else { SHARES[self.share] },
-            self.samples,
-            self.eye.held(),
-            self.eye.exposure,
-        )
+        (self.shares(), self.samples, self.eye.held(), self.eye.exposure)
     }
     pub fn boxes(&self) -> usize {
         self.heater.boxes()
@@ -1284,6 +1345,7 @@ impl Desk {
         self.seen = self.sent;
         let (mut light, mut turned) = (0.0, 0.0);
         let touch = self.passed();
+        let before = self.now.clone();
         if let Some(f) = self.heater.fields.last().filter(|_| self.heater.bench).and_then(Option::as_ref) {
             // Its upper layer comes first.
             let top = &self.state[f.first as usize..][..f.grid.n[0] * f.grid.n[1]];
@@ -1334,6 +1396,7 @@ impl Desk {
             if all <= 0.0 {
                 continue;
             }
+            n.basks = self.sunny[i] as f64;
             n.gives[0] -= self.taken[i];
             n.gives[1] -= touch[i][0];
             n.gives[1] += self.air.as_ref().map_or(0.0, |a| a.takes[i]);
@@ -1358,6 +1421,10 @@ impl Desk {
         }
         let glows = self.now.iter().any(|n| n.most > 750.0);
         self.flicker = if glows && light > 0.0 { turned / light / passed } else { 0.0 };
+        // Against sunlight nobody sees it: as a share of what looks white now.
+        let bright = |k: f64| 1e-3 * self.eye.exposure as f64 * colour(|m| planck(m, k))[1];
+        let sees = before.iter().zip(&self.now).map(|(was, n)| (bright(n.most) - bright(was.most)).abs());
+        self.flicker = self.flicker.min(sees.fold(0.0, f64::max) / passed);
         // The blade and the scale follow slowly, so that greys and colours keep their meaning.
         self.eye.keen += (self.keen() - self.eye.keen) * (1.0 - (-2.0 * passed).exp());
         let ends = self.colours();
@@ -1449,13 +1516,16 @@ impl Desk {
             .filter_map(|(pair, at, _, newton)| Some(([number(pair[0])?, number(pair[1])?], at, newton)))
             .collect();
         let began = Instant::now();
-        if self.watch.update(&all, &rests, &pushes, || began.elapsed().as_secs_f64() < 1e-3 * CLOSE) {
+        // By a fixed beat every computer has to find the same, however long it takes.
+        let (beat, took) = (self.beat.is_some(), || began.elapsed().as_secs_f64());
+        if self.watch.update(&all, &rests, &pushes, || beat || took() < 1e-3 * CLOSE) {
             self.shared = self.watch.all();
             self.heater.tie(&self.gpu, &self.shared, self.world.room);
         }
         // One body can take longer than that: something that bobs in water has it on all sides. Then not in every picture.
-        let took = began.elapsed().as_secs_f64();
-        self.shares = if took > 2e-3 * CLOSE { self.shown + 6.0 * took } else { self.shown };
+        let took = took();
+        let wait = if took > 2e-3 * CLOSE && !beat { (6.0 * took).min(LATELY) } else { 0.0 };
+        self.shares = self.shown + wait;
     }
     /// Whatever has begun to melt loses its formula and becomes a form on a grid, which can flow.
     fn soften(&mut self) {
@@ -1490,6 +1560,7 @@ impl Desk {
             let mut still = basin.holders(&self.world, i);
             let blob = Blob::cast(&self.world, i, basin);
             self.world.bodies[i].speed = self.motion.speed(i).0;
+            self.young = 0;
             let mut melt = Melt::new(&self.gpu, &self.melting, &self.world, &mut self.heater, i, &blob);
             let swims: Vec<usize> = (0..self.now.len()).filter(|j| basin.swims(&self.world, i, *j)).collect();
             if !swims.is_empty() {
@@ -2016,6 +2087,9 @@ impl Desk {
         self.last = Some(Instant::now());
         self.listen();
         self.hear();
+        if let Some(all) = self.basks.take::<f32>().filter(|_| self.eye.sun.shines()) {
+            self.sunny.copy_from_slice(&all[..SUMS]);
+        }
         self.reform();
         self.soften();
         self.thaw();
@@ -2023,9 +2097,10 @@ impl Desk {
         // What the last picture cost, split by what was asked of the card.
         let took = self.took.swap(0, Relaxed) as f64 * 1e-3;
         // By a fixed beat every card has to work out the same, however long it takes.
-        if took > 0.0 && self.beat.is_none() {
+        if took > 0.0 && self.beat.is_none() && self.young >= YOUNG {
             self.price.learn(self.asked, took);
         }
+        self.young = self.young.saturating_add(1);
         // Time goes on by itself.
         let mut worked = 0.0;
         // Metres that a melt has gone on since the last picture.
@@ -2075,10 +2150,13 @@ impl Desk {
                 want = want.min(leave / self.toil);
             }
             // What a picture of two samples leaves; a cleaner one can wait until nothing is late any more.
-            let picture = self.pixels() * 2.7 * self.price.cost[0] + self.price.cost[2];
-            let room = (self.patience - picture).clamp(0.4 * self.patience, 0.75 * self.patience)
-                / self.price.cost[1]
-                * 1e6;
+            let (size, samples) =
+                if self.rests { (self.rest, 1.0 / self.parts as f64) } else { (self.share, 2.0) };
+            let picture = self.draws(size, samples) + self.price.cost[2];
+            let patience = self.bears();
+            // As long as nobody sees anything change, time goes first and the picture takes the rest.
+            let least = if self.rests { 0.75 } else { 0.4 } * patience;
+            let room = (patience - picture).clamp(least, 0.75 * patience) / self.price.cost[1] * 1e6;
             // A melt in motion sets the pace. One that hardly stirs may fall behind: it is at rest in any case.
             let busy: Vec<bool> = self.melts.iter().map(|m| self.flowing(m)).collect();
             let beat = |m: &Melt| if m.swims.is_empty() { m.flow.beat } else { m.next(self.hurry(m, want)) };
@@ -2220,12 +2298,13 @@ impl Desk {
         let [inks, work] = self.tint(&flowed);
         worked += work;
         let feeds = self.airs();
+        let bears = self.bears();
         if let Some(a) = self.air.as_mut().filter(|_| self.time > before) {
             self.stirred |= self.moved || flowed.iter().any(|f| *f > 0.0);
             // Who does not look at it gets it a little later: what is warm changes more slowly than the air.
             let allowed = (!airy).then(|| {
                 let share = BREATHES.iter().find(|(until, _)| a.age < *until).map_or(0.0, |s| s.1);
-                let more = share * self.patience / self.price.cost[1] * 1e6;
+                let more = share * bears / self.price.cost[1] * 1e6;
                 self.breath = (self.breath + more).min(2.0 * a.toil().max(more));
                 self.breath
             });
@@ -2277,14 +2356,30 @@ impl Desk {
         let alive = if self.band == Band::Laser { self.swung } else { self.running && !steady && self.warm };
         let alive = alive || self.moved || creep.max(inks) > 0.0 || self.carry.is_some();
         let alive = alive || airy && self.time > before || strained;
-        self.choose(worked);
         // Where nothing changes nobody minds a slower picture, but everybody sees a sharper one.
         let view = (self.yaw, self.pitch, self.far, self.target);
-        self.calm = if alive || view != self.view { 0.0 } else { self.calm + real };
+        // Nor does anybody see that something goes on to get warm, as long as it does not glow.
+        let still = !self.moved && self.carry.is_none() && creep.max(inks) <= 0.0;
+        let quiet = self.band == Band::Light && still && self.change() < 0.02;
+        self.calm = if alive && !quiet || view != self.view { 0.0 } else { self.calm + real };
+        let touched = self.moved || self.carry.is_some() || view != self.view;
         self.view = view;
-        let mut share = SHARES[self.share];
-        if self.calm > 0.35 {
-            share = 1.0;
+        let rested = std::mem::replace(&mut self.rests, self.calm > self.waits);
+        // Water that settles stirs now and then. Coarse and fine by turns is worse than coarse for a little longer.
+        if touched {
+            self.waits = CALM;
+        } else if rested && !self.rests {
+            self.waits = (2.0 * self.waits).min(8.0 * CALM);
+        }
+        if self.rests && !rested {
+            // There will be as much more to do for a picture as it takes longer.
+            let longer = (self.bears() / self.patience).max(1.0);
+            let more = (1e-3 * self.bears() / real.max(1e-3)).clamp(1.0, longer);
+            ((self.rest, self.parts), self.wish.1) = (self.sharpest(worked * more, 1.0), 0);
+        }
+        self.choose(worked, real);
+        let share = self.shares();
+        if self.rests {
             self.samples = 1;
         }
         if airy || self.band == Band::Stress {
@@ -2293,6 +2388,10 @@ impl Desk {
         let full = [window[0] as f64, window[1] as f64];
         let k = share * (MOST / (full[0] * full[1])).sqrt().min(1.0);
         let size = full.map(|v| (v * k).round().max(16.0) as u32);
+        // Samples that a pixel gets in a picture, and after how many pictures something that flows has gone on by a pixel.
+        let samples = self.samples as f64 / if self.rests { self.parts as f64 } else { 1.0 };
+        let pixel = 2.0 * self.far * self.camera().wide / size[0] as f64;
+        let [runs, tints] = [creep, inks].map(|c| pixel / c.max(1e-12));
         // A pixel remembers for as long as its light hardly changes: by a twelfth.
         let change = self.change();
         let mut memory = if strained {
@@ -2303,13 +2402,12 @@ impl Desk {
         } else if change < 1e-4 {
             1e5
         } else {
-            (0.08 / change / real.max(4e-3) * self.samples as f64).clamp(8.0, 1e5)
+            (0.08 / change / real.max(4e-3) * samples).clamp(8.0, 1e5)
         };
         // Nor longer than something takes to flow on by a pixel. Around it only its reflections change.
-        let pixel = 2.0 * self.far * self.camera().wide / size[0] as f64;
-        let brief = (pixel / creep.max(1e-12) * self.samples as f64).clamp(8.0, 1e5);
+        let brief = (runs * samples).clamp(8.0, 1e5);
         // Ink has soft edges, and would rather be a little late than full of grain.
-        let brief = brief.min((pixel / inks.max(1e-12) * self.samples as f64).max(24.0));
+        let brief = brief.min((tints * samples).max(24.0));
         memory = memory.min(4.0 * brief);
         let (brief, stirs) = if !airy {
             (brief, self.stirring())
@@ -2334,6 +2432,7 @@ impl Desk {
             moves: self.moved || brief < 200.0,
             stirs,
             brief: brief as f32,
+            parts: if self.rests { self.parts } else { 1 },
         };
         let camera = self.camera();
         if self.band == Band::Laser {
@@ -2348,6 +2447,14 @@ impl Desk {
             window,
             &Develop { scale: self.scale, stops: self.stops, ..Default::default() },
         );
+        if self.running && self.warm && self.eye.sun.shines() {
+            // How much a surface takes changes little from one degree to the next.
+            let changes = [self.moved || creep.max(inks) > 0.0, self.drift.iter().any(|d| *d > 5.0)];
+            self.eye.warm(&self.gpu, &mut e, &self.heater, changes);
+            if self.shown - self.basked > 0.25 && self.basks.send(&mut e, &self.eye.bask.watts) {
+                self.basked = self.shown;
+            }
+        }
         if self.shown - self.looked > 0.099 && self.fetch.send(&mut e, &self.heater.state) {
             self.sent = self.time;
             self.asks[0] += 1;
@@ -2370,12 +2477,14 @@ impl Desk {
         self.eye.meter(real);
         self.fetch.ask();
         self.heard.ask();
+        self.basks.ask();
         for m in &self.melts {
             m.news.ask();
             m.surface.ask();
         }
-        self.asked =
-            [size[0] as f64 * size[1] as f64 * (self.samples as f64 + 0.7) * 1e-6, worked * 1e-6, 1.0];
+        let pixels = size[0] as f64 * size[1] as f64 * 1e-6;
+        let samples = self.samples as f64 / self.eye.parts() as f64;
+        self.asked = [pixels * samples, worked * 1e-6, 1.0, pixels];
         self.busy.fetch_add(1, Relaxed);
         let (busy, took, began) = (self.busy.clone(), self.took.clone(), Instant::now());
         let ended = self.ended.clone();
@@ -2399,29 +2508,74 @@ impl Desk {
         let _ = self.gpu.device.poll(wgpu::PollType::Poll);
         self.busy.load(Relaxed) < 2
     }
-    /// Millions of pixels that a picture has now.
-    fn pixels(&self) -> f64 {
-        (self.window[0] as f64 * self.window[1] as f64).min(MOST) * 1e-6 * SHARES[self.share].powi(2)
+    /// Milliseconds that the card may work on a picture now.
+    fn bears(&self) -> f64 {
+        if self.rests { self.patience.max(LATE) } else { self.patience }
     }
-    /// Size and samples of the next picture: as sharp as the card can do in time, then as clean.
-    fn choose(&mut self, worked: f64) {
-        let full = (self.window[0] as f64 * self.window[1] as f64).min(MOST) * 1e-6;
-        let left = (self.patience - self.price.cost[2] - worked * 1e-6 * self.price.cost[1])
-            .max(0.25 * self.patience)
-            / self.price.cost[0];
-        let fits = |i: usize, spare: f64| full * SHARES[i] * SHARES[i] * 1.7 * spare <= left;
-        let best = (0..SHARES.len()).find(|i| fits(*i, 1.0)).unwrap_or(SHARES.len() - 1);
+    /// Width and height of a picture now, as a share of the window's.
+    fn shares(&self) -> f64 {
+        SHARES[if self.rests { self.rest } else { self.share }]
+    }
+    /// Millions of pixels in the sharpest picture.
+    fn whole(&self) -> f64 {
+        (self.window[0] as f64 * self.window[1] as f64).min(MOST) * 1e-6
+    }
+    /// Milliseconds for a picture of this size with so many samples for each pixel.
+    fn draws(&self, size: usize, samples: f64) -> f64 {
+        self.whole() * SHARES[size].powi(2) * (self.price.cost[0] * samples + self.price.cost[3])
+    }
+    /// Milliseconds that there are for a picture next to so much other work.
+    fn time_for(&self, worked: f64) -> f64 {
+        // Where nothing changes, it is above all to be sharp.
+        let least = if self.rests { 0.7 } else { 0.25 } * self.bears();
+        (self.bears() - self.price.cost[2] - worked * 1e-6 * self.price.cost[1]).max(least)
+    }
+    /// Whether a picture of this size in so many parts is worth its time, even if it takes longer than it should: the light in
+    /// it takes more than half of that time anyway only as long as this holds, and smaller parts would hardly be quicker.
+    fn worth(&self, size: usize, parts: u32, worked: f64, times: f64) -> bool {
+        let pixels = self.whole() * SHARES[size].powi(2);
+        let light = pixels * self.price.cost[0] / parts as f64 * times;
+        let rest = self.price.cost[2] + worked * 1e-6 * self.price.cost[1] + pixels * self.price.cost[3];
+        light < 2.0 * rest && light + rest < 2.0 * self.bears()
+    }
+    /// The sharpest size that the card can do in time next to so much other work, so many times over, and in how many parts.
+    fn sharpest(&self, worked: f64, times: f64) -> (usize, u32) {
+        let left = self.time_for(worked) / times;
+        let split = self.rests && matches!(self.band, Band::Light | Band::Heat);
+        let parts = if split { &PARTS[..] } else { &PARTS[..1] };
+        let all = (0..SHARES.len()).flat_map(|i| parts.iter().map(move |n| (i, *n)));
+        let last = (SHARES.len() - 1, parts[parts.len() - 1]);
+        let fits = |(i, n): &(usize, u32)| {
+            self.draws(*i, 1.0 / *n as f64) <= left || split && *n > 1 && self.worth(*i, *n, worked, times)
+        };
+        all.into_iter().find(fits).unwrap_or(last)
+    }
+    /// Size and samples of the next picture: as sharp as the card can do in time, then as clean. The last one took so long.
+    fn choose(&mut self, worked: f64, real: f64) {
+        let left = self.time_for(worked);
+        let now = if self.rests { (self.rest, self.parts) } else { (self.share, 1) };
         // A new size throws away what was learned, so it must be worth it for some time.
-        if best > self.share && !fits(self.share, 0.7) || best < self.share && fits(best, 1.35) {
-            self.wish = if self.wish.0 == best { (best, self.wish.1 + 1) } else { (best, 1) };
-            if self.wish.1 > if best > self.share { 12 } else { 45 } {
-                self.share = best;
+        let (less, more) = (self.sharpest(worked, 1.0), self.sharpest(worked, 1.35));
+        let best =
+            if 0.7 * self.draws(now.0, 1.0 / now.1 as f64) > left { less.max(now) } else { more.min(now) };
+        if best != now {
+            // Nobody wants to wait for a dozen pictures that take long.
+            let votes = if self.beat.is_some() { 1 } else { (40.0 * real).clamp(1.0, 5.0) as u32 };
+            self.wish = (best, votes + if self.wish.0 == best { self.wish.1 } else { 0 });
+            if self.wish.1 > if best > now { 12 } else { 45 } {
+                if self.rests {
+                    (self.rest, self.parts) = best
+                } else {
+                    self.share = best.0
+                }
                 self.wish.1 = 0;
             }
         } else {
             self.wish.1 = 0;
         }
-        self.samples = ((left / self.pixels() - 0.7).floor()).clamp(1.0, 8.0) as u32;
+        let pixels = self.whole() * self.shares().powi(2);
+        self.samples =
+            ((left / pixels - self.price.cost[3]) / self.price.cost[0]).floor().clamp(1.0, 8.0) as u32;
     }
 }
 /// Mean length of a way through a body.
@@ -2452,36 +2606,61 @@ fn boxes(w: &World) -> Vec<usize> {
 /// for a bit of everything, it leaves as uncertain as it was, until others tell.
 #[derive(Clone, Copy, Debug)]
 struct Price {
-    cost: [f64; 3],
-    doubt: [[f64; 3]; 3],
+    /// Milliseconds for a million samples, for a million steps of a box, for every picture, and for a million pixels of it.
+    cost: [f64; COSTS],
+    doubt: [[f64; COSTS]; COSTS],
 }
+const COSTS: usize = 4;
+/// Pictures in which the card still unpacks what is new: they say little about what the next ones will cost.
+const YOUNG: u32 = 3;
+/// The least that each may cost, and shares of itself by which it may be off at most, and may change from one picture to the
+/// next. A step of a box costs about the same in all worlds, and so does what is done for every pixel in every picture,
+const LEAST: [f64; COSTS] = [0.05, 0.005, 0.3, 0.03];
+const LOOSE: [f64; COSTS] = [1.0, 0.5, 1.0, 0.5];
+const DRIFTS: [f64; COSTS] = [0.05, 0.015, 0.05, 0.01];
+/// which comes to these shares of a sample where those cost most, through much glass, and where they are cheapest.
+const SMOOTH: [f64; 2] = [0.04, 0.7];
+/// However little something seems to cost, these shares are of at least so much: what has sunk to nothing by mistake would
+/// never rise again.
+const DOUBT: [f64; COSTS] = [3.0, 0.3, 0.5, 2.0];
+/// A million steps of a box, or what comes with every picture, cost no more than this many million samples on any card that was
+/// measured, mostly far less. A bench that always asks for the same learns only the sum, and the parts wander. If one of them
+/// seems to cost more than this, it goes back in every picture by this share of the way, and samples half as far towards it:
+/// where steps seem to cost everything, time stands still.
+const FAIR: [(usize, f64); 2] = [(1, 0.1), (2, 0.5)];
+const BACK: f64 = 0.1;
 impl Price {
-    fn new(cost: [f64; 3]) -> Self {
-        let mut doubt = [[0.0; 3]; 3];
-        (0..3).for_each(|i| doubt[i][i] = cost[i] * cost[i]);
+    fn new(cost: [f64; COSTS]) -> Self {
+        let mut doubt = [[0.0; COSTS]; COSTS];
+        (0..COSTS).for_each(|i| doubt[i][i] = (LOOSE[i] * cost[i]).powi(2));
         Self { cost, doubt }
     }
-    fn learn(&mut self, asked: [f64; 3], took: f64) {
-        for i in 0..3 {
-            // It may have changed by some percent since the last picture, but is never quite unknown.
-            self.doubt[i][i] += (0.05 * self.cost[i]).powi(2);
-            let k = (self.cost[i] / self.doubt[i][i].sqrt()).min(1.0);
-            for j in 0..3 {
+    fn learn(&mut self, asked: [f64; COSTS], took: f64) {
+        for (i, (loose, drift)) in LOOSE.into_iter().zip(DRIFTS).enumerate() {
+            // It may have changed a little since the last picture, but is never quite unknown.
+            let size = self.cost[i].max(DOUBT[i]);
+            self.doubt[i][i] += (drift * size).powi(2);
+            let k = (loose * size / self.doubt[i][i].sqrt()).min(1.0);
+            for j in 0..COSTS {
                 self.doubt[i][j] *= k;
                 self.doubt[j][i] *= k;
             }
         }
-        let guess: f64 = (0..3).map(|i| asked[i] * self.cost[i]).sum();
-        let along = self.doubt.map(|row| (0..3).map(|j| row[j] * asked[j]).sum::<f64>());
-        let spread = (0..3).map(|i| asked[i] * along[i]).sum::<f64>() + (0.3 * guess).powi(2);
+        let guess: f64 = (0..COSTS).map(|i| asked[i] * self.cost[i]).sum();
+        let along = self.doubt.map(|row| (0..COSTS).map(|j| row[j] * asked[j]).sum::<f64>());
+        let spread = (0..COSTS).map(|i| asked[i] * along[i]).sum::<f64>() + (0.3 * guess).powi(2);
         // One that took far too long had to wait for something else.
         let off = (took - guess).clamp(-0.5 * guess, guess);
-        for i in 0..3 {
-            let least = [0.05, 0.005, 0.3][i];
-            self.cost[i] = (self.cost[i] + along[i] / spread * off).max(least);
+        for i in 0..COSTS {
+            self.cost[i] = (self.cost[i] + along[i] / spread * off).max(LEAST[i]);
         }
-        for i in 0..3 {
-            for j in 0..3 {
+        for (i, most) in FAIR {
+            let over = (self.cost[i] / (most * self.cost[0])).max(1.0).powf(BACK);
+            (self.cost[i], self.cost[0]) = (self.cost[i] / over, self.cost[0] * over.sqrt());
+        }
+        self.cost[3] = self.cost[3].clamp(SMOOTH[0] * self.cost[0], SMOOTH[1] * self.cost[0]);
+        for i in 0..COSTS {
+            for j in 0..COSTS {
                 self.doubt[i][j] -= along[i] * along[j] / spread;
             }
         }
@@ -2541,4 +2720,56 @@ pub fn phase(m: &Material, kelvin: f64, air: bool) -> String {
 }
 pub fn celsius(kelvin: f64) -> f64 {
     kelvin - ZERO
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Cards whose prices are known, and a bench that asks them for as much as it believes them to be able to do.
+    #[test]
+    fn a_price_is_learned_and_never_lost() {
+        let cards = [
+            ("quick", [3.0, 0.15, 0.5, 1.0]),
+            ("usual", [12.0, 0.5, 2.0, 4.0]),
+            ("slow", [43.0, 0.5, 6.0, 14.0]),
+            ("slow, with glass", [141.0, 3.6, 22.0, 10.7]),
+        ];
+        let starts = [
+            [9.0, 0.6, 1.0, 6.0],
+            // What a bench came to believe after its water had been put back a few times, and never got away from.
+            [0.07, 3.5, 56.0, 0.04],
+            [14.0, 250.0, 10.0, 4.0],
+        ];
+        for ((name, card), start) in cards.iter().flat_map(|c| starts.iter().map(move |s| (c, *s))) {
+            let (mut p, mut seed) = (Price::new(start), 1u64);
+            let mut dice = || {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                (seed >> 33) as f64 / (1u64 << 31) as f64
+            };
+            let (mut sum, mut steps) = ([0.0; COSTS], 0.0);
+            for n in 0..1200 {
+                // As `frame` has it: the steps get 40 to 75 % of 12 ms, the picture what is left, in one of few sizes.
+                let few =
+                    (12.0 - p.cost[2] - 0.1 * (2.0 * p.cost[0] + p.cost[3])).clamp(4.8, 9.0) / p.cost[1];
+                let boxes = (few / 0.19).floor().clamp(1.0, 5.0) * 0.19;
+                let left = (12.0 - p.cost[2] - boxes * p.cost[1]).max(3.0);
+                let fits = |s: &f64| 0.9 * s * s * (2.0 * p.cost[0] + p.cost[3]) < left;
+                let share = SHARES.into_iter().find(fits).unwrap_or(SHARES[SHARES.len() - 1]);
+                let pixels = 0.9 * share * share;
+                let asked = [2.0 * pixels, boxes, 1.0, pixels];
+                let real: f64 = (0..COSTS).map(|i| asked[i] * card[i]).sum();
+                // Others want the card as well, now and then for long.
+                let late = if dice() < 0.05 { 3.0 } else { 0.8 + 0.5 * dice() };
+                p.learn(asked, real * late);
+                if n >= 600 {
+                    (0..COSTS).for_each(|i| sum[i] += p.cost[i] / 600.0);
+                    steps += boxes / 600.0;
+                }
+            }
+            println!("{name}: {sum:.2?} for {card:?}, {steps:.2} million boxes in a picture");
+            assert!(sum[1] < 0.11 * sum[0] && steps > 0.5, "{name}: {sum:?}");
+            assert!(sum[0] > 0.5 * card[0] && sum[0] < 2.0 * card[0], "{name}: {sum:?}");
+            assert!(sum[2] < 3.0 * card[2] + 3.0, "{name}: {sum:?}");
+        }
+    }
 }

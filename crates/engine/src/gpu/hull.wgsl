@@ -15,6 +15,7 @@ struct Hull {
 @group(0) @binding(6) var soft: sampler;
 
 const WHOLE = true;
+const MELTS = true;
 fn at(q: vec3u) -> u32 { let m = V.grid + 1u; return q.x + m.x * (q.y + m.y * q.z); }
 fn holds_side(s: Side, p: vec3f) -> bool {
   return value(s, p) <= 0.0 && ((s.kind & TIP) == 0u || dot(p - s.tip, s.way) >= 0.0);

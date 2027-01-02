@@ -50,9 +50,13 @@ fn bend(x: f32) -> f32 {
   if (x <= knee) { return max(x, 0.0); }
   return 1.0 - (1.0 - knee) * (1.0 - knee) / (x + 1.0 - 2.0 * knee);
 }
-fn film(x: vec3f) -> vec3f {
+fn film(x_: vec3f) -> vec3f {
   let leak = 0.07;
   let weights = vec3f(0.2126, 0.7152, 0.0722);
+  // Of violet that is much too bright the red part would grow as bright as the blue one, and make it pink. So blue light turns
+  // white all at once.
+  let over = max(min(x_.b - 1.0, x_.b - max(x_.r, x_.g)), 0.0);
+  let x = mix(vec3f(dot(x_, weights)), x_, 1.0 / (1.0 + 0.02 * over * over));
   let c = mix(x, vec3f(dot(x, weights)), leak);
   let y = vec3f(bend(c.r), bend(c.g), bend(c.b));
   return clamp((y - vec3f(dot(y, weights)) * leak) / (1.0 - leak), vec3f(0.0), vec3f(1.0));

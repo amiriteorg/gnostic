@@ -66,6 +66,61 @@ fn above(d: &Desk) -> Vec<f64> {
 }
 
 #[test]
+fn what_the_sun_leaves_behind_warms_things() {
+    let (_one, gpu) = card();
+    if too_slow(&gpu) {
+        return;
+    }
+    // One in the light and nothing that could take away heat but its own glow; and a glass of water.
+    let text = [
+        "floating\nvacuum\nsun 10 mm from 0 0 80 to 0 0 0\ndisc 20 x 1 mm iron fixed at 0 0 10",
+        "sun 16 mm from 0 0 90 to 0 0 0\ncup 40 x 30 x 1 mm glass at 0 0\ndisc 37.8 x 20 mm water at 0 0 1.1",
+    ];
+    let mut gpu = Some(gpu);
+    for (text, speed) in text.into_iter().zip([2.0, 20.0]) {
+        let mut d =
+            Desk::new(gpu.take().expect("handed back"), wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+        d.speed = speed;
+        let start = above(&d);
+        let (mut came, mut went, mut then) = (0.0, 0.0, 0.0);
+        watch(&mut d, |d| {
+            let (dt, n) = (d.time - then, d.world.bodies.len());
+            came += dt * d.now[..n].iter().map(|n| n.basks).sum::<f64>();
+            went += dt * d.now[..n].iter().map(|n| n.gives.iter().sum::<f64>()).sum::<f64>();
+            then = d.time;
+            d.time > 20.0 * speed
+        });
+        let now: f64 = above(&d).iter().zip(&start).map(|(a, b)| a - b).sum();
+        println!("{text}\nthe sun brought {came:.3} J, {went:.3} J left, {now:.3} J are there; {:?}", d.now);
+        assert!((now - came + went).abs() < 0.04 * came, "{now} J instead of {came} - {went}");
+        gpu = Some(d.gpu);
+    }
+}
+#[test]
+fn a_shutter_can_be_closed_and_opened_while_things_are_hot() {
+    let (_one, gpu) = card();
+    // The burning glass: its bead gets warmer by more than a hundred degrees a second.
+    let text = "sun 66 mm from 0 0 210 to 0 0 10\nlens 70 x 130 mm silica fixed at 0 0 140 turn 90 x
+rod 1 x 9 mm silica fixed at 0 0 stand\nball 2.5 mm iron fixed at 0 0 9 skin magnetite";
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, text).unwrap();
+    watch(&mut d, |d| d.time > 1.2);
+    let mut was = d.now[2].most;
+    assert!((310.0..600.0).contains(&was), "the bead is at {was} K after {} s", d.time);
+    for closed in [true, false, true, false] {
+        d.shut(closed);
+        let end = d.time + 0.6;
+        watch(&mut d, |d| d.time > end);
+        println!("closed {closed}: {:?}", d.now.iter().map(|n| [n.least, n.most]).collect::<Vec<_>>());
+        let now = d.now[2].most;
+        assert!(
+            now < 700.0 && (now < was) == closed,
+            "{was} K, then {now} K with the shutter closed: {closed}"
+        );
+        was = now;
+    }
+}
+
+#[test]
 fn a_hot_ball_warms_the_tray_it_lands_in() {
     let (_one, gpu) = card();
     if too_slow(&gpu) {

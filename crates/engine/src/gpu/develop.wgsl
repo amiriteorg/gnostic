@@ -42,11 +42,23 @@ const REACH = 0.7;
 // Which body a pixel shows; -1 for none.
 fn whose(s: vec4f) -> i32 { return select(i32(s.w) >> 1u, -1, s.w < 0.0); }
 
+// How uncertain the mean of so many samples still is.
+fn doubt_of(square_: f32, mean: f32, count: f32) -> f32 {
+  let unsure = max(square_ - mean * mean, 0.0) / max(count - 1.0, 1.0);
+  return select(unsure, max(unsure, mean * mean / count), count < 8.0);
+}
 @compute @workgroup_size(8, 8)
 fn blend(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= P.size)) { return; }
   let i = id.x + P.size.x * id.y;
   var new_ = a[i];
+  if (new_.w < 0.0) {
+    // Nothing new here: see `parts` in optics.wgsl. What was known stays as it is.
+    out[i] = old[i];
+    square[i] = old_square[i];
+    work[i] = vec4f(old[i].xyz, doubt_of(old_square[i], old[i].y, old[i].w));
+    return;
+  }
   if (P.cap > 0.0 && new_.y > P.cap) { new_ *= vec4f(vec3f(P.cap / new_.y), (P.cap / new_.y) * (P.cap / new_.y)); }
   var past = vec4f(0.0);
   var past2 = 0.0;
@@ -146,11 +158,8 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
   let sq = (past2 * have + new_.w * P.fresh) / count;
   out[i] = vec4f(light, count);
   square[i] = sq;
-  // How uncertain the mean still is.
-  var unsure = max(sq - light.y * light.y, 0.0) / max(count - 1.0, 1.0);
-  if (count < 8.0) { unsure = max(unsure, light.y * light.y / count); }
   // Smoothing among neighbours of the same body would make a border jagged again: less than nothing says so.
-  work[i] = vec4f(light, select(unsure, -1.0, border));
+  work[i] = vec4f(light, select(doubt_of(sq, light.y, count), -1.0, border));
 }
 
 fn kernel(i: i32) -> f32 { return select(select(0.0625, 0.25, i == 1), 0.375, i == 0); }

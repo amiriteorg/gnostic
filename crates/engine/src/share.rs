@@ -14,7 +14,10 @@ use crate::{
     world::{Body, World},
 };
 use gnostic_matter::Material;
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    hash::{BuildHasherDefault, Hasher},
+};
 
 /// How closely two boxes of different bodies hang together.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -115,6 +118,8 @@ pub fn squeezed(m: &Material, area: f64, newton: f64, lifts: f64, over: f64) -> 
 const FAR: f64 = 8e-3;
 /// Deeper than this inside each other, two things are one piece.
 const ONE: f64 = 2e-5;
+/// A millionth of a square millimetre: less than this of two boxes does not count as touching.
+const LEAST: f64 = 1e-12;
 /// Pressure over hardness where something light rests on something else; what follows from it depends on it very little.
 const LIGHT: f64 = 1e-6;
 /// Roughness of the bench, as the instruments see it.
@@ -277,6 +282,69 @@ pub fn around(all: &[Piece], i: usize) -> Vec<usize> {
         .collect()
 }
 
+/// Numbers of boxes come by the ten thousand, and nobody chooses them to do harm: a quick way to find them again is enough.
+#[derive(Default)]
+struct Quick(u64);
+impl Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_u32(*b as u32));
+    }
+    fn write_u32(&mut self, v: u32) {
+        self.0 = (self.0.rotate_left(5) ^ v as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+}
+type Found<K, V> = HashMap<K, V, BuildHasherDefault<Quick>>;
+/// Side of the square of spots at which one place of a surface is looked at.
+const N: usize = 4;
+/// The middles of `N` × `N` equal parts of a square this wide.
+fn squares(wide: f64) -> impl Iterator<Item = [f64; 2]> {
+    (0..N * N).map(move |s| [s % N, s / N].map(|x| ((x as f64 + 0.5) / N as f64 - 0.5) * wide))
+}
+/// Different boxes among the spots of one place, and how many of the spots lie before each.
+struct Few {
+    boxes: [(usize, u32); N * N],
+    count: usize,
+}
+impl Few {
+    fn of(cells: impl Iterator<Item = usize>) -> Self {
+        let mut few = Self { boxes: [(0, 0); N * N], count: 0 };
+        for cell in cells {
+            if let Some(b) = few.boxes[..few.count].iter_mut().find(|b| b.0 == cell) {
+                b.1 += 1;
+            } else {
+                few.boxes[few.count] = (cell, 1);
+                few.count += 1;
+            }
+        }
+        few
+    }
+    fn iter(&self) -> impl Iterator<Item = (usize, f64)> {
+        self.boxes[..self.count].iter().map(|b| (b.0, b.1 as f64))
+    }
+}
+/// What two bodies share, while it is being put together.
+#[derive(Default)]
+struct Sum {
+    ties: Found<[u32; 2], Tie>,
+    covers: Found<u32, Cover>,
+}
+impl Sum {
+    fn cover(&mut self, cell: u32) -> &mut Cover {
+        self.covers.entry(cell).or_insert(Cover { cell, ..Default::default() })
+    }
+    /// In the same order every time. What touches only at a point, or not at all, shares nothing: the card divides by the area.
+    fn done(self) -> Shared {
+        let ties = self.ties.into_values().filter(|t| t.area > LEAST).collect();
+        let mut out = Shared { ties, covers: self.covers.into_values().collect() };
+        out.ties.sort_unstable_by_key(|t| t.boxes);
+        out.covers.sort_unstable_by_key(|c| c.cell);
+        out
+    }
+}
+
 /// Everything that body `i` shares with those that it has to look for. `near` comes from [`around`].
 pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
     let me = &all[i];
@@ -290,7 +358,7 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
         rest: f64,
         mine: bool,
     }
-    let others: Vec<Other> = near
+    let mut others: Vec<Other> = near
         .iter()
         .map(|j| {
             let o = &all[*j];
@@ -307,6 +375,8 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
             }
         })
         .collect();
+    // What flows first: where that touches, hardly anything has to be asked of the others.
+    others.sort_by_key(|o| all[o.j].blob.is_none());
     // The closest thing before a place of this body's surface: which, how far, and where. Places are the body's own.
     let before = |p: V, n: V| -> Option<(usize, f64, V)> {
         let (at, out) = (me.pose.outer(p), me.pose.outer_way(n));
@@ -332,8 +402,11 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
                         }
                     } else if me.blob.is_some() && s.holds(q) {
                         Some(0.0)
-                    } else if s.holds(start) && s.holds(q) {
+                    } else if s.holds(q) && s.holds(start) {
                         Some(-1.0)
+                    } else if most <= 0.0 {
+                        // Nothing can lie closer than what touches already, but this may touch as well.
+                        s.holds(q).then_some(0.0)
                     } else {
                         s.meet(start, d, 0.0, false)
                             .filter(|m| dot(m.normal, d) < -0.2)
@@ -341,40 +414,56 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
                     }
                 }
             };
-            if let Some(g) = gap.filter(|g| *g < most) {
+            // Of two at the same distance, the one with the lower number.
+            let first = best.is_some_and(|b| o.j < others[b.0].j);
+            if let Some(g) = gap.filter(|g| *g < most || *g == most && first) {
                 best = Some((k, g, mad(at, out, g.max(0.0))));
             }
         }
         best
     };
-    let mut ties: HashMap<(u32, u32), Tie> = HashMap::new();
-    let mut covers: HashMap<u32, Cover> = HashMap::new();
+    // Whether all of such a place lies so deep in a liquid that wets the body that nothing else can be next to it.
+    let drowned = |p: V, wide: f64| {
+        let at = me.pose.outer(p);
+        let deep = |o: &Other| {
+            let b = all[o.j].blob.filter(|_| wet(all, i, o.j));
+            b.is_some_and(|b| b.away(all[o.j].pose.inner(at)) < -wide)
+        };
+        let clear = |o: &Other| {
+            let (q, h) = (all[o.j].pose.inner(at), [wide; 3]);
+            let beyond = |s: &Solid| s.whole(sub(q, h), add(q, h)) == Some(false);
+            wet(all, i, o.j) || all[o.j].solid.map_or(at[2] > wide, beyond)
+        };
+        others.iter().any(deep) && others.iter().all(clear)
+    };
+    let mut found = Sum::default();
+    let mut spots = Vec::with_capacity(N * N);
     for p in &me.grid.skin {
         let Some((_, first, _)) = before(p.at, p.out) else { continue };
         let wide = p.area.sqrt();
+        if first == 0.0 && drowned(p.at, wide) {
+            continue;
+        }
+        spots.clear();
         // Close to a touch the air gets thinner so fast that one look is not enough.
-        const N: usize = 4;
-        let spots: Vec<V> = if me.blob.is_none() && first >= 0.0 && first < wide {
+        if me.blob.is_none() && first >= 0.0 && first < wide {
             let (u, v) = frame(p.out);
             let side = own.side(p.side);
-            (0..N * N)
-                .map(|s| [(s % N) as f64, (s / N) as f64].map(|x| ((x + 0.5) / N as f64 - 0.5) * wide))
-                .filter_map(|[a, b]| {
-                    let mut q = mad(mad(p.at, u, a), v, b);
-                    for _ in 0..3 {
-                        let g = side.gradient(q);
-                        q = mad(q, p.out, -side.value(q) / dot(g, p.out));
-                    }
-                    own.holds(mad(q, p.out, -1e-6)).then_some(q)
-                })
-                .collect()
-        } else {
-            vec![]
-        };
-        let spots = if spots.is_empty() { vec![p.at] } else { spots };
+            spots.extend(squares(wide).filter_map(|[a, b]| {
+                let mut q = mad(mad(p.at, u, a), v, b);
+                for _ in 0..3 {
+                    let g = side.gradient(q);
+                    q = mad(q, p.out, -side.value(q) / dot(g, p.out));
+                }
+                own.holds(mad(q, p.out, -1e-6)).then_some(q)
+            }));
+        }
+        if spots.is_empty() {
+            spots.push(p.at);
+        }
         let w = p.area / spots.len() as f64;
-        for q in spots {
-            let Some((k, gap, there)) = before(q, p.out) else { continue };
+        for q in &spots {
+            let Some((k, gap, there)) = before(*q, p.out) else { continue };
             let o = &others[k];
             let other = &all[o.j];
             if !o.mine || p.side == WALL && wet(all, o.j, i) || gap <= 0.0 && wet(all, i, o.j) {
@@ -382,25 +471,21 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
             }
             let Some(cell) = other.at(there) else { continue };
             // A face of a cube of what flows is flat, and lies the same way before several boxes of the other.
-            let mut cells = [cell; N * N];
-            let mut parts = 1;
-            if me.blob.is_some() {
+            let (cells, w) = if me.blob.is_some() {
                 let (u, v) = frame(p.out);
                 let [u, v] = [u, v].map(|u| me.pose.outer_way(u));
-                parts = N * N;
-                for (s, c) in cells.iter_mut().enumerate() {
-                    let [a, b] =
-                        [(s % N) as f64, (s / N) as f64].map(|x| ((x + 0.5) / N as f64 - 0.5) * wide);
-                    *c = other.at(mad(mad(there, u, a), v, b)).unwrap_or(cell);
-                }
-            }
+                let before = squares(wide).map(|[a, b]| other.at(mad(mad(there, u, a), v, b)));
+                (Few::of(before.map(|c| c.unwrap_or(cell))), w / (N * N) as f64)
+            } else {
+                (Few::of(std::iter::once(cell)), w)
+            };
             let share = (1.0 - gap.max(0.0) / o.reach).clamp(0.0, 1.0);
-            let w = w / parts as f64;
-            for cell in &cells[..parts] {
-                let boxes = [me.first + p.cell as u32, other.first + *cell as u32];
-                let t = ties.entry((boxes[0], boxes[1])).or_insert_with(|| Tie {
+            for (cell, parts) in cells.iter() {
+                let w = w * parts;
+                let boxes = [me.first + p.cell as u32, other.first + cell as u32];
+                let t = found.ties.entry(boxes).or_insert_with(|| Tie {
                     boxes,
-                    way: [me.way(p.cell), other.way(*cell)],
+                    way: [me.way(p.cell), other.way(cell)],
                     melts: [me.wets(), other.wets()],
                     films: {
                         let up = me.pose.outer_way(p.out)[2];
@@ -416,19 +501,16 @@ pub fn find(all: &[Piece], i: usize, near: &[usize]) -> Shared {
                     t.thin += w * share / (gap + o.rest);
                 }
                 for b in boxes {
-                    let c = covers.entry(b).or_insert(Cover { cell: b, ..Default::default() });
+                    let c = found.cover(b);
                     if gap < 0.0 { c.all += w } else { c.air += w * share }
                 }
             }
         }
     }
-    for t in ties.values_mut() {
-        t.thin /= t.area;
+    for t in found.ties.values_mut() {
+        t.thin /= t.area.max(LEAST);
     }
-    let mut out = Shared { ties: ties.into_values().collect(), covers: covers.into_values().collect() };
-    out.ties.sort_unstable_by_key(|t| t.boxes);
-    out.covers.sort_unstable_by_key(|c| c.cell);
-    out
+    found.done()
 }
 /// What body `i` shares with a liquid in a cup that wets it: they touch wherever a cube of the one has the other beside it.
 /// Were every place of the body to look for the closest cube instead, those whose middle lies just before it would get
@@ -464,15 +546,18 @@ pub fn soaked(all: &[Piece], i: usize, j: usize) -> Shared {
         }
     }
     let sum: f64 = touches.iter().map(|t| t.area).sum();
-    let size = if sum > 0.0 { real / sum } else { 1.0 };
+    if sum <= 0.0 || real <= 0.0 {
+        return Shared::default();
+    }
+    let size = real / sum;
     let high = uneven(me.rough)[1].hypot(uneven(other.rough)[1]);
     let rest = apart(high, LIGHT, 0.5 * (me.kelvin + other.kelvin), 1.0);
     // Where something is much warmer or colder than the liquid, the skin between the two is far thinner than a cube. What is
     // known about such skins then says how much gets through.
     let lies = me.pose.axes[0][2].abs() < 0.5;
     let skin = still_skin(own, lies, me.kelvin, other.material, other.kelvin, me.gravity).unwrap_or(f64::MAX);
-    let mut ties: HashMap<(u32, u32), Tie> = HashMap::new();
-    let mut covers: HashMap<u32, Cover> = HashMap::new();
+    let melts = [me.wets(), other.wets()];
+    let mut found = Sum::default();
     for t in &touches {
         // The heat of a cube is what all of it holds on average, from the body to its far side, and across a skin warmth goes
         // down along a parabola: to there is as far as this many metres on which it would go down evenly.
@@ -480,32 +565,32 @@ pub fn soaked(all: &[Piece], i: usize, j: usize) -> Shared {
         let x = far / (2.0 * skin);
         let way = if x < 1.0 { 0.5 * far * (1.0 - x / 3.0) } else { skin * (1.0 - 1.0 / (3.0 * x)) };
         // A face is flat, and lies the same way before several boxes of the body.
-        const N: usize = 4;
         let (u, v) = frame(t.out);
+        let (at, u, v) = (me.pose.inner(t.at), me.pose.inner_way(u), me.pose.inner_way(v));
         let wide = t.area.sqrt().min(blob.basin.step);
-        let w = t.area / (N * N) as f64;
-        for s in 0..N * N {
-            let [a, b] = [(s % N) as f64, (s / N) as f64].map(|x| ((x + 0.5) / N as f64 - 0.5) * wide);
-            let Some(cell) = me.at(mad(mad(t.at, u, a), v, b)) else { continue };
-            let boxes = [me.first + cell as u32, other.first + t.cell as u32];
-            let tie = ties.entry((boxes[0], boxes[1])).or_insert_with(|| Tie {
+        let cells = Few::of(squares(wide).filter_map(|[a, b]| me.grid.near(mad(mad(at, u, a), v, b))));
+        let of = other.first + t.cell as u32;
+        let mut sum = 0.0;
+        for (cell, parts) in cells.iter() {
+            let w = t.area / (N * N) as f64 * parts;
+            let boxes = [me.first + cell as u32, of];
+            let tie = found.ties.entry(boxes).or_insert_with(|| Tie {
                 boxes,
                 thin: 1.0 / rest,
                 way: [me.way(cell), way],
-                melts: [me.wets(), other.wets()],
+                melts,
                 films: [0.0, other.film_below(t.out[2] < -0.7)],
                 ..Default::default()
             });
             tie.area += w * size;
-            for (b, w) in [(boxes[0], w * size), (boxes[1], w)] {
-                covers.entry(b).or_insert(Cover { cell: b, ..Default::default() }).air += w;
-            }
+            found.cover(boxes[0]).air += w * size;
+            sum += w;
+        }
+        if sum > 0.0 {
+            found.cover(of).air += sum;
         }
     }
-    let mut out = Shared { ties: ties.into_values().collect(), covers: covers.into_values().collect() };
-    out.ties.sort_unstable_by_key(|t| t.boxes);
-    out.covers.sort_unstable_by_key(|c| c.cell);
-    out
+    found.done()
 }
 /// What goes through the spots where the tips of two rough surfaces are pressed into each other with this many newtons,
 /// nearly the same however large the surfaces are.
@@ -554,6 +639,8 @@ impl Watch {
         mut more: impl FnMut() -> bool,
     ) -> bool {
         // First what each has through the air and by leaning on others, then what it has with a liquid that wets it.
+        // The first time all of them at once: whoever came last would otherwise get its heat later than the others.
+        let first = self.seen.is_empty();
         self.seen.resize_with(2 * all.len(), || None);
         let mut changed = false;
         for _ in 0..2 * all.len() {
@@ -606,7 +693,7 @@ impl Watch {
                 });
             }
             self.turn += 1;
-            if !same && !more() {
+            if !same && !first && !more() {
                 break;
             }
         }

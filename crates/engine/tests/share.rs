@@ -1,5 +1,5 @@
 //! Heat between things that lie close together, against cases that can be solved on paper.
-use gnostic_engine::{heat::*, share::*, world::*};
+use gnostic_engine::{blob::*, heat::*, share::*, world::*};
 use gnostic_matter::Material;
 use std::f64::consts::PI;
 
@@ -255,4 +255,37 @@ fn the_film_under_ice_grows_until_the_ice_floats() {
     println!("films: {all:.6?} m");
     assert!(all.is_sorted(), "{all:?}");
     assert!(squeezed(ice, area, 0.0, 0.0, over).is_none() && squeezed(ice, area, 1.0, lifts, -1.0).is_none());
+}
+/// What only just reaches the water has nothing in common with it, rather than a contact without any area: the card divides
+/// by that.
+#[test]
+fn whatever_touches_water_touches_it_somewhere() {
+    let (mut dry, mut wet) = (0, 0);
+    // The water in cubes, and its surface at several heights between them.
+    for k in 0..8 {
+        let high = 50.0 + 0.3 * k as f64;
+        let mut w = World::read(&format!(
+            "cup 64 x 70 x 2 mm silica\ndisc 59.8 x {high} mm water at 0 0 2.1\nball 8 mm copper 400 C at 3 1 60"
+        ))
+        .unwrap();
+        let liquid = w.bodies[1].part.material.liquid(w.room).unwrap();
+        let blob = Blob::cast(&w, 1, Basin::around(&w, &w.bodies[1], &liquid, 4100.0).unwrap());
+        let grids = [blob.grid(0.15, liquid.density), Grid::new(&w.bodies[2], 6000)];
+        for i in 0..50 {
+            // From three millimetres above it to one below.
+            w.bodies[2].pose.at[2] = 1e-3 * (2.1 + high + 4.0 + 3.0 - 4.0 * i as f64 / 49.0);
+            let pool = Piece { blob: Some(&blob), ..Piece::of(&w.bodies[1], &grids[0], 0, w.room, &w) };
+            let ball = Piece::of(&w.bodies[2], &grids[1], grids[0].boxes.len() as u32, 673.0, &w);
+            let all = soaked(&[ball, pool], 0, 1);
+            for t in &all.ties {
+                assert!(
+                    t.area > 1e-12 && t.thin.is_finite() && t.way.iter().all(|w| *w > 0.0),
+                    "{high} mm of water, step {i}: {t:?}"
+                );
+            }
+            *if all.ties.is_empty() { &mut dry } else { &mut wet } += 1;
+        }
+    }
+    println!("{dry} times dry, {wet} times wet");
+    assert!(dry > 100 && wet > 100);
 }

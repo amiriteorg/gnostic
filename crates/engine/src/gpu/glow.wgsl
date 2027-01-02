@@ -31,6 +31,7 @@ struct Patch {
 @group(0) @binding(9) var soft: sampler;
 
 const WHOLE = true;
+const MELTS = true;
 fn law_of(body: u32) -> u32 { return V.laws[body / 4u][body % 4u]; }
 // Reflections that a way follows itself; what comes after them is known from the last pictures.
 const TURNS = 8u;

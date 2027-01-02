@@ -85,7 +85,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:0;trans
 #pin.low div{bottom:auto;top:12px}
 #pin b{display:block;font-weight:600;font-size:17px}#pin span{opacity:.86}
 #load{position:absolute;inset:0;z-index:2;display:grid;place-content:center;background:var(--bg);text-align:center;padding:24px;transition:opacity .5s}
-#load button{justify-self:center;margin-top:8px;padding:8px 16px;min-height:40px;border:1px solid var(--acc);font-weight:500}#load.gone{opacity:0;pointer-events:none}#load p{max-width:46ch;margin:0 auto 10px;font:13px/1.5 var(--data);color:var(--dim);text-wrap:balance}#load img{display:block;width:min(900px,56vw);height:auto;margin:0 auto 26px}
+#load button{justify-self:center;margin-top:8px;padding:8px 16px;min-height:40px;border:1px solid var(--acc);font-weight:500}#load.gone{opacity:0;pointer-events:none}#load.over{background:rgb(0 0 0/.6)}#load p{max-width:46ch;margin:0 auto 10px;font:13px/1.5 var(--data);color:var(--dim);text-wrap:balance}#load img{display:block;width:min(900px,56vw);height:auto;margin:0 auto 26px}
 @media(max-width:1000px){
  body{grid-template-columns:none;grid-template-rows:56% 44%}#stage{grid-row:1}#panel{grid-row:2;padding:14px max(16px,4vw) 24px}
  #scenes{flex-direction:row;overflow-x:auto;gap:18px;border-top:0;scrollbar-width:none}#scenes button{flex:none;border-bottom:2px solid transparent;min-height:44px}#scenes [aria-current=true]{border-color:var(--acc)}#scenes [aria-current=true]::after{display:none}

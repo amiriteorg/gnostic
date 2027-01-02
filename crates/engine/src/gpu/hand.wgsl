@@ -4,7 +4,7 @@ struct Patch { at: vec3f, cell: u32, out: vec3f, body: u32, area: f32, run: u32,
 // Behind MOST other numbers, W/m².
 @group(0) @binding(1) var<storage, read> more: array<f32>;
 // The second number of every box: J/kg/s that the air brings.
-@group(0) @binding(2) var<storage, read_write> began: array<vec2f>;
+@group(0) @binding(2) var<storage, read_write> began: array<vec4f>;
 const MOST = 128u;
 @compute @workgroup_size(64)
 fn hand(@builtin(global_invocation_id) id: vec3u) {
