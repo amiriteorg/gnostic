@@ -92,7 +92,7 @@ function run(on) { wish = on; engine.run(on && !(hearing && ear?.deaf)); $('#pla
 // How much steeper than usual the view is: a button pressed twice does not turn it twice.
 function tilt(x) { engine.turn(0, x - leans); leans = x; }
 const api = {
-  see, use, listen, shine, fit: () => { engine.fit(); const x = leans; leans = 0; tilt(x); }, tap: list => { taps = list.map((i, k) => [performance.now() + 60 + 700 * k, i]); knock(); $('#hint').hidden = true; }, reset: () => load(scene), speed: x => setFast(FAST.at(x)), cut: x => setCut(x), tilt, again: () => { reread(); run(true); }, rewrite: f => { box.value = f(box.value); reread(); run(true); },
+  see, use, listen, shine, shut: x => engine.shut(x), fit: () => { engine.fit(); const x = leans; leans = 0; tilt(x); }, tap: list => { taps = list.map((i, k) => [performance.now() + 60 + 700 * k, i]); knock(); $('#hint').hidden = true; }, reset: () => load(scene), speed: x => setFast(FAST.at(x)), cut: x => setCut(x), tilt, again: () => { reread(); run(true); }, rewrite: f => { box.value = f(box.value); reread(); run(true); },
   probe: (body, at) => { engine.probe_at(body, ...at); use('look'); tell(); },
 };
 function group(g) {
@@ -111,7 +111,7 @@ function load(i, text) {
   if (!setCut) { early = i; return head(i); }
   scene = i; chosen = -1; const s = SCENES[i]; cutting = 0; setCut(0, true); engine.cut(NaN); engine.go_round(s?.round ?? 0); head(i);
   $('#acts').replaceChildren(...(s ? s.acts : []).map(([t, f]) => make('button', { className: 'act', type: 'button', textContent: t, onclick: () => f(api) })));
-  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); if (!text && s.sound) listen(true); const good = reread(true); run(true); if (!text) { if (s.see) see(s.see); if (s.cut) setCut(s.cut); if (s.laser) { shine(...s.laser); engine.fit(); } leans = 0; tilt(s.tilt ?? 0); if (s.face) engine.turn(-.36, -.34); if (s.near) engine.zoom(s.near); if (s.sound) use('knock'); else if (s.tool) use(s.tool); else if (['knock', 'ink', 'press'].includes(tool)) use('look'); } return good;
+  box.value = text ?? s.world; see('light'); setFast(FAST.at(s?.speed ?? 1)); if (!text && s.sound) listen(true); const good = reread(true); run(true); if (!text) { if (s.see) see(s.see); if (s.cut) setCut(s.cut); if (s.laser) { shine(...s.laser); engine.fit(); } leans = 0; tilt(s.tilt ?? 0); if (s.face) engine.turn(-.36, -.34); if (s.aim) engine.aim(...s.aim); if (s.near) engine.zoom(s.near); if (s.sound) use('knock'); else if (s.tool) use(s.tool); else if (['knock', 'ink', 'press'].includes(tool)) use('look'); } return good;
 }
 
 // ---- what is on the bench
@@ -130,7 +130,8 @@ function facts() {
   const b = now.bodies[chosen], dl = $('#edit dl'); if (!b || !dl) return;
   const rows = [['Coldest place', degrees(b.least)], ['Hottest place', degrees(b.most)]];
   // Only what counts: at least a hundredth of the largest.
-  const most = Math.max(.005, ...b.gives.map(g => Math.abs(g) / 100));
+  const most = Math.max(.005, ...[b.basks, ...b.gives].map(g => Math.abs(g) / 100));
+  if (b.basks > .0005) rows.push(['Takes from the sunlight', b.basks < .1 ? `${few.format(b.basks * 1000)} mW` : `${few.format(b.basks)} W`]);
   ['by radiation', 'to the air', 'by touch', 'by boiling away'].forEach((how, i) => { const g = b.gives[i]; if (Math.abs(g) > most) rows.push([`${g < 0 ? 'Gains' : 'Loses'} ${how.replace('to the air', g < 0 ? 'from the air' : 'to the air')}`, `${few.format(Math.abs(g))} W`]); });
   if (b.left < 1) rows.push(['Left of it', b.left ? `${few.format(b.left * 100)} %` : 'nothing, it has melted away']); else if (b.liquid > .0005) rows.push(['Molten', `${whole.format(b.liquid * 100)} %`]);
   if (b.pulled != null) rows.push(['Pulled by, where it is worst', force(b.pulled)], [`${ends(b)} at about`, `${whole.format(b.breaks)} MPa`]);
@@ -248,12 +249,19 @@ function together() {
     const name = `create${kind}Pipeline`, device = GPUDevice.prototype, pass = globalThis[`GPU${kind}PassEncoder`].prototype;
     const make = device[name], later = device[`${name}Async`], set = pass.setPipeline;
     device[name] = function (d) {
-      const p = { real: null, getBindGroupLayout: i => p.real.getBindGroupLayout(i) };
+      const p = { real: null, now: () => make.call(this, d), getBindGroupLayout: i => p.real.getBindGroupLayout(i) };
       // What cannot be translated is asked for once more in the plain way, so that the error is heard.
-      made.all.push(later.call(this, d).catch(() => make.call(this, d)).then(r => { p.real = r; made.done += 1; }));
+      const there = later.call(this, d).catch(p.now).then(r => { p.real = r; }), wait = () => { p.wait = null; made.all.push(there.then(() => { made.done += 1; })); };
+      // Nobody waits for one that may be needed later, until it is.
+      if (d.label?.startsWith('spare ')) p.wait = wait; else wait();
       return p;
     };
-    pass.setPipeline = function (p) { set.call(this, p.real ?? p); };
+    pass.setPipeline = function (p) {
+      delete this.dispatchWorkgroups;
+      // It is needed before it is there. This picture goes without, and the page waits before the next one: to have it translated
+      // at once would stop the whole page for seconds.
+      if (p.wait && !p.real) { p.wait(); this.dispatchWorkgroups = () => {}; } else set.call(this, p.now ? p.real ??= p.now() : p);
+    };
   }
 }
 async function translated() {
@@ -282,7 +290,7 @@ async function start() {
   let last = 0, drawn = 0, waits = 0, said = false;
   const beat = t => {
     // A bench may need a law that no bench before it did.
-    if (made.done < made.all.length) { for (const x of taps) x[0] += 17; waits ||= t; if (!said && t - waits > 400) { said = true; say(['Getting your graphics card ready for this bench', 'The first visit takes longest.']); $('#load').classList.remove('gone'); } if (said) drawn = 0; return requestAnimationFrame(frame); }
+    if (made.done < made.all.length) { for (const x of taps) x[0] += 17; waits ||= t; if (!said && t - waits > 400) { said = true; say(['Getting your graphics card ready for this bench', 'The first visit takes longest.']); $('#load').classList.add('over'); $('#load').classList.remove('gone'); } if (said) drawn = 0; return requestAnimationFrame(frame); }
     waits = 0; said = false; if (soon()) for (const x of taps) x[0] += 17; while (taps[0]?.[0] < t) engine.tap(taps.shift()[1]); if (pours && pours.from < t) { const a = pours.last ?? pours.p, b = pours.p; for (const k of a[0] === b[0] && a[1] === b[1] ? [1] : [1 / 3, 2 / 3, 1]) engine.ink(a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1]), STREAM, INK); pours.last = b; } if (engine.frame()) drawn += 1; if ((hearing || lasing) && ear) { const n = engine.news(); ear.worker.postMessage({ news: n }, [n.buffer]); } if (t - last > 120) { last = t; tell(); const bad = engine.trouble(); if (bad) { console.error(bad); $('#trouble').hidden = false; } if (drawn > 8) $('#load').classList.add('gone'); } requestAnimationFrame(frame);
   };
   // A fault in the engine's own program ends it. Without a word the picture would only stand still.
