@@ -107,6 +107,39 @@ pub struct Poke {
     pub along: V,
     pub newton: f64,
 }
+/// Sunlight that comes in through an opening in a blind and lights nothing else.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sun {
+    /// The middle of the opening, and where its light goes.
+    pub from: V,
+    pub along: V,
+    /// Width and height of the opening, or of each slit in it.
+    pub size: [f64; 2],
+    pub round: bool,
+    /// How many slits there are side by side, and how far from one to the next.
+    pub slits: u32,
+    pub every: f64,
+    /// Radians that the sun is wide.
+    pub wide: f64,
+    /// Light on what stands upright in it, in lux.
+    pub lux: f64,
+}
+impl Sun {
+    /// As wide as it is in the sky, and as bright as on a clear day.
+    pub const WIDE: f64 = 0.0093;
+    pub const LUX: f64 = 100_000.0;
+    /// Across the opening, level, and up it.
+    pub fn across(&self) -> [V; 2] {
+        let level = cross(self.along, [0.0, 0.0, 1.0]);
+        let u = if len(level) > 1e-6 { unit(level) } else { [1.0, 0.0, 0.0] };
+        [u, cross(u, self.along)]
+    }
+    /// Square metres of it.
+    pub fn area(&self) -> f64 {
+        let [w, h] = self.size;
+        if self.round { std::f64::consts::FRAC_PI_4 * w * w } else { self.slits as f64 * w * h }
+    }
+}
 /// More would break everything here.
 pub const HARDEST: f64 = 100_000.0;
 
@@ -116,6 +149,9 @@ pub struct World {
     /// Drops of ink in its water at the start.
     pub inks: Vec<Drop>,
     pub pokes: Vec<Poke>,
+    pub sun: Option<Sun>,
+    /// Share of the light that mist in the air scatters on each metre.
+    pub mist: f64,
     /// Temperature of the room: its walls, its bench and its air.
     pub room: f64,
     /// `false` for a vacuum.
@@ -136,6 +172,8 @@ impl Default for World {
             bodies: vec![],
             inks: vec![],
             pokes: vec![],
+            sun: None,
+            mist: 0.0,
             room: ZERO + 20.0,
             air: true,
             lux: 600.0,
@@ -362,6 +400,15 @@ impl World {
                 }
                 "ink" => world.inks.push(Self::ink(&mut w).map_err(told)?),
                 "press" => world.pokes.push(Self::poke(&mut w).map_err(told)?),
+                "sun" => world.sun = Some(Self::sun(&mut w).map_err(told)?),
+                "mist" => {
+                    world.mist = w.need("a number").map_err(told)?;
+                    if !(0.0..=20.0).contains(&world.mist) {
+                        return Err(told(
+                            "mist from 0 to 20; at 1, a tenth of the light is gone after 105 mm".into(),
+                        ));
+                    }
+                }
                 kind => {
                     let mut b = Self::body(kind, &mut w, world.room).map_err(told)?;
                     b.line = i;
@@ -396,6 +443,77 @@ impl World {
         let hi: V = std::array::from_fn(|k| balls.iter().map(|b| b.0[k] + b.1).fold(f64::MIN, f64::max));
         let mid = mul(add(lo, hi), 0.5);
         (mid, balls.iter().map(|b| len(sub(b.0, mid)) + b.1).fold(0.0, f64::max))
+    }
+    /// Where the sun's light is to be seen: places, and how far around each.
+    pub fn sunlit(&self) -> Vec<(V, f64)> {
+        let Some(s) = self.sun else { return vec![] };
+        let (mid, _) = self.extent();
+        let row = s.every * (s.slits - 1) as f64;
+        let wide = 0.5 * len([s.size[0], s.size[1], row]);
+        let down = -s.along[2];
+        // As far behind the things as it has come until there, or to where it meets the bench.
+        let far = len(sub(mid, s.from)).min(0.12);
+        let goes = far.min(mid[2].max(0.0) / down.max(1e-3));
+        let mut all = vec![(mad(mid, s.along, goes), wide)];
+        // Where glass turns it, a few ways in two colours say where it goes instead.
+        let [u, v] = s.across();
+        let mut turned = vec![];
+        for i in 0..18 {
+            let [x, y] = [i % 3, i / 3 % 3].map(|k| k as f64 - 1.0);
+            let x = x * 0.5 * (row + 0.7 * s.size[0]);
+            let o = mad(mad(s.from, u, x), v, y * 0.35 * s.size[1]);
+            turned.extend(self.turned(o, s.along, [0.45, 0.65][i / 9], far).map(|p| (p, 0.25 * wide)));
+        }
+        if turned.len() > 9 {
+            all = turned;
+        }
+        // What comes in from high above shows nothing of its way there.
+        if down < 0.25 && len(sub(s.from, mid)) < 0.3 {
+            all.push((s.from, wide));
+        }
+        if down > 1e-3 {
+            let lands = mad(s.from, s.along, s.from[2] / down);
+            if len(sub(lands, mid)) < 0.3 {
+                all.push((lands, wide));
+            }
+        }
+        all
+    }
+    /// Where light of this wavelength ends up that runs through clear things: on the bench, or so `far` behind the last of
+    /// them. Nowhere if it meets none of them, or something else.
+    fn turned(&self, mut o: V, mut d: V, um: f64, far: f64) -> Option<V> {
+        let mut inside = None;
+        for turn in 0..24 {
+            let hits = self.bodies.iter().enumerate().filter(|(i, b)| {
+                // Water and what melts are left to the picture.
+                b.blob.is_none() && inside.is_none_or(|k| k == *i)
+            });
+            let hits = hits.filter_map(|(i, b)| {
+                let (p, q) = (b.pose.inner(o), b.pose.inner_way(d));
+                b.part.solid.meet(p, q, 1e-7, inside.is_some()).map(|m| (i, m.t, b.pose.outer_way(m.normal)))
+            });
+            let bench = if d[2] < 0.0 && inside.is_none() { -o[2] / d[2] } else { f64::MAX };
+            let Some((i, t, n)) = hits.min_by(|a, b| a.1.total_cmp(&b.1)).filter(|h| h.1 < bench) else {
+                return (turn > 0 && inside.is_none()).then(|| mad(o, d, bench.min(far)));
+            };
+            let (b, m) = (&self.bodies[i], self.bodies[i].part.material);
+            if b.part.skin.is_some() || m.metal || m.absorption(um, b.kelvin) * t.min(0.01) > 3.0 {
+                return None;
+            }
+            let (n, c) =
+                if inside.is_some() { (mul(n, -1.0), -dot(mul(n, -1.0), d)) } else { (n, -dot(n, d)) };
+            let index = m.index(um, b.kelvin).n;
+            let e = if inside.is_some() { index } else { 1.0 / index };
+            o = mad(o, d, t);
+            let rest = 1.0 - e * e * (1.0 - c * c);
+            if rest < 0.0 {
+                d = mad(d, n, 2.0 * c);
+            } else {
+                d = unit(mad(mul(d, e), n, e * c - rest.sqrt()));
+                inside = if inside.is_some() { None } else { Some(i) };
+            }
+        }
+        None
     }
     /// Such as `press 300 N from 0 0 80`, or `press 300 N from 80 0 20 along -1 0 0`.
     fn poke(w: &mut Words) -> Result<Poke, String> {
@@ -432,6 +550,61 @@ impl World {
             met.min_by(|a, b| a.0.total_cmp(&b.0)).map(|m| m.1)
         };
         self.pokes.iter().filter_map(meets).collect()
+    }
+    /// Such as `sun 1 x 12 mm from -90 0 12 to 0 0 4`, with `slits 5 every 4`, or `sun 30 mm from 0 0 100 to 0 0 0`, which is
+    /// round.
+    fn sun(w: &mut Words) -> Result<Sun, String> {
+        let (size, round) = match w.lengths()?[..] {
+            [d] => ([d, d], true),
+            [x, y] => ([x, y], false),
+            _ => return Err("an opening is round and has one size, or it has two".into()),
+        };
+        let (mut from, mut to) = (None, [0.0; 3]);
+        let mut sun = Sun {
+            from: [0.0; 3],
+            along: [0.0, 0.0, -1.0],
+            size,
+            round,
+            slits: 1,
+            every: 4.0 * size[0],
+            wide: Sun::WIDE,
+            lux: Sun::LUX,
+        };
+        while let Some(word) = w.next() {
+            let mut three = || -> Result<V, String> {
+                Ok([w.need("three numbers")?, w.need("three numbers")?, w.need("three numbers")?])
+            };
+            match word {
+                "from" => from = Some(mul(three()?, 1e-3)),
+                "to" => to = mul(three()?, 1e-3),
+                "slits" if !round => {
+                    let n = w.need("a number")?;
+                    if !(1.0..=50.0).contains(&n) {
+                        return Err("from 1 to 50 slits".into());
+                    }
+                    sun.slits = n as u32;
+                }
+                "every" => sun.every = w.need("millimetres")? * 1e-3,
+                "wide" => {
+                    let degrees = w.need("degrees")?;
+                    if !(0.0..=40.0).contains(&degrees) {
+                        return Err("a sun from 0 to 40 degrees wide; the real one has 0.53".into());
+                    }
+                    sun.wide = degrees.to_radians();
+                }
+                _ => return Err(format!("“{word}” means nothing here")),
+            }
+        }
+        if sun.slits > 1 && sun.every < size[0] {
+            return Err("the slits would run into each other".into());
+        }
+        sun.from = from.ok_or("where is the opening? Say from and three numbers in mm")?;
+        let way = sub(to, sun.from);
+        if len(way) < 1e-6 {
+            return Err("the light has to go somewhere else than where it comes from".into());
+        }
+        sun.along = unit(way);
+        Ok(sun)
     }
     /// Such as `ink 6 mm 500 mg/L at 0 0 40`.
     fn ink(w: &mut Words) -> Result<Drop, String> {

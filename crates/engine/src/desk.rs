@@ -251,6 +251,10 @@ pub struct Desk {
     /// How large the world was when it was set up.
     size: f64,
     grip: Option<(usize, V, f64)>,
+    /// How far what is held that way has been turned, in radians.
+    spun: f64,
+    /// How far around the things, from where one looks at them otherwise, in radians.
+    round: f64,
     /// The window that everything was made to fit into, until somebody looks another way.
     fitted: Option<[u32; 2]>,
     /// Where the eye was before it looked at the air.
@@ -376,6 +380,8 @@ impl Desk {
             moved: false,
             swung: false,
             grip: None,
+            spun: 0.0,
+            round: 0.0,
             fitted: None,
             seat: None,
             covered: [0.05; 2],
@@ -501,10 +507,15 @@ impl Desk {
             self.fit();
         }
     }
+    /// Look from farther round from now on, by this angle.
+    pub fn go_round(&mut self, by: f64) {
+        self.round = by;
+        self.fit();
+    }
     /// Step back until everything is in the picture, with some room around it.
     pub fn fit(&mut self) {
         let (mid, r) = self.world.extent();
-        (self.target, self.far, self.yaw, self.pitch) = (mid, 3.9 * r, -0.36, 0.40);
+        (self.target, self.far, self.yaw, self.pitch) = (mid, 3.9 * r, self.round - 0.36, 0.40);
         if self.band == Band::Air {
             self.yaw = 0.0;
         }
@@ -536,6 +547,12 @@ impl Desk {
         }
         if all.is_empty() || self.window[0] == 0 {
             return;
+        }
+        // And what light goes through or around it.
+        for (p, r) in self.world.sunlit() {
+            all.extend(
+                [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]].map(|[x, y]| mad(p, [x, y, 0.0], r)),
+            );
         }
         if self.band == Band::Air {
             // And what rises from it.
@@ -1100,15 +1117,34 @@ impl Desk {
                 Some(Carry { pull: Pull { body: i, at, to: p }, level: p[2], off, lift: 0.0, x, y, load });
         } else {
             self.grip = Some((i, sub(self.world.bodies[i].pose.at, p), p[2]));
+            self.spun = 0.0;
         }
         true
     }
-    /// Lift what a hand holds by this many metres, or let it down.
+    /// Lift what a hand holds by this many metres, or let it down. What only slides along the bench is turned instead, a
+    /// degree for a millimetre.
     pub fn lift(&mut self, by: f64) -> bool {
         if let Some(c) = &mut self.carry {
             c.lift = (c.lift + by).clamp(0.0, 1.0);
+            return true;
         }
-        self.carry.is_some()
+        let Some((i, ..)) = self.grip else { return false };
+        let old = self.world.bodies[i].pose;
+        let by = (1e3 * by).to_radians();
+        self.world.bodies[i].pose = old.turned([0.0, 0.0, 1.0], by);
+        if (0..self.world.bodies.len()).any(|j| j != i && touching(&self.world, i, j)) {
+            self.world.bodies[i].pose = old;
+        } else {
+            self.spun += by;
+            self.moved = true;
+            self.motion.place(i, &self.world.bodies[i].pose);
+            self.arrange();
+        }
+        true
+    }
+    /// How far what was held last has been turned, in degrees.
+    pub fn spun(&self) -> f64 {
+        self.spun.to_degrees()
     }
     /// Middle of a body's box in the room, how far it reaches up from there, and how far to any side.
     fn span(&self, i: usize) -> (V, f64, f64) {

@@ -1,30 +1,6 @@
 // Light as an instrument receives it. A way is followed backwards from the pixel; at every surface the measured index of
 // refraction decides how much is thrown back, let through or swallowed, and what is swallowed is also what glows.
 // Lengths are centimetres, wavelengths micrometres, radiance W/m²/sr/µm.
-struct Lamp { mid: vec3f, area: f32, u: vec3f, bright: f32, v: vec3f, p0: f32, out: vec3f, p1: f32 }
-struct View {
-  eye: vec3f, lens: f32,
-  into: vec3f, focus: f32,
-  right: vec3f, room: f32,
-  up: vec3f, ambient: f32,
-  size: vec2u, frame: u32, samples: u32,
-  bodies: u32, band: u32, bounces: u32, lamps: u32,
-  low: f32, high: f32, bench: f32, bare: u32,
-  lamp: array<Lamp, 3>,
-  // Bodies that glow enough to light others, one bit each, and how many.
-  hot: u32, hots: u32,
-  // The first body that is a clear liquid, or NONE.
-  liquid: u32,
-  // 1 while a liquid flows: then there is no time to look at each colour alone, and all take the way of one.
-  hurry: u32,
-  // The piece of the bench whose heat is worked out: its corner and the size of its boxes; its first box, how many there
-  // are both ways, and whether there is one.
-  slab: vec4f, slab_n: vec4u,
-  // Where the dye stands among the surfaces.
-  dye: vec4u,
-  // The air that is worked out: its lower corner and how many of its cubes lie along a centimetre; how many there are.
-  air: vec4f, air_n: vec4u,
-}
 @group(0) @binding(0) var<uniform> V: View;
 @group(0) @binding(1) var<storage, read> sides: array<Side>;
 @group(0) @binding(2) var<storage, read> bodies: array<Body>;
@@ -42,6 +18,14 @@ struct View {
 @group(0) @binding(11) var inks: texture_3d<f32>;
 // Speeds of the air, and last how much lighter it is than in the room.
 @group(0) @binding(12) var air: texture_3d<f32>;
+// Sunlight through an opening. What it does on the bench: X, Y, Z of the light that gets below the gloss, in kilolux, and how
+// much of it the gloss throws towards the eye, in thousands of candela per square metre. And in the mist: the same light as
+// it comes from a centimetre of it.
+@group(0) @binding(13) var<uniform> S: Sun;
+@group(0) @binding(14) var plate: texture_3d<f32>;
+@group(0) @binding(15) var mist: texture_3d<f32>;
+// The same as `plate` for more of the bench, and rougher.
+@group(0) @binding(16) var around: texture_3d<f32>;
 
 const WHOLE = false;
 // Whether there is any viewing film. What needs one is left out of the program otherwise: Windows' cards were up to a fifth
@@ -51,192 +35,8 @@ override FILM = true;
 override WATER = true;
 // And for dye in them, or in ice.
 override INK = true;
-// Tables of the index: visible every 5 nm from 380 nm, heat every 0.1 µm from 7.5 µm, at 12 temperatures.
-const SEEN = 81u;
-const WARM = 61u;
-const LEVELS = 12u;
-
-// `inside` is the solid that the way runs in, `wet` the liquid. Solids that lie in a liquid count, it ends at them.
-fn nearest(o: vec3f, d: vec3f, most: f32, inside: u32, wet: u32) -> Hit {
-  var best = Hit(most, NONE, NONE, vec3f(0.0));
-  // Two micrometres: less than any surface here is flat.
-  let start = 2e-4;
-  // From inside only the body itself counts.
-  let only = inside != NONE;
-  let end = select(V.bodies, inside + 1u, only);
-  for (var i = select(0u, inside, only); i < end; i++) { within(i, o, d, start, only || (WATER && i == wet), &best); }
-  return best;
-}
-// The clear liquid at this place.
-fn soaked(p: vec3f) -> u32 {
-  for (var i = V.liquid; i < V.bodies; i++) {
-    let b = bodies[i];
-    if (b.melt == 0u || (b.clear & 1u) == 0u) { continue; }
-    let g = (p - b.lo) / b.step;
-    if (all(g > vec3f(0.0)) && all(g < vec3f(b.n)) && melted(b, g).x < 0.0) { return i; }
-  }
-  return NONE;
-}
-// Milligrams of dye in a litre, times the centimetres of a way through an inked liquid on which they are.
-fn tint(b: Body, o: vec3f, d: vec3f, far: f32, r: f32) -> f32 {
-  if (b.ink.y == 0.0) { return 0.0; }
-  let size = vec3f(textureDimensions(inks));
-  let all_ = vec3f(b.n) * b.ink.z;
-  let g = (o - b.lo) / b.step * b.ink.z;
-  let v = d / b.step * b.ink.z;
-  let n = clamp(ceil(far * length(v) / 4.0), 1.0, 24.0);
-  var sum = 0.0;
-  for (var i = 0.0; i < n; i += 1.0) {
-    let c = clamp(g + v * (far * (i + r) / n), vec3f(0.5), all_ - 0.5);
-    sum += textureSampleLevel(inks, soft, vec3f(c.xy, c.z + b.ink.y - 1.0) / size, 0.0).x;
-  }
-  return sum * far / n;
-}
-// The surface's direction. Every real edge is a little round, and that is where it catches the light.
-fn normal(h: Hit) -> vec3f {
-  let b = bodies[h.body];
-  if (h.side == SKIN) { return melt_out(b, h.p); }
-  let s = sides[h.side];
-  let sign = select(1.0, -1.0, (s.kind & CUT) != 0u);
-  let own = normalize(gradient(s, h.p)) * sign;
-  var n = own;
-  if (b.edge > 0.0 && (s.kind & 8u) == 0u) {
-    for (var i = 0u; i < b.sides; i++) {
-      let j = b.first + i;
-      if (j == h.side) { continue; }
-      let q = sides[j];
-      let cut = (q.kind & CUT) != 0u;
-      if ((q.kind & 8u) != 0u) { continue; }
-      let away = abs(value(q, h.p));
-      if (away >= b.edge) { continue; }
-      let g = normalize(gradient(q, h.p)) * select(1.0, -1.0, cut);
-      let turn = clamp(1.0 - dot(own, g), 0.0, 1.0);
-      let k = (1.0 - away / b.edge) * 0.7071 * turn;
-      n = n * sqrt(1.0 - k * k) + g * k;
-    }
-  }
-  return normalize(outer(b, n));
-}
-
-// A body as it looks at this place, where `out` is what `normal` says. A melt is as smooth as a mirror and has lost
-// whatever covered the solid.
-fn dressed(h: Hit, out: vec3f) -> Body {
-  var b = bodies[h.body];
-  if (h.side == SKIN) {
-    let m = melted(b, (h.p - b.lo) / b.step - 0.3 * out);
-    b.rough = mix(mix(b.rough, 0.06, smoothstep(0.4, 0.9, m.z)), 0.012, smoothstep(0.3, 0.8, m.y));
-    if (max(m.y, m.z) > 0.5) { b.face = b.bare; }
-  }
-  return b;
-}
-
-fn slot(um: vec4f) -> vec4f {
-  if (V.band == 0u) { return clamp((um - 0.38) * 200.0, vec4f(0.0), vec4f(f32(SEEN) - 1.001)); }
-  return clamp((um - 7.5) * 10.0, vec4f(0.0), vec4f(f32(WARM) - 1.001)) + f32(SEEN);
-}
-struct Index { n: vec4f, k: vec4f }
-// Four numbers one after the other, not in a loop: the compiler of Direct3D cannot write to a part of a vector in one.
-fn between(a: u32, row: u32, f: f32, g: f32) -> vec2f {
-  return mix(mix(optic[a], optic[a + 1u], f), mix(optic[a + row], optic[a + row + 1u], f), g);
-}
-fn index(which: u32, um: vec4f, kelvin: f32) -> Index {
-  let x = slot(um);
-  let i = vec4u(x);
-  let f = fract(x);
-  let y = clamp((kelvin - 250.0) / 300.0, 0.0, f32(LEVELS) - 1.001);
-  let l = u32(y);
-  let g = fract(y);
-  let row = SEEN + WARM;
-  let at = which * LEVELS * row + l * row;
-  let a = between(at + i.x, row, f.x, g);
-  let b = between(at + i.y, row, f.y, g);
-  let c = between(at + i.z, row, f.z, g);
-  let d = between(at + i.w, row, f.w, g);
-  return Index(vec4f(a.x, b.x, c.x, d.x), vec4f(a.y, b.y, c.y, d.y));
-}
-fn planck(um: vec4f, kelvin: f32) -> vec4f {
-  let x = min(14387.769 / (um * kelvin), vec4f(80.0));
-  let l2 = um * um;
-  return 1.191042972e8 / (l2 * l2 * um * (exp(x) - 1.0)) * select(vec4f(1.0), vec4f(0.0), x >= vec4f(80.0));
-}
-fn conductor(m: Index, c: f32) -> vec4f {
-  let s2 = 1.0 - c * c;
-  let n2 = m.n * m.n;
-  let k2 = m.k * m.k;
-  let t0 = n2 - k2 - s2;
-  let ab = sqrt(t0 * t0 + 4.0 * n2 * k2);
-  let a = sqrt(max(0.5 * (ab + t0), vec4f(0.0)));
-  let t1 = ab + c * c;
-  let t2 = 2.0 * a * c;
-  let rs = (t1 - t2) / (t1 + t2);
-  let t3 = c * c * ab + s2 * s2;
-  let t4 = t2 * s2;
-  return clamp(0.5 * (rs + rs * (t3 - t4) / max(t3 + t4, vec4f(1e-20))), vec4f(0.0), vec4f(1.0));
-}
-// A metal `m` under `nm` nanometres of the oxide `f`, seen at this cosine: what the metal throws back crosses the film
-// twice and meets what the film's top throws back, in step or out of it (Airy, 1833). Both together answer like one
-// surface with an index of its own, which is what this gives. Exact straight on; slanted, off by 1 of 100 on the whole,
-// and by up to 12 where light all but grazes.
-fn under(m: Index, f: Index, nm: f32, um: vec4f, c: f32) -> Index {
-  let s2 = 1.0 - c * c;
-  let u = f.n * f.n - f.k * f.k - s2;
-  let v = 2.0 * f.n * f.k;
-  let size = sqrt(u * u + v * v);
-  let twice = 4e-3 * PI * nm / um;
-  let fade = exp(-min(twice * sqrt(max(0.5 * (size - u), vec4f(0.0))), vec4f(60.0)));
-  let lag = twice * sqrt(max(0.5 * (size + u), vec4f(0.0)));
-  let d = f.n - m.n;
-  let e = f.k - m.k;
-  let s = f.n + m.n;
-  let t = f.k + m.k;
-  let whole = fade / (s * s + t * t);
-  let x = (d * s + e * t) * whole;
-  let y = (e * s - d * t) * whole;
-  let back = x * cos(lag) - y * sin(lag);
-  let side = x * sin(lag) + y * cos(lag);
-  // (1 - b) / (1 + b) for the wave b that comes back inside the film.
-  let one = 1.0 / ((1.0 + back) * (1.0 + back) + side * side);
-  let p = (1.0 - back * back - side * side) * one;
-  let q = -2.0 * side * one;
-  let n = f.n * p - f.k * q;
-  let k = f.n * q + f.k * p;
-  // Slanted light is bent as the film bends it, not as this index would. Half way between what either half of the light
-  // needs, the errors of both nearly cancel.
-  let w = 0.7 * s2 * s2 * s2;
-  let g = n * n - k * k + w * (1.0 - p * p + q * q);
-  let h = 2.0 * (n * k - w * p * q);
-  let far = sqrt(g * g + h * h);
-  return Index(sqrt(max(0.5 * (far + g), vec4f(0.0))), sqrt(max(0.5 * (far - g), vec4f(0.0))));
-}
-// From a clear medium into another; `ratio` is the index behind over the index in front.
-fn glassy(ratio: vec4f, c: f32) -> vec4f {
-  let s2 = (1.0 - c * c) / (ratio * ratio);
-  let t = sqrt(max(1.0 - s2, vec4f(0.0)));
-  let rs = (c - ratio * t) / (c + ratio * t);
-  let rp = (ratio * c - t) / (ratio * c + t);
-  return select(0.5 * (rs * rs + rp * rp), vec4f(1.0), s2 >= vec4f(1.0));
-}
-
-// Trowbridge and Reitz's surface of small ellipsoids, with Smith's shadows.
-fn spread(nh: f32, a2: f32) -> f32 {
-  let d = nh * nh * (a2 - 1.0) + 1.0;
-  return a2 / (PI * d * d);
-}
-fn lambda(c: f32, a2: f32) -> f32 { return 0.5 * (sqrt(1.0 + a2 * (1.0 / (c * c) - 1.0)) - 1.0); }
-// A small mirror as seen from `v` (Heitz 2018); all in the surface's own directions.
-fn facet(v: vec3f, a: f32, u: vec2f) -> vec3f {
-  let h = normalize(vec3f(a * v.x, a * v.y, v.z));
-  let l = h.x * h.x + h.y * h.y;
-  let t1 = select(vec3f(1.0, 0.0, 0.0), vec3f(-h.y, h.x, 0.0) / sqrt(l), l > 0.0);
-  let t2 = cross(h, t1);
-  let r = sqrt(u.x);
-  let p = 2.0 * PI * u.y;
-  let x = r * cos(p);
-  let s = 0.5 * (1.0 + h.z);
-  let y = (1.0 - s) * sqrt(max(1.0 - x * x, 0.0)) + s * r * sin(p);
-  let n = x * t1 + y * t2 + sqrt(max(1.0 - x * x - y * y, 0.0)) * h;
-  return normalize(vec3f(a * n.x, a * n.y, max(n.z, 0.0)));
-}
+// And for the sun.
+override SUN = true;
 // `grey` is the share that comes back from below the gloss: only the bench has that, and a viewing film. There flakes of
 // nickel lie along `lie.xyz`, all the better the smaller `lie.w`.
 struct Surface { n: vec3f, back: vec3f, m: Index, a: f32, grey: f32, lie: vec4f }
@@ -283,14 +83,6 @@ fn answer(s: Surface, d: vec3f, um: vec4f) -> array<vec4f, 2> {
   }
   return array(light, vec4f(chance));
 }
-fn day(um: vec4f) -> vec4f {
-  let x = clamp((um - 0.38) * 200.0, vec4f(0.0), vec4f(f32(SEEN) - 1.001));
-  let at = arrayLength(&optic) - 2u * SEEN;
-  let i = at + 2u * vec4u(x) + 1u;
-  let a = vec4f(optic[i.x].y, optic[i.y].y, optic[i.z].y, optic[i.w].y);
-  let b = vec4f(optic[i.x + 2u].y, optic[i.y + 2u].y, optic[i.z + 2u].y, optic[i.w + 2u].y);
-  return mix(a, b, fract(x));
-}
 // The room behind everything, and the lamps in it.
 fn wall(d: vec3f, um: vec4f) -> vec4f {
   if (V.band == 1u) { return planck(um, V.room); }
@@ -317,6 +109,8 @@ fn noise(p: vec2f, size: f32, k: u32) -> f32 {
 fn grain(p: vec2f) -> f32 {
   return 0.78 + 0.16 * noise(p, 3.1, 1u) + 0.12 * noise(p, 0.7, 2u) + 0.14 * noise(p, 0.11, 3u) + 0.9 * pow(noise(p, 0.043, 4u), 9.0);
 }
+// Half the angle that the sun takes up where it is seen in a mirror.
+const GLINT = 0.02;
 fn lamp_at(i: u32, o: vec3f, d: vec3f) -> f32 {
   let l = V.lamp[i];
   let c = -dot(d, l.out);
@@ -350,10 +144,40 @@ fn chance_of(b: Body, p: vec3f, d: vec3f) -> f32 {
   if (far == t.x) { c = abs(w.x); } else if (far == t.y) { c = abs(w.y); }
   return far * far / (max(c, 1e-6) * all_ * f32(V.hots));
 }
+// What the sun adds, in thousands of candela per square metre: it came by ways of its own, whose colours are not those of
+// this one.
+var<private> sunny: vec3f;
+// What each of the four wavelengths counts for X, Y and Z, if all are as strong as in daylight.
+var<private> hue: mat4x3f;
+// How much less of the sun's light than of the room's comes through the mist until here. Most of what mist turns aside goes on
+// nearly as before. From a room that shines from everywhere that makes no difference, from a narrow beam it does.
+var<private> thin: f32;
+const ONWARDS = 0.75;
+// How much of light from there is left here. Straight from the eye all of it, and that without any grain.
+fn rest_of(gain: vec4f, turn: u32) -> vec3f {
+  if (turn == 0u) { return gain.xxx * thin; }
+  return hue * gain * thin;
+}
+// What the lit mist sends towards the eye along a way.
+fn haze(o: vec3f, d: vec3f, way: vec2f, r: f32) -> vec3f {
+  let size = vec3f(S.fog_n.xyz);
+  let g = (o - S.fog.xyz) * S.grain.xyz / size;
+  let v = d * S.grain.xyz / size;
+  let step = (way.y - way.x) / 12.0;
+  var sum = vec3f(0.0);
+  for (var i = 0.0; i < 12.0; i += 1.0) {
+    let t = (i + r) * step;
+    // Nothing is known about it farther out, so it thins out towards there.
+    let q = g + v * (way.x + t);
+    let edge = min(min(q.x, q.y), 1.0 - max(q.x, q.y));
+    sum += textureSampleLevel(mist, soft, q, 0.0).xyz * smoothstep(0.0, 0.1, edge) * exp(-S.grain.w * t);
+  }
+  return sum * step;
+}
 // A way from a rough surface to something that shines, and how much of that light would come back along the way that was
 // followed. A lamp counts if nothing is in between (`body` is NONE), a glowing body if the way meets it.
 struct Aside { d: vec3f, most: f32, gain: vec4f, chance: f32, body: u32 }
-// Towards a lamp (`which` is 0) or a glowing body (1).
+// Towards a lamp (`which` is 0), a glowing body (1) or the sun (2).
 fn toward(which: u32, s: Surface, p: vec3f, um: vec4f, me: u32) -> Aside {
   let nothing = Aside(vec3f(0.0), 0.0, vec4f(0.0), 0.0, NONE);
   let r = roll();
@@ -372,6 +196,12 @@ fn toward(which: u32, s: Surface, p: vec3f, um: vec4f, me: u32) -> Aside {
     chance = far * far / (c * l.area * f32(V.lamps));
     most = far - 1e-3;
     bright = l.bright * day(um);
+  } else if (SUN && which == 2u) {
+    let q = sqrt(r.x) * S.angle;
+    d = normalize(S.u * (q * cos(2.0 * PI * r.y)) + S.v * (q * sin(2.0 * PI * r.y)) - S.along);
+    most = opening(p, d);
+    if (most == FAR) { return nothing; }
+    bright = S.bright * day(um);
   } else {
     var skip = min(u32(r.x * f32(V.hots)), V.hots - 1u);
     for (var k = 0u; k < V.bodies; k++) {
@@ -394,26 +224,14 @@ fn toward(which: u32, s: Surface, p: vec3f, um: vec4f, me: u32) -> Aside {
     d = normalize(outer(b, at - q));
   }
   if (dot(d, s.n) <= 0.0) { return nothing; }
-  let a = answer(s, d, um);
+  var t = s;
+  if (SUN && which == 2u && me == NONE) { t.grey = 0.0; }
+  let a = answer(t, d, um);
   if (which == 0u) { bright *= both(chance, a[1].x) / chance; }
   return Aside(d, most, a[0] * bright, a[1].x, i);
 }
 // What shines can be found in two ways, by looking for it and by chance. Both count, each where it is good.
 fn both(mine: f32, other: f32) -> f32 { return mine * mine / (mine * mine + other * other); }
-struct Bounce { f: vec4f, d: vec3f, chance: f32 }
-// One way off a rough surface: how much of the light takes it, where it goes, and how likely that was.
-fn bounce(a: f32, m: Index, n: vec3f, back: vec3f, r: vec2f) -> Bounce {
-  let x = axes(n);
-  let v = back * x;
-  let q = facet(v, a, r);
-  let next = reflect(-v, q);
-  if (next.z <= 0.0) { return Bounce(vec4f(0.0), n, 0.0); }
-  let a2 = a * a;
-  let lo = lambda(v.z, a2);
-  let f = conductor(m, clamp(dot(v, q), 0.0, 1.0)) * (1.0 + lo) / (1.0 + lo + lambda(next.z, a2));
-  return Bounce(f, normalize(x * next), spread(q.z, a2) / (4.0 * v.z * (1.0 + lo)));
-}
-
 struct First { n: vec3f, t: f32, body: u32 }
 // The card has no functions: every call is one more copy of all that is in it, and drivers take seconds to translate them.
 // So at every turn the same lines follow the way itself, a way towards a lamp and one towards something that glows:
@@ -434,6 +252,9 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
   // And what one milligram of dye in a litre adds.
   var dye = vec4f(0.0);
   if (INK) { dye = index(V.dye.x, um, 293.0).k; }
+  // Whatever the sun sends to the bench, straight or by way of glass and metal, is known there and must not count twice. This
+  // share of it is not known: after the bench, how much its gloss throws on.
+  var news = 1.0;
   for (var turn = 0u; turn <= V.bounces; turn++) {
     // Where the way itself ends, what it meets there, and how it goes on.
     var p: vec3f;
@@ -442,14 +263,17 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
     var me = NONE;
     // Whether lamps and glowing bodies shine on it: not if it is clear or a mirror.
     var rough = false;
-    for (var k = 0u; k < 3u; k++) {
+    for (var k = 0u; k < select(3u, 4u, SUN); k++) {
       let aside = k > 0u;
       var to_ = Aside(d, FAR, vec4f(1.0), chance, NONE);
       var lamp = NONE;
       var floor_ = false;
       if (aside) {
         if (!rough || (k == 1u && V.lamps == 0u) || (k == 2u && V.hots == 0u)) { continue; }
+        // Of the bench only how it shines in something else is not known yet.
+        if (SUN && k == 3u && select(news == 0.0, turn == 0u, me == NONE)) { continue; }
         to_ = toward(k - 1u, s, p, um, me);
+        if (SUN && k == 3u && me != NONE) { to_.gain *= news; }
         if (all(to_.gain <= vec4f(0.0))) { continue; }
       } else if (inside == NONE) {
         if (d.z < 0.0 && V.bare == 0u) { to_.most = max(-o.z / d.z, 0.0); floor_ = to_.most > 0.0; }
@@ -470,9 +294,34 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         if (INK) { k += dye * tint(bodies[wet], o, d, min(h.t, 100.0), roll().x); }
         gain *= exp(-min(4.0e4 * PI * k / um, vec4f(60.0)));
       }
+      if (SUN && S.fog_n.w != 0u && V.band == 0u && (aside || inside == NONE) && !deep_) {
+        let way = misty(from_, v, h.t);
+        if (way.y > way.x) {
+          if (!aside) { sunny += rest_of(gain, turn) * haze(o, d, way, roll().x); }
+          let much = S.grain.w * (way.y - way.x);
+          let left = exp(-(1.0 - ONWARDS) * much);
+          if (aside) {
+            to_.gain *= select(left, exp(-much), k == 3u);
+          } else {
+            // What the mist gives back of the light of the room.
+            sum += gain * (1.0 - left) * S.fog.w * day(um);
+            gain *= left;
+            thin *= exp(-ONWARDS * much);
+          }
+        }
+      }
       if (h.body == NONE) {
         if (aside) { sum += gain * to_.gain; continue; }
         if (inside != NONE) { return sum; }
+        // The sun itself, in a mirror or through a glass. It counts as wider than it is, or its glint on a small ball would be
+        // found too seldom; what arrives of it stays the same.
+        let wide = max(S.angle, GLINT);
+        if (SUN && V.band == 0u && chance < 0.0 && news == 1.0 && dot(d, S.along) * sqrt(1.0 + wide * wide) < -1.0 && opening(o, d) < FAR) {
+          // So bright that one colour alone, found once, would stain the picture for a long time: then it counts as white.
+          let t = rest_of(gain, turn);
+          let one = gain.x > 0.0 && gain.y == 0.0 && gain.z == 0.0;
+          sunny += select(t, t.yyy, one) * S.whole * (1e-3 * S.bright / (PI * wide * wide));
+        }
         if (lamp != NONE) {
           var w = 1.0;
           if (chance >= 0.0) {
@@ -490,6 +339,19 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         if (kelvin > 700.0) { sum += gain * (1.0 - V.bench) * planck(um, kelvin); }
         s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5) / select(vec4f(1.0), water.n, deep_), vec4f(0.0)), 0.22, V.bench * grain(p.xy), vec4f(0.0));
         rough = V.band == 0u;
+        if (SUN && !aside && V.band == 0u) {
+          let g = (p.xy - S.plate.xy) * S.plate.z / S.plate.w;
+          let q = (p.xy - S.wide.xy) * S.wide.z / S.wide.w;
+          let most = 0.5 - max(abs(g.x - 0.5), abs(g.y - 0.5));
+          if (all(q > vec2f(0.0)) && all(q < vec2f(1.0))) {
+            // One goes over into the other, and the other ends softly.
+            let fade = smoothstep(0.0, 0.1, 0.5 - max(abs(q.x - 0.5), abs(q.y - 0.5)));
+            let lit = mix(textureSampleLevel(around, soft, vec3f(q, 0.5), 0.0) * fade, textureSampleLevel(plate, soft, vec3f(g, 0.5), 0.0), smoothstep(0.0, 0.03, most));
+            let off = 1.0 - glassy(s.m.n, -d.z).x;
+            let back = lit.xyz * off * s.grey / PI + select(vec3f(0.0), lit.xyz * lit.w / max(lit.y, 1e-9), turn == 0u);
+            sunny += rest_of(gain, turn) * back;
+          }
+        }
         continue;
       }
       var n = normal(h);
@@ -595,6 +457,10 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
       let a = answer(s, next.d, um);
       next.chance = a[1].x;
       next.f = a[0] / max(a[1].x, 1e-20);
+      if (SUN && me == NONE) {
+        let below = (1.0 - glassy(s.m.n, dot(s.n, s.back)).x) * (1.0 - glassy(s.m.n, dot(s.n, next.d)).x) * s.grey / PI * dot(s.n, next.d);
+        news = select(clamp(1.0 - below / max(a[0].x, 1e-20), 0.0, 1.0), 0.0, turn == 0u);
+      }
     }
     if (next.chance == 0.0) { return sum; }
     o = p;
@@ -883,17 +749,24 @@ fn look(@builtin(global_invocation_id) id: vec3u) {
       um = 0.538 + atanh(t) / 7.2;
       chance = 7.2 * (1.0 - t * t) / (hi - lo);
     }
+    var eyes: mat4x3f;
+    if (V.band == 0u) {
+      let x = clamp((um - 0.38) * 200.0, vec4f(0.0), vec4f(f32(SEEN) - 1.001));
+      eyes = mat4x3f(observer(x.x), observer(x.y), observer(x.z), observer(x.w));
+      if (SUN) {
+        let l = day(um) / chance * 0.25 * 683.0;
+        // What treats them all alike leaves the light as it is, whichever four they are.
+        let all_ = 1.0 / max(eyes * l, vec3f(1e-9));
+        hue = mat4x3f(eyes[0] * l.x * all_, eyes[1] * l.y * all_, eyes[2] * l.z * all_, eyes[3] * l.w * all_);
+        sunny = vec3f(0.0);
+        thin = 1.0;
+      }
+    }
     let way = follow(o, d, um, &first);
     var got: vec3f;
     if (V.band == 0u) {
-      let l = way / chance * 0.25 * 683.0;
-      let x = clamp((um - 0.38) * 200.0, vec4f(0.0), vec4f(f32(SEEN) - 1.001));
-      let base = arrayLength(&optic) - 2u * SEEN;
-      for (var c = 0u; c < 4u; c++) {
-        let i = base + 2u * u32(x[c]);
-        let f = fract(x[c]);
-        got += l[c] * vec3f(mix(optic[i], optic[i + 2u], f), mix(optic[i + 1u].x, optic[i + 3u].x, f));
-      }
+      got = eyes * (way / chance * 0.25 * 683.0);
+      if (SUN) { got += 1e3 * sunny; }
     } else {
       got = vec3f(dot(way, vec4f(0.25)) * (V.high - V.low));
     }

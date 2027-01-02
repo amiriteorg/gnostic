@@ -21,6 +21,8 @@ cube 14 mm ice -5 C at -60 30
 
 Places are in millimetres; a third number is a height to fall from. `fixed` holds a thing there. What is made of `neodymium` is a magnet along its own axis, or along another one with `north right`. `film` puts a magnetic viewing film on a block, cube or disc. Lines of their own: `vacuum`, `floating`, `room 20 C`, `gravity 1.62`, `friction 0.2`. `ink 6 mm 500 mg/L at 0 0 40` puts a drop of ink into water, and `dyed 100` in the line of water or ice colours all of it. `press 300 N from 0 0 80` pushes on whatever lies below that place, or in another direction with `along 1 0 0`.
 
+`sun 20 mm from -60 -30 120 to 0 0 0` lets sunlight in through a round opening, `sun 1 x 20 mm from … to …` through a slit, `slits 5 every 7` through five of them, 7 mm apart. `mist 3` fills the air with mist that throws light aside, so that one sees where it runs: 3 of 100 parts in every centimetre. Without a sun it does nothing. That is some forty times as thick as a dense fog outdoors, in which one sees 50 m far, but on a bench light has only a few centimetres to be seen in.
+
 ## Three layers, one state
 
 1. **Matter** (`crates/matter`). Twenty-two materials, each a set of measurements with sources: refractive index from ultraviolet to far infrared, heat content through every phase, heat conduction, electrical resistance, density, X-ray attenuation, stiffness and hardness, and for clear ones how much they grow with heat and how stress turns light. Colour, gloss, glow, emissivity, boiling points and how high things bounce are never entered; they follow. `tools/make-matter.py` builds the tables from the published files.
@@ -193,6 +195,24 @@ Boxes that a round surface cuts say little about the stress in them. There, a pl
 Nothing breaks or gives way: the page only says when it would. Glass has one strength here, 41 MPa, which half of all panes bear for a minute; a scratch makes it a fraction of that. Glass that gets soft stops bearing anything, but when it gets hard again it is as if nothing had been, so tempered glass cannot be made. Things are strained but do not change their shape, no light is bent on its way through, and crystals (diamond, sapphire, ice) are left out, since stress turns light differently along each of their axes. Walls thinner than about two boxes are left out as well. Strains travel at once; a blow sends no waves.
 
 None of this was compared with a measured picture yet: only the coefficients are measured.
+
+### Sunlight
+
+An eye that looks backwards along the light would hardly ever find the sun behind a prism. So this light is followed the way it runs (`gpu/sun.wgsl`): from the opening, in small pieces of one wavelength each, through glass and water and off metal, by the same rules as in the eye (`gpu/optics.wgsl`). Where a piece lands on the bench it is counted in a cell 0.05 to 0.5 mm wide, for the gloss of the bench apart; in mist it is counted along its way, too, as it is thrown towards the eye. Where the mist throws it aside, by chance, it runs on in another direction, as often as that happens: mostly nearly straight on (Henyey and Greenstein 1941, with a mean cosine of 0.75). `gpu/settle.wgsl` adds up the pieces of all pictures since something moved last, and evens out cells where fewer than 50 have landed. The eye then reads this map, so bench, mirror images and the view through glass all show the same light. What the map already holds, the eye does not count again.
+
+The Sun is a disc 0.53° wide that gives 100,000 lux, with the colours of daylight (D65). Dispersion is nothing of its own: every wavelength has its measured index.
+
+| Check | Result |
+|---|---|
+| All light through an opening onto the bench, and through a glass plate with everything that runs to and fro in it | 29.862 lumens for 29.862, 1.1248 for 1.1249 |
+| Where the colours of a prism land, 55 mm behind it, by Snell's law for every nanometre | within 0.002 mm for red, green and blue |
+| The bright curve in a mirror-bright ring, 54 mm wide inside, by following single ways on paper | in the same half millimetre on four lines, and behind it as bright within 4 % |
+| The rainbow that a rod of silica glass sends back, by Descartes' way of reckoning with today's numbers | 70 mm away right to half a millimetre, as much light within 5 %, nothing beyond its edge |
+| A narrow beam down through 6 cm of mist that lets half of it pass: light in five rings up to 4 cm around it, by following single ways on paper | each within 2 %, the beam itself within 0.1 % |
+| How bright a beam in thin mist looks from the side, by formula, in three directions | within 4 % |
+| Sunlight on a bare bench, a glass ball, a gold ring and rough copper in the independent tracer, which follows light backwards, so with a sun 10° wide | whole pictures 0.5, 0.7, 2.0 and 0.1 %, patches 0.9, 1.9, 3.2 and 4.1 % rms; the last two are mostly the grain of the slow picture |
+
+Light that has gone through glass or off metal is followed to the bench and through the mist, not onto other things: a spectrum that falls on a block of iron stays unseen there. Sunlight falls on things only straight from the opening. Mist fills a box around the things, a quarter wider than the sharp map of the bench, and thins out at its border. The light of the room makes it glow evenly, without shadows, and light that the bench throws back does not light it. The sharp map reaches as far as the things and a little beyond, a coarser one four times as far. Waves of light do not bend around edges here, and sunlight warms nothing. The shape of the openings is there, the blind is not.
 
 ### Magnets
 

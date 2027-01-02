@@ -82,6 +82,14 @@ pub fn wait_for<T: bytemuck::Pod>(gpu: &Gpu, from: &wgpu::Buffer) -> Result<Vec<
     f.send(&mut e, from);
     gpu.queue.submit([e.finish()]);
     f.ask();
-    gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
-    f.take().ok_or_else(|| "the card did not hand over its numbers".into())
+    // The work may be done a moment before its numbers can be read.
+    for _ in 0..2000 {
+        gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
+        match f.way() {
+            Way::Here => return f.take().ok_or_else(|| "the card's numbers cannot be read".into()),
+            Way::Asked => std::thread::sleep(std::time::Duration::from_millis(1)),
+            _ => return Err("the card refused to hand over its numbers".into()),
+        }
+    }
+    Err("the card did not hand over its numbers in time".into())
 }

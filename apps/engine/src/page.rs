@@ -131,6 +131,9 @@ impl Engine {
     pub fn fit(&mut self) {
         self.desk.fit();
     }
+    pub fn go_round(&mut self, by: f64) {
+        self.desk.go_round(by);
+    }
     /// Shares of the picture's height that the controls cover, below and above.
     pub fn cover(&mut self, low: f64, high: f64) {
         self.desk.cover(low, high);
@@ -260,6 +263,10 @@ impl Engine {
     /// Which body has another place to start from now, or -1.
     pub fn drop_it(&mut self) -> i32 {
         self.desk.drop().map_or(-1, |i| i as i32)
+    }
+    /// How many degrees it has been turned.
+    pub fn spun(&self) -> f64 {
+        self.desk.spun()
     }
     /// Knock on what is there. Which body it was, or -1.
     pub fn rap(&mut self, x: f64, y: f64) -> i32 {

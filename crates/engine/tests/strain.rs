@@ -227,7 +227,8 @@ fn the_hardest_pull_and_push_of_all_directions() {
     near([4.0, 4.0, 4.0, 2.0, 2.0, 2.0], [8.0, 2.0]);
     near([-4.0, -4.0, -4.0, -2.0, -2.0, -2.0], [-2.0, -8.0]);
 }
-/// Small pictures in the view for stress until nothing more changes, or for this many seconds.
+/// Small pictures in the view for stress until nothing more changes, or for this many seconds. Without a graphics card
+/// pictures take so long that they are counted instead, and it goes on until nothing stirs in the things any more.
 fn look(d: &mut Desk, seconds: f64) {
     let target = d.gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: None,
@@ -243,11 +244,16 @@ fn look(d: &mut Desk, seconds: f64) {
     d.beat = Some(0.04);
     d.look_with(Band::Stress);
     let began = std::time::Instant::now();
-    while !d.done && began.elapsed().as_secs_f64() < seconds {
+    let (mut pictures, least) = (0.0, (50.0 * seconds).min(150.0));
+    let busy = |d: &Desk, pictures: f64| {
+        d.gpu.basic() && (pictures < least || d.strains().is_some_and(|s| s.stirs()))
+    };
+    while !d.done && (began.elapsed().as_secs_f64() < seconds || busy(d, pictures)) {
         if !d.ready() {
             std::thread::sleep(std::time::Duration::from_millis(1));
         } else {
             d.frame(&view, [160, 100]);
+            pictures += 1.0;
         }
     }
 }

@@ -50,6 +50,9 @@ impl Room {
     /// As bright as the world's light says, on the bench under the middle of all bodies.
     pub fn of(w: &World) -> Self {
         let (mid, r) = w.extent();
+        // Who watches sunlight on its way stands farther off, and wants no lamp in the picture.
+        let all = w.sunlit().into_iter();
+        let r = all.map(|(p, far)| 0.9 * (len(sub(p, mid)) + far)).fold(r, f64::max);
         let lamp = |at: V, across: V, width: f64, height: f64, bright: f64| {
             let q = mad(mid, at, r);
             let out = unit(sub(mid, q));

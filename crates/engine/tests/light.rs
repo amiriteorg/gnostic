@@ -126,6 +126,23 @@ fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: 
         }
         let body = best.map_or(f64::MAX, |b| b.1);
         let far = lamp.map_or(f64::MAX, |l| l.0);
+        // The sun, if this way happens to lead to it through the opening.
+        if let Some(s) = w.sun.filter(|s| inside.is_none() && -dot(d, s.along) > (0.5 * s.wide).cos()) {
+            let t = dot(sub(s.from, o), s.along) / dot(d, s.along);
+            let p = sub(mad(o, d, t), s.from);
+            let [x, y] = s.across().map(|a| dot(p, a).abs());
+            let open = if s.round {
+                x.hypot(y) < 0.5 * s.size[0]
+            } else {
+                x < 0.5 * s.size[0] && y < 0.5 * s.size[1]
+            };
+            if t > 0.0 && t < body.min(floor) && open {
+                let day: f64 =
+                    (0..81).map(|i| 380.0 + 5.0 * i as f64).map(|nm| daylight(nm) * observer(nm)[1]).sum();
+                sum +=
+                    gain * s.lux / (day * 5e-3 * LUMENS) * daylight(nm) / (PI * (0.5 * s.wide).sin().powi(2));
+            }
+        }
         if inside.is_none() && far < body.min(floor) {
             return sum + gain * lamp.unwrap().1 * daylight(nm);
         }
@@ -430,13 +447,16 @@ fn the_bench_stays_grey_to_the_horizon() {
 }
 /// Means over patches of 8 × 8 pixels, both ways.
 fn compare(gpu: &Gpu, name: &str, text: &str, samples: usize) {
+    compare_to(gpu, name, text, samples, 0.02);
+}
+fn compare_to(gpu: &Gpu, name: &str, text: &str, samples: usize, far: f64) {
     let w = sharp(text);
     let c = Camera::of(&w);
     let began = std::time::Instant::now();
     let a = slow(&w, &c, SIZE, samples);
     let took = began.elapsed().as_secs_f64();
     let b = quick(gpu, &w, &c, SIZE, 4096, Band::Light);
-    weigh(name, &a, &b, took, 0.02);
+    weigh(name, &a, &b, took, far);
 }
 /// `b` by `a`: in patches it may be off by this share, and by half of it on the whole.
 fn weigh(name: &str, a: &[f64], b: &[f64], took: f64, far: f64) {
@@ -583,5 +603,21 @@ fn inked_water_matches_the_slow_tracer() {
         let b: Vec<f64> = d.light().unwrap().iter().map(|l| l[1] as f64).collect();
         let a = slow(&World::read(&text).unwrap(), &d.camera(), SIZE, 3000);
         weigh("inked water", &a, &b, 0.0, 0.03);
+    }
+}
+
+/// Light followed forwards from the sun against light followed backwards to it. The slow tracer finds the sun only by chance,
+/// so it is twenty times as wide here as the real one, and where it is seen on metal the slow picture keeps some grain.
+#[test]
+fn sunlight_matches_the_slow_tracer() {
+    let Some((_one, gpu)) = card() else { return };
+    let sun = "light 2000 lux\nsun 40 mm from -60 -50 80 to 0 0 8 wide 10\n";
+    for (name, thing, samples, far) in [
+        ("sun and nothing else", "cube 1 mm iron at 0 60", 10_000, 0.03),
+        ("sun and glass", "ball 22 mm silica glass at 0 0", 20_000, 0.05),
+        ("sun and a ring", "ring 30 x 26 x 9 mm gold at 0 0 finish polished", 40_000, 0.06),
+        ("sun and rough metal", "cube 16 mm copper at 0 0 turn 25 finish matte", 30_000, 0.12),
+    ] {
+        compare_to(&gpu, name, &format!("{sun}{thing}"), samples, far);
     }
 }

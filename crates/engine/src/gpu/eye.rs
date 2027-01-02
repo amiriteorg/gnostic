@@ -1,5 +1,7 @@
 //! Instruments on the card: an eye behind a lens, a heat camera and X-rays, all looking at the same bodies.
-use super::{Air, Atlas, Drift, Fetch, Films, Gpu, Heater, Laser, SLOWS, Slab, Strains, Swings};
+use super::{
+    Air, Atlas, Drift, Fetch, Films, Gpu, Heater, Laser, SLOWS, Scene, Slab, Strains, Sunlight, Swings,
+};
 use crate::{
     MOST, World,
     blob::Blob,
@@ -284,9 +286,9 @@ impl Section {
 /// What draws, translated for this card.
 pub struct EyePrograms {
     /// The plain one, and those for viewing films, for clear liquids, for both, for ink in liquids, and for that and films,
-    /// which are made when they are needed.
+    /// and all six with the sun, which are made when they are needed.
     look: wgpu::ComputePipeline,
-    looks: [OnceLock<wgpu::ComputePipeline>; 5],
+    looks: [OnceLock<wgpu::ComputePipeline>; 11],
     eye: wgpu::ShaderModule,
     expose: wgpu::ComputePipeline,
     /// Made when somebody switches the laser on.
@@ -312,6 +314,8 @@ pub struct Eye {
     optic: wgpu::Buffer,
     /// What magnetic viewing films show.
     pub films: Films,
+    /// What sunlight does that comes in through an opening.
+    pub sun: Sunlight,
     /// Whether anything here is or may become a clear liquid, and whether something is dyed.
     water: bool,
     dyed: bool,
@@ -363,6 +367,8 @@ pub struct Eye {
     /// How many times more finely the blade stands that shows the air than it can where something glows.
     pub keen: f64,
 }
+/// The bench is dark stone. Where the sun falls on it, it may look as bright as white paper does in the light of the room.
+const SUNNY: f64 = 0.15;
 /// Bytes between two uniforms.
 const APART: u64 = 256;
 const ROUNDS: u32 = 6;
@@ -379,6 +385,7 @@ impl Eye {
             bodies: gpu.room("bodies", size_of::<BodyData>() as u64 * MOST as u64, U::STORAGE),
             optic: optics(gpu, w),
             films: Films::new(gpu, w),
+            sun: Sunlight::new(gpu, w),
             water: watery(w),
             dyed: dyed(w),
             inks: None,
@@ -421,11 +428,20 @@ impl Eye {
     }
     /// Ask for the program with films as soon as there is one: a browser translates it in the background.
     fn prepare(&self, gpu: &Gpu) {
-        self.programs.look(gpu, self.films.any(), self.water, self.dyed);
+        self.ask(gpu, self.dyed);
     }
     /// Ink will be wanted.
     pub fn open_ink(&self, gpu: &Gpu) {
-        self.programs.look(gpu, self.films.any(), self.water, true);
+        self.ask(gpu, true);
+    }
+    /// The heat camera does not see the sun, and needs the program without it.
+    fn ask(&self, gpu: &Gpu, ink: bool) {
+        for sun in [false, true] {
+            if self.sun.shines() || !sun {
+                self.programs.look(gpu, self.films.any(), self.water, ink, sun);
+            }
+        }
+        self.sun.prepare(gpu, self.water, ink);
     }
     /// From now on this is the ink in the bodies; `layers` has one more than where its begins for every body that has some,
     /// and how much finer it is.
@@ -456,6 +472,7 @@ impl Eye {
     pub fn turn_to(&mut self, gpu: &Gpu, w: &World, heater: &Heater) {
         self.optic = optics(gpu, w);
         self.films = Films::new(gpu, w);
+        self.sun.turn_to(gpu, w);
         self.water = watery(w);
         (self.dyed, self.inks, self.layers) = (dyed(w), None, vec![]);
         (self.swings, self.drifts) = (Swings::default(), vec![]);
@@ -706,6 +723,21 @@ impl Eye {
         };
         let p = &self.programs;
         let mut inks = &self.inks.as_ref().unwrap_or(&heater.atlas).view;
+        let ink = self.dyed || self.inks.is_some();
+        if f.band == Band::Light {
+            let scene = Scene {
+                view: &self.view,
+                solids: [&self.sides, &self.bodies],
+                state: &heater.state,
+                optic: &self.optic,
+                melts: &heater.atlas.view,
+                soft: &heater.atlas.soft,
+                inks,
+            };
+            let photons = 0.25 * (w * h * f.samples) as f64;
+            let same = [still && !f.moves, most == 0.0 && past.is_none()];
+            self.sun.shine(gpu, e, &scene, [self.water, ink], photons, same);
+        }
         let mut air = self.air.as_ref().map_or(&heater.atlas.view, |a| &a.0);
         let mut table = &self.laser.room;
         if let (Band::Stress, Some(([pulls, shears], all))) = (f.band, &self.stress) {
@@ -723,6 +755,10 @@ impl Eye {
                     table.as_entire_binding(),
                     wgpu::BindingResource::TextureView(inks),
                     wgpu::BindingResource::TextureView(air),
+                    self.sun.settings.as_entire_binding(),
+                    wgpu::BindingResource::TextureView(&self.sun.plate),
+                    wgpu::BindingResource::TextureView(&self.sun.mist),
+                    wgpu::BindingResource::TextureView(&self.sun.around),
                 ],
             ]
             .concat(),
@@ -753,7 +789,7 @@ impl Eye {
             Band::Laser => p.shine(gpu),
             Band::Air => p.bend(gpu),
             Band::Stress => p.cross(gpu),
-            _ => p.look(gpu, self.films.any(), self.water, self.dyed || self.inks.is_some()),
+            _ => p.look(gpu, self.films.any(), self.water, ink, self.sun.shines() && f.band == Band::Light),
         };
         go(program, &look, tiles);
         go(&p.blend, &blend, tiles);
@@ -812,7 +848,8 @@ impl Eye {
                 let top = y[(y.len() - 1) * 985 / 1000];
                 // As a photographer measures it: by the light that falls on the bench, so that dark things stay dark. Without
                 // much light, by the picture itself. And whatever is large and glows may be twice as bright as white.
-                let falls = std::f32::consts::PI / self.lux.max(1e-6) as f32;
+                let sun = (SUNNY * self.sun.lux()).min(self.sun.glow().unwrap_or(f64::MAX));
+                let falls = std::f32::consts::PI / self.lux.max(sun).max(1e-6) as f32;
                 let want = falls.min(0.12 / mean.max(1e-9)).min(2.0 / top.max(1e-9)).clamp(1e-9, 1e6);
                 if self.metered {
                     let k = 1.0 - (-seconds * 3.0).exp() as f32;
@@ -1033,21 +1070,30 @@ impl EyePrograms {
     pub fn cross(&self, gpu: &Gpu) -> &wgpu::ComputePipeline {
         self.cross.get_or_init(|| gpu.program(&self.look_group, &self.eye, "cross_"))
     }
-    fn look(&self, gpu: &Gpu, film: bool, water: bool, ink: bool) -> &wgpu::ComputePipeline {
+    fn look(&self, gpu: &Gpu, film: bool, water: bool, ink: bool, sun: bool) -> &wgpu::ComputePipeline {
         let (water, high) = (water || ink, 2 * usize::from(water || ink) + 2 * usize::from(ink));
-        let Some(which) = (usize::from(film) + high).checked_sub(1) else {
+        let Some(which) = (usize::from(film) + high + 6 * usize::from(sun)).checked_sub(1) else {
             return &self.look;
         };
-        let with = [("FILM", f64::from(film)), ("WATER", f64::from(water)), ("INK", f64::from(ink))];
+        let with =
+            [("FILM", film), ("WATER", water), ("INK", ink), ("SUN", sun)].map(|(n, v)| (n, f64::from(v)));
         self.looks[which].get_or_init(|| gpu.program_with(&self.look_group, &self.eye, "look", &with))
     }
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
         use wgpu::ShaderStages as At;
-        let eye = gpu.shader("eye", concat!(include_str!("solid.wgsl"), include_str!("eye.wgsl")));
+        let eye = gpu.shader(
+            "eye",
+            concat!(
+                include_str!("beam.wgsl"),
+                include_str!("solid.wgsl"),
+                include_str!("optics.wgsl"),
+                include_str!("eye.wgsl")
+            ),
+        );
         let develop = gpu.shader("develop", include_str!("develop.wgsl"));
         let halo = gpu.shader("halo", include_str!("halo.wgsl"));
         let paint = gpu.shader("paint", include_str!("paint.wgsl"));
-        let look_group = gpu.group("urrrrwwtstrtt", At::COMPUTE);
+        let look_group = gpu.group("urrrrwwtstrttuttt", At::COMPUTE);
         let blend_group = gpu.group("urrrrwwwru", At::COMPUTE);
         let halo_group = gpu.group("urw", At::COMPUTE);
         let paint_group = gpu.group("urrrr", At::FRAGMENT);
@@ -1057,7 +1103,12 @@ impl EyePrograms {
             immediate_size: 0,
         });
         Self {
-            look: gpu.program_with(&look_group, &eye, "look", &[("FILM", 0.0), ("WATER", 0.0), ("INK", 0.0)]),
+            look: gpu.program_with(
+                &look_group,
+                &eye,
+                "look",
+                &["FILM", "WATER", "INK", "SUN"].map(|n| (n, 0.0)),
+            ),
             looks: Default::default(),
             expose: gpu.program(&look_group, &eye, "expose"),
             shine: OnceLock::new(),
