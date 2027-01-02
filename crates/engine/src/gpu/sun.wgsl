@@ -157,7 +157,7 @@ fn send(@builtin(global_invocation_id) id: vec3u) {
       let below = 1.0 - glassy(m.n, -d.z).x;
       // What the gloss throws towards the eye, as `answer` has it.
       let back = normalize(V.eye - p);
-      let a2 = 0.22 * 0.22;
+      let a2 = GLOSS * GLOSS;
       let half = normalize(back - d);
       let gloss = glassy(m.n, clamp(dot(half, back), 0.0, 1.0)).x * spread(half.z, a2)
         / (4.0 * max(back.z, 1e-3) * -d.z * (1.0 + lambda(max(back.z, 1e-3), a2) + lambda(-d.z, a2)));

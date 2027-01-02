@@ -76,7 +76,20 @@ fn small_mirrors(n: V, v: V, l: V, a: f64) -> (f64, f64) {
     let shade = |c: f64| 0.5 * ((1.0 + a2 * (1.0 / (c * c) - 1.0)).sqrt() - 1.0);
     (d / (4.0 * nv * (1.0 + shade(nv) + shade(nl))), dot(h, v))
 }
-/// Radiance along a way, in W/m²/sr/µm.
+/// Where light goes on from something that shines and also throws light back from below, and how likely that was, per steradian.
+/// Half of all ways follow the one, half the other.
+fn onward(n: V, v: V, a: f64, dice: &mut Dice) -> (V, f64) {
+    let (u, turn) = (dice.roll(), TAU * dice.roll());
+    let l = if dice.roll() < 0.5 {
+        around(n, u.sqrt(), turn)
+    } else {
+        let h = around(n, ((1.0 - u) / (1.0 + u * (a * a - 1.0))).sqrt(), turn);
+        unit(sub(mul(h, 2.0 * dot(v, h)), v))
+    };
+    let h = unit(add(v, l));
+    let lean = a * a / (PI * (dot(n, h).powi(2) * (a * a - 1.0) + 1.0).powi(2));
+    (l, 0.5 * dot(n, l).max(0.0) / PI + 0.5 * lean * dot(n, h) / (4.0 * dot(v, h)))
+}
 /// A cloud of flakes that lie along `f`, in the general form of Heitz and others (2015), under a foil of index 1.5: what one
 /// flake throws from `l` to `v`, averaged over all depths, per steradian.
 fn flakes(n: V, v: V, l: V, f: V, a2: f64, um: f64) -> f64 {
@@ -100,6 +113,7 @@ fn flakes(n: V, v: V, l: V, f: V, a2: f64, um: f64) -> f64 {
     let green = 0.06 + 0.94 * (-((um - 0.545) / 0.05).powi(2)).exp();
     green * (0.6 * many / 4.0 * deep / (cv * cl) + 0.02)
 }
+/// Radiance along a way, in W/m²/sr/µm.
 fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: f64, dice: &mut Dice) -> f64 {
     let poses: Vec<Pose> = w.bodies.iter().map(|b| b.pose).collect();
     let nm = um * 1e3;
@@ -153,8 +167,11 @@ fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: 
         if floor < body {
             // The bench: gloss of index 1.5 over grey.
             let n = [0.0, 0.0, 1.0];
-            let l = around(n, dice.roll().sqrt(), TAU * dice.roll());
-            let (s, c) = small_mirrors(n, v, l, 0.22);
+            let (l, chance) = onward(n, v, GLOSS, dice);
+            if l[2] <= 0.0 {
+                return sum;
+            }
+            let (s, c) = small_mirrors(n, v, l, GLOSS);
             o = mad(o, d, floor);
             let grey = (1.0 - mirror(1.5, 0.0, v[2]))
                 * (1.0 - mirror(1.5, 0.0, l[2]))
@@ -162,7 +179,7 @@ fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: 
                 * grain(o[0], o[1])
                 / PI
                 * l[2];
-            gain *= (s * mirror(1.5, 0.0, c) + grey) * PI / l[2];
+            gain *= (s * mirror(1.5, 0.0, c) + grey) / chance;
             d = l;
             continue;
         }
@@ -226,10 +243,13 @@ fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: 
             // Kirchhoff: what light from outside would lose here is what the surface sends out.
             sum += gain * (1.0 - f - up) * hot;
             if white > 0.0 {
-                let l = around(n, dice.roll().sqrt(), TAU * dice.roll());
+                let (l, chance) = onward(n, v, b.part.rough, dice);
+                if dot(n, l) <= 0.0 {
+                    return sum;
+                }
                 let (s, c) = small_mirrors(n, v, l, b.part.rough);
                 let below = out(dot(n, v)) * out(dot(n, l)) * white / PI * dot(n, l);
-                gain *= (s * mirror(x.n, x.k, c) + below) * PI / dot(n, l);
+                gain *= (s * mirror(x.n, x.k, c) + below) / chance;
                 d = l;
                 continue;
             }
@@ -506,7 +526,6 @@ fn metals_match_the_slow_tracer() {
         3000,
     );
 }
-/// Straw, blue and the second blue, from everywhere at once.
 /// White stone, which throws light back from below its surface: by lamps, polished and not, and glowing by itself.
 #[test]
 fn marble_matches_the_slow_tracer() {
@@ -516,6 +535,7 @@ fn marble_matches_the_slow_tracer() {
     let text = "light 4 lux\nvacuum\nball 20 mm marble 1150 K at -11 0\nblock 16 x 16 x 12 mm marble at 10 4 turn 25";
     compare_to(&gpu, "hot marble", text, 20_000, 0.04);
 }
+/// Straw, blue and the second blue, from everywhere at once.
 #[test]
 fn tempered_iron_matches_the_slow_tracer() {
     let Some((_one, gpu)) = card() else { return };

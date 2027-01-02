@@ -138,8 +138,8 @@ pub struct Melt {
     rest: Vec<f32>,
     /// Seconds that the flow is behind.
     pub late: f64,
-    /// Seconds that the slow currents in it are behind.
-    pub idle: f64,
+    /// How its slow currents go on.
+    pace: Pace,
     /// Bodies that move about in it.
     pub swims: Vec<usize>,
     /// What shows how it flows.
@@ -164,6 +164,33 @@ pub struct Slow {
     pub seconds: f64,
     /// An even number.
     pub steps: usize,
+}
+/// How long their steps are. Each begins with the pressure of the last, as much larger as it is longer, and so with what was
+/// wrong about that. Four times as much is more than it can put right, and in the end nothing but errors drives the liquid.
+/// So however unevenly pictures follow each other, every step is about as long as the last.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pace {
+    /// Seconds that they have not gone on for yet, and in the last step.
+    idle: f64,
+    one: f64,
+}
+impl Pace {
+    /// There are so many seconds more to go on for, in steps no longer than `stride`, while `gone` seconds go by from picture
+    /// to picture. Not for every picture: two steps do for several.
+    pub fn on(&mut self, seconds: f64, stride: f64, gone: f64) -> Option<Slow> {
+        const MORE: f64 = 1.5;
+        self.idle += seconds;
+        let want = (1.25 * gone).min(stride);
+        let one =
+            if self.one > 0.0 { want.clamp(self.one / MORE, self.one * MORE).min(stride) } else { want };
+        if one <= 0.0 || self.idle < 2.0 * one {
+            return None;
+        }
+        let steps = 2 * (0.5 * self.idle / one).min(500.0) as usize;
+        let seconds = steps as f64 * one;
+        (self.one, self.idle) = (one, (self.idle - seconds).min(2.0 * one));
+        Some(Slow { seconds, steps })
+    }
 }
 /// Where a body is on its way from one place to another.
 fn between(a: &Pose, b: &Pose, f: f64) -> Pose {
@@ -289,7 +316,7 @@ impl Melt {
             due: -GRACE,
             rest: vec![],
             late: 0.0,
-            idle: 0.0,
+            pace: Pace::default(),
             swims: vec![],
             ink: None,
             usual: beat,
@@ -573,19 +600,13 @@ impl Melt {
             }
         }
     }
-    /// Its currents have so many seconds more to go on for, in steps no longer than `stride`, while `gone` seconds go by from
-    /// picture to picture. Not for every picture: a single step would do for several.
+    /// As [`Pace::on`], for its currents, if they have any.
     pub fn slow(&mut self, seconds: f64, stride: Option<f64>, gone: f64) -> Option<Slow> {
         let Some(stride) = stride else {
-            self.idle = 0.0;
+            self.pace = Pace::default();
             return None;
         };
-        self.idle += seconds;
-        if self.idle <= 0.0 || self.idle < stride.min(2.5 * gone) {
-            return None;
-        }
-        let seconds = std::mem::take(&mut self.idle);
-        Some(Slow { seconds, steps: 2 * (0.5 * seconds / stride).ceil().clamp(1.0, 1e3) as usize })
+        self.pace.on(seconds, stride, gone)
     }
     /// What one step costs, in boxes of the heater.
     pub fn work(&self) -> f64 {

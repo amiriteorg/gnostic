@@ -64,15 +64,17 @@ impl Cell {
         );
         Self { flow, n, heat, spreads: thin / PRANDTL / (step * step), step, seconds: 0.0 }
     }
-    /// Two steps of the flow, and the heat that spreads by itself meanwhile. How much came in from the warm wall, as a
-    /// multiple of what would if the liquid stood still.
-    fn go(&mut self, gpu: &Gpu, p: &FlowPrograms) -> [f64; 2] {
+    /// The longest step that the flow can take now, in seconds.
+    fn stride(&self) -> f64 {
         let fast =
             self.heat.iter().map(|u| u[..3].iter().map(|v| v * v).sum::<f32>()).fold(0.0, f32::max).sqrt();
-        let fast = fast as f64 * self.step / self.flow.beat;
-        let time = 2.0 * self.flow.stride([1.0, 2.0], fast);
+        self.flow.stride([1.0, 2.0], fast as f64 * self.step / self.flow.beat)
+    }
+    /// The flow goes on, and the heat that spreads by itself meanwhile. How much came in from the warm wall, as a multiple of
+    /// what would if the liquid stood still.
+    fn go(&mut self, gpu: &Gpu, p: &FlowPrograms, Slow { seconds: time, steps }: Slow) -> [f64; 2] {
         let mut e = gpu.device.create_command_encoder(&Default::default());
-        self.flow.drift(gpu, p, &mut e, time, 2);
+        self.flow.drift(gpu, p, &mut e, time, steps);
         gpu.queue.submit([e.finish()]);
         self.heat = wait_for::<[f32; 4]>(gpu, self.flow.speed()).unwrap();
         let [a, b, c] = self.n;
@@ -125,7 +127,8 @@ fn a_box_warmed_from_the_side_carries_as_much_heat_as_it_should() {
         let (mut sum, mut time, mut steps) = (0.0, 0.0, 0);
         let clock = std::time::Instant::now();
         while cell.seconds < whole {
-            let [came, dt] = cell.go(&gpu, &p);
+            let two = Slow { seconds: 2.0 * cell.stride(), steps: 2 };
+            let [came, dt] = cell.go(&gpu, &p, two);
             steps += 2;
             if cell.seconds > 0.75 * whole {
                 sum += came * dt;
@@ -142,6 +145,43 @@ fn a_box_warmed_from_the_side_carries_as_much_heat_as_it_should() {
         );
         assert!((sum / time / known - 1.0).abs() < allowed);
     }
+}
+
+/// Pictures never follow each other evenly, least of all on a card that has other work as well. That must not change how much
+/// heat a liquid carries.
+#[test]
+fn uneven_pictures_do_not_stir_it() {
+    let (_one, gpu) = card();
+    let p = FlowPrograms::new(&gpu);
+    let mut cell = Cell::new(&gpu, &p, 24, 1e5);
+    let whole = 0.3 * (24 * 24) as f64 / cell.spreads;
+    while cell.seconds < whole {
+        let two = Slow { seconds: 2.0 * cell.stride(), steps: 2 };
+        cell.go(&gpu, &p, two);
+    }
+    let mut means = vec![];
+    // In the longest steps that the flow could take now.
+    for pictures in
+        [&[1.0][..], &[0.4, 0.4, 3.0, 0.1, 0.002, 1.2, 0.03], &[0.02, 0.02, 0.02, 0.02, 0.02, 2.5]]
+    {
+        let (mut pace, mut sum, mut time) = (Pace::default(), 0.0, 0.0);
+        let (mut due, began) = (0.0, cell.seconds);
+        let mut all = pictures.iter().cycle();
+        while time < 0.15 * whole {
+            let stride = cell.stride();
+            let gone = all.next().expect("for ever") * stride;
+            due += gone;
+            if let Some(slow) = pace.on(gone, stride, gone) {
+                let [came, dt] = cell.go(&gpu, &p, slow);
+                (sum, time) = (sum + came * dt, time + dt);
+            }
+        }
+        // Nothing of the time is left out.
+        assert!((due - (cell.seconds - began)).abs() < 8.0 * cell.stride());
+        means.push(sum / time);
+    }
+    println!("heat across, by even pictures and two kinds of uneven ones: {means:.3?}");
+    assert!(means.iter().all(|m| (m / means[0] - 1.0).abs() < 0.01));
 }
 
 /// A warm ball of water rises through a small tank: with long steps under a lid that lies still much as with short ones under

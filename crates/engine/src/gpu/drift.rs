@@ -174,7 +174,9 @@ impl Flow {
         let (pool, beat, turn) = (self.pool, self.beat / self.longer, self.turn);
         let Some(d) = self.slow.as_mut().filter(|_| steps > 0) else { return };
         let one = seconds / steps as f64;
-        let all = Uniform { scale: (one / d.last) as f32, ..d.uniform(&pool, one, beat) };
+        // See [`super::Pace`].
+        let scale = (one / d.last).min(2.0) as f32;
+        let all = Uniform { scale, ..d.uniform(&pool, one, beat) };
         d.last = one;
         if let Some(p) = &self.pull {
             p.tell(gpu, 1, &pool, one, beat);

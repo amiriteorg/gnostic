@@ -9,6 +9,7 @@
 use crate::{
     blob::{Blob, Touch, WALL},
     heat::{Grid, air, over_plate, still_air, still_skin},
+    room::GLOSS,
     shape::Solid,
     vec::*,
     world::{Body, World},
@@ -122,8 +123,6 @@ const ONE: f64 = 2e-5;
 const LEAST: f64 = 1e-12;
 /// Pressure over hardness where something light rests on something else; what follows from it depends on it very little.
 const LIGHT: f64 = 1e-6;
-/// Roughness of the bench, as the instruments see it.
-pub const HONED: f64 = 0.22;
 
 /// Slope and height in metres of a surface's unevenness, from how it spreads light. The two belong together as Antonetti,
 /// White and Simons found (1993): slope = 0.124 (height in µm)^0.743.
@@ -202,7 +201,7 @@ impl<'a> Piece<'a> {
             pose: Pose::default(),
             material: Material::stone(),
             kelvin,
-            rough: HONED,
+            rough: GLOSS,
             film,
             gravity: w.gravity,
         }

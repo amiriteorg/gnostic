@@ -61,8 +61,9 @@ fn programs_are_well_formed() {
     ] {
         let module = wgpu::naga::front::wgsl::parse_str(text)
             .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(text)));
-        let mut v =
-            wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), Default::default());
+        // Two halves of a number in one word are part of every browser's language; only very old cards lack them.
+        let halves = wgpu::naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32;
+        let mut v = wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), halves);
         if let Err(e) = v.validate(&module) {
             panic!("{name}: {}", e.emit_to_string(text));
         }

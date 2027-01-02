@@ -66,7 +66,7 @@ impl Room {
                 lamp([-1.2, 5.0, 2.2], [0.0, 0.0, 1.0], 5.0, 0.7, 0.8),
             ],
             walls: 0.24,
-            bench: 0.09,
+            bench: 0.055,
         };
         let day: f64 = (0..81)
             .map(|i| 380.0 + 5.0 * i as f64)
@@ -102,9 +102,15 @@ impl Room {
     }
 }
 
-/// The bench is honed stone: how bright it is here, times its mean. Whole-number arithmetic, so that the card gets the same.
+/// How far the little mirrors of the polished bench lean, as in `Part::rough`: for light, and for heat where something stands on
+/// it. Chosen; it makes the stone uneven by a quarter of a thousandth of a millimetre.
+pub const GLOSS: f64 = 0.08;
+/// The bench is polished gabbro, which stonemasons call black granite: how bright the crystal at this place is, times the mean
+/// of all. They are the places closest to points thrown at random, measured half as far again across as along. Whole-number
+/// arithmetic, so that the card gets the same.
 pub fn grain(x: f64, y: f64) -> f64 {
-    let knot = |i: i32, j: i32, k: u32| {
+    const CRYSTAL: f64 = 0.32e-3;
+    let chaos = |i: i32, j: i32, k: u32| {
         let mut h = (i as u32).wrapping_mul(0x9e37_79b1)
             ^ (j as u32).wrapping_mul(0x85eb_ca77)
             ^ k.wrapping_mul(0xc2b2_ae3d);
@@ -112,19 +118,33 @@ pub fn grain(x: f64, y: f64) -> f64 {
         h = h.wrapping_mul(0x2c1b_3c6d);
         h ^= h >> 12;
         h = h.wrapping_mul(0x297a_2d39);
-        h ^= h >> 15;
-        (h >> 8) as f64 / 16_777_216.0
+        h ^ h >> 15
     };
-    let noise = |size: f64, k: u32| {
-        let (a, b) = (x / size, y / size);
-        let (i, j) = (a.floor(), b.floor());
-        let [u, v] = [a - i, b - j].map(|f| f * f * (3.0 - 2.0 * f));
-        let (i, j) = (i as i32, j as i32);
-        let row = |j: i32| knot(i, j, k) * (1.0 - u) + knot(i.wrapping_add(1), j, k) * u;
-        row(j) * (1.0 - v) + row(j.wrapping_add(1)) * v
-    };
-    0.78 + 0.16 * noise(0.031, 1)
-        + 0.12 * noise(0.007, 2)
-        + 0.14 * noise(0.0011, 3)
-        + 0.9 * noise(0.00043, 4).powi(9)
+    let part = |h: u32| (h & 1023) as f64 / 1024.0;
+    let (a, b) = (x / CRYSTAL, y / CRYSTAL);
+    let mut best = (f64::MAX, 0, 0, 0.0);
+    for o in 0..9 {
+        let [i, j] = [o % 3 - 1, o / 3 - 1];
+        let who = [a, b].map(|v| v.floor() as i32);
+        let who = [who[0].wrapping_add(i), who[1].wrapping_add(j)];
+        let h = chaos(who[0], who[1], 1);
+        let q = [i as f64 + part(h) - (a - a.floor()), j as f64 + part(h >> 10) - (b - b.floor())];
+        let t = (h >> 20) as f64 / 2048.0 - 1.0;
+        let way = [(1.0 - t * t) / (1.0 + t * t), 2.0 * t / (1.0 + t * t)];
+        let (u, v) = (q[0] * way[0] + q[1] * way[1], way[0] * q[1] - way[1] * q[0]);
+        let far = u * u + 2.5 * v * v;
+        if far < best.0 {
+            best = (far, who[0], who[1], v);
+        }
+    }
+    let h = chaos(best.1, best.2, 2);
+    let (what, own) = ((h >> 22) as f64 / 1024.0, part(h));
+    if what < 0.6 {
+        let twins = if own > 0.4 { 0.05 * (best.3 * (40.0 + 50.0 * own)).sin() } else { 0.0 };
+        0.987 + 0.319 * own * own + twins
+    } else if what < 0.96 {
+        0.798 + 0.199 * own
+    } else {
+        0.499
+    }
 }

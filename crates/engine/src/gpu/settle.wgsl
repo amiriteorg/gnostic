@@ -2,7 +2,7 @@
 @group(0) @binding(0) var<uniform> S: Sun;
 @group(0) @binding(1) var<storage, read_write> cells: array<atomic<u32>>;
 @group(0) @binding(2) var<storage, read_write> sums: array<vec4f>;
-// Means of 8 x 8 cells, of the faint ones only.
+// Means of 8 x 8 cells, of the faint ones only; the last number holds that of the gloss and how many they were.
 @group(0) @binding(3) var<storage, read_write> faint: array<vec4f>;
 @group(0) @binding(4) var picture: texture_storage_3d<rgba16float, write>;
 
@@ -49,16 +49,21 @@ fn own(me: u32) -> vec4f { return tile[(me & 7u) + 10u * (me >> 3u) + 11u]; }
 // Where it is faint, neighbours that are as faint say together how bright it is. What is bright does not count, so that no
 // light runs into a shadow.
 var<workgroup> part: array<vec4f, 64>;
+var<workgroup> one: array<f32, 64>;
 @compute @workgroup_size(8, 8)
 fn blocks(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) me: u32) {
   read(group.xy, me);
   workgroupBarrier();
-  part[me] = select(vec4f(0.0), vec4f(own(me).xyz, 1.0), around(me) < FEW);
+  one[me] = select(0.0, 1.0, around(me) < FEW);
+  part[me] = own(me) * one[me];
   workgroupBarrier();
   if (me == 0u) {
     var sum = vec4f(0.0);
-    for (var i = 0u; i < 64u; i++) { sum += part[i]; }
-    faint[piece().x / 64u + group.x + piece().y / 8u * group.y] = vec4f(sum.xyz / max(sum.w, 1.0), sum.w);
+    var n = 0.0;
+    for (var i = 0u; i < 64u; i++) { sum += part[i]; n += one[i]; }
+    sum /= max(n, 1.0);
+    let both = pack2x16float(vec2f(min(sum.w / 1024.0, 6e4), n));
+    faint[piece().x / 64u + group.x + piece().y / 8u * group.y] = vec4f(sum.xyz, bitcast<f32>(both));
   }
 }
 @compute @workgroup_size(8, 8)
@@ -75,15 +80,18 @@ fn bench(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) group:
     let c = floor(g);
     let f = g - c;
     var sum = vec4f(0.0);
+    var all_ = 0.0;
     for (var i = 0; i < 4; i++) {
       let o = vec2i(i & 1, i >> 1);
       let q = clamp(vec2i(c) + o, vec2i(0), vec2i(m - 1));
       let k = select(1.0 - f, f, o == vec2i(1));
       let v = faint[at / 64u + u32(q.x + m * q.y)];
-      sum += vec4f(v.xyz, 1.0) * k.x * k.y * v.w;
+      let both = unpack2x16float(bitcast<u32>(v.w));
+      sum += vec4f(v.xyz, 1024.0 * both.x) * k.x * k.y * both.y;
+      all_ += k.x * k.y * both.y;
     }
     let some = few / FEW;
-    light = vec4f(mix(sum.xyz / max(sum.w, 1e-9), light.xyz, some * some), light.w * some);
+    light = mix(sum / max(all_, 1e-9), light, some * some);
   }
   textureStore(picture, vec3u(id.xy, 0u), min(light * select(S.worth.x, S.worth.y, WIDE), vec4f(6e4)));
 }

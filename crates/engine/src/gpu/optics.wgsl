@@ -32,6 +32,8 @@ struct View {
 const SEEN = 81u;
 const WARM = 61u;
 const LEVELS = 12u;
+// How far the little mirrors of the polished bench lean, as `GLOSS` in room.rs.
+const GLOSS = 0.08;
 
 // `inside` is the solid that the way runs in, `wet` the liquid. Solids that lie in a liquid count, it ends at them.
 fn nearest(o: vec3f, d: vec3f, most: f32, inside: u32, wet: u32) -> Hit {

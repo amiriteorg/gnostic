@@ -95,25 +95,42 @@ fn wall(d: vec3f, um: vec4f) -> vec4f {
   // As `walls` in room.rs.
   return V.ambient * (0.16 + 0.84 * smoothstep(-0.15, 0.85, d.z)) * (1.0 - 0.38 * dot(d.xy, vec2f(0.8, 0.6))) * day(um);
 }
-// As `grain` in room.rs; here in centimetres.
-fn knot(i: vec2i, k: u32) -> f32 {
+fn chaos(i: vec2i, k: u32) -> u32 {
   var h = (u32(i.x) * 0x9e3779b1u) ^ (u32(i.y) * 0x85ebca77u) ^ (k * 0xc2b2ae3du);
   h ^= h >> 15u; h *= 0x2c1b3c6du;
   h ^= h >> 12u; h *= 0x297a2d39u;
-  h ^= h >> 15u;
-  return f32(h >> 8u) / 16777216.0;
+  return h ^ (h >> 15u);
 }
-fn noise(p: vec2f, size: f32, k: u32) -> f32 {
-  let a = p / size;
-  let i = floor(a);
+fn knot(i: vec2i, k: u32) -> f32 { return f32(chaos(i, k) >> 8u) / 16777216.0; }
+// The crystals of the bench and how bright each is, times their mean: as `grain` in room.rs, here in centimetres.
+const CRYSTAL = 0.032;
+fn grain(p: vec2f) -> f32 {
+  let a = p / CRYSTAL;
+  let i = vec2i(floor(a));
   // Not `a - i`: a way that all but skims the bench meets it kilometres off, and there rounding would leave 0 to 1.
   let f = fract(a);
-  let u = f * f * (3.0 - 2.0 * f);
-  let c = vec2i(i);
-  return mix(mix(knot(c, k), knot(c + vec2i(1, 0), k), u.x), mix(knot(c + vec2i(0, 1), k), knot(c + vec2i(1, 1), k), u.x), u.y);
-}
-fn grain(p: vec2f) -> f32 {
-  return 0.78 + 0.16 * noise(p, 3.1, 1u) + 0.12 * noise(p, 0.7, 2u) + 0.14 * noise(p, 0.11, 3u) + 0.9 * pow(noise(p, 0.043, 4u), 9.0);
+  var far = 99.0;
+  var who = i;
+  var side = 0.0;
+  for (var k = 0; k < 9; k++) {
+    let o = vec2i(k % 3, k / 3) - 1;
+    // Where its middle lies and which way it is longer.
+    let h = chaos(i + o, 1u);
+    let q = vec2f(o) + vec2f(vec2u(h, h >> 10u) & vec2u(1023u)) / 1024.0 - f;
+    let t = f32(h >> 20u) / 2048.0 - 1.0;
+    let way = vec2f(1.0 - t * t, 2.0 * t) / (1.0 + t * t);
+    let u = dot(q, way);
+    let v = way.x * q.y - way.y * q.x;
+    let d = u * u + 2.5 * v * v;
+    if (d < far) { far = d; who = i + o; side = v; }
+  }
+  let h = chaos(who, 2u);
+  let what = f32(h >> 22u) / 1024.0;
+  let own = f32(h & 1023u) / 1024.0;
+  // Plagioclase, often in twins that lie side by side as thin plates; pyroxene; and a little iron ore.
+  if (what < 0.6) { return 0.987 + 0.319 * own * own + select(0.0, 0.05 * sin(side * (40.0 + 50.0 * own)), own > 0.4); }
+  if (what < 0.96) { return 0.798 + 0.199 * own; }
+  return 0.499;
 }
 // Half the angle that the sun takes up where it is seen in a mirror.
 const GLINT = 0.02;
@@ -350,7 +367,10 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         let kelvin = stone(p.xy);
         if (V.band == 1u) { return sum + gain * planck(um, kelvin); }
         if (kelvin > 700.0) { sum += gain * (1.0 - V.bench) * planck(um, kelvin); }
-        s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5) / select(vec4f(1.0), water.n, deep_), vec4f(0.0)), 0.22, vec4f(V.bench * grain(p.xy)), vec4f(0.0));
+        // Its crystals show only to who sees it straight or in a mirror.
+        var shade = V.bench;
+        if (chance < 0.0 || chance > 30.0) { shade *= grain(p.xy); }
+        s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5) / select(vec4f(1.0), water.n, deep_), vec4f(0.0)), GLOSS, vec4f(shade), vec4f(0.0));
         rough = V.band == 0u;
         known = false;
         told = false;

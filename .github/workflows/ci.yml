@@ -17,14 +17,20 @@ jobs:
       - run: cargo clippy -p gnostic --target wasm32-unknown-unknown --locked -- -D warnings
   # Everything that calculates. A few unit tests also need something that draws.
   numbers:
-    name: unit tests and numbers (${{ matrix.os }})
+    name: unit tests and numbers (${{ matrix.os }}${{ matrix.part && ', ' }}${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        os: [macos-latest, ubuntu-latest]
+        part: [""]
+        # Windows' software card takes half an hour and more for the light of the bench alone.
+        include:
+          - os: windows-latest
+            part: all but light
+          - os: windows-latest
+            part: light
     runs-on: ${{ matrix.os }}
-    # Windows' software card alone takes an hour of it.
-    timeout-minutes: 100
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -35,17 +41,29 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
       - run: cargo fetch --locked
       # Everything after this has to work without a network.
-      - run: cargo test --workspace --locked --offline --no-fail-fast
-      - run: cargo build --release -p gnostic-cli --locked --offline
-      - run: ./target/release/gnostic-cli audit fixtures/browser --expect-stops 52
+      - if: matrix.part == ''
+        run: cargo test --workspace --locked --offline --no-fail-fast
+      - if: matrix.part == 'light'
+        run: cargo test -p gnostic-engine --test light --locked --offline --no-fail-fast
+      - if: matrix.part == 'all but light'
+        run: |
+          rest=$(ls crates/engine/tests/*.rs | sed 's/.*\///; s/\.rs$//' | grep -vx light | sed 's/^/--test /')
+          cargo test -p gnostic-engine --lib $rest --locked --offline --no-fail-fast || bad=1
+          cargo test --workspace --exclude gnostic-engine --locked --offline --no-fail-fast || bad=1
+          test -z "$bad"
+      - if: matrix.part != 'light'
+        run: cargo build --release -p gnostic-cli --locked --offline
+      - if: matrix.part != 'light'
+        run: ./target/release/gnostic-cli audit fixtures/browser --expect-stops 52
       - name: gates of line, dram, r01, board and board-read-01
+        if: matrix.part != 'light'
         run: |
           for case in line dram r01 board board-read-01; do
             ./target/release/gnostic-cli verify $case --require-ledgers --report out/qualification || bad="$bad $case"
           done
           test -z "$bad" || { echo "failed:$bad"; exit 1; }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.part != 'light'
         with:
           name: numbers-${{ matrix.os }}
           path: out/qualification

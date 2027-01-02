@@ -1,5 +1,5 @@
 //! Heat between things that lie close together, against cases that can be solved on paper.
-use gnostic_engine::{blob::*, heat::*, share::*, world::*};
+use gnostic_engine::{blob::*, heat::*, room::GLOSS, share::*, world::*};
 use gnostic_matter::Material;
 use std::f64::consts::PI;
 
@@ -101,7 +101,7 @@ fn the_air_under_a_ball_counts_as_its_shape_says() {
         let got: f64 = shared.ties.iter().map(|t| t.thin * t.area).sum();
         let pieces = [Piece::of(b, &h[0].grid, 0, b.kelvin, &w), Piece::bench(&h[1].grid, 0, room, &w)];
         let far = reach(&pieces[0], &pieces[1]);
-        let rest = joint([b.part.rough, HONED], 0.5 * (b.kelvin + room));
+        let rest = joint([b.part.rough, GLOSS], 0.5 * (b.kelvin + room));
         let r = 0.5 * (b.part.solid.hi[0] - b.part.solid.lo[0]);
         // Rings around the touch, seen straight out from the ball.
         const N: usize = 200_000;
@@ -133,7 +133,7 @@ fn a_cube_on_the_bench_lies_on_a_thin_sheet_of_air() {
         Heat::stone(Grid::stone([-0.02, -0.02], [0.026, 0.024], 30_000), &w),
     ];
     let shared = all_of(&w, &h);
-    let rest = joint([w.bodies[0].part.rough, HONED], 0.5 * (w.bodies[0].kelvin + w.room));
+    let rest = joint([w.bodies[0].part.rough, GLOSS], 0.5 * (w.bodies[0].kelvin + w.room));
     let got: f64 = shared.ties.iter().map(|t| t.thin * t.area).sum();
     near("metres of air", got, 0.014 * 0.014 / rest, 1e-3 * got);
     let covered: f64 = shared.covers.iter().map(|c| c.air).sum();
