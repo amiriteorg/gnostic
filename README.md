@@ -23,7 +23,7 @@ Ten things drawn at their real size and in their real motion, from a hydrogen at
 
 ## The bench
 
-[gnostic.sh/engine](https://gnostic.sh/engine/) is a bench for real materials. Put things made of iron, gold, glass or seventeen other materials on it, heat them, melt them, drop them, hold magnets to them, knock on them, cut them open, and look at them by light, with a heat camera, with X-rays or with a laser that shows how they swing. Colour, glow, boiling points, how high things bounce and what they sound like are not entered anywhere; they follow from measured properties. The page says what was checked, how far it is off and what is missing.
+[gnostic.sh/engine](https://gnostic.sh/engine/) is a bench for real materials. Put things made of iron, gold, glass, marble, water or eighteen other materials on it, heat them, melt them, let ice thaw in a glass, drop them, press on them, hold magnets to them, knock on them, send sunlight through them, cut them open. Look at them by light, with a heat camera, with X-rays or with a laser that shows how they swing, and watch the warm air that rises from them or the stress inside clear ones. Colour, glow, boiling points, how high things bounce and what they sound like are not entered anywhere; they follow from measured properties. The page says what was checked, how far it is off and what is missing.
 
 It needs a browser with WebGPU. `engine/` holds the built page. Its source is written in Rust and lives on the branch `engine`, [with a description](https://github.com/amiriteorg/gnostic/tree/engine/crates/engine) of how it works.
 
