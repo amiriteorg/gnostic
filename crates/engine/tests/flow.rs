@@ -871,7 +871,7 @@ fn water_makes_room_for_a_ball() {
     let usual = f.beat;
     let (above, under) = (3.0 + deep + 1.3 * r, 3.0 + 0.45 * deep);
     let mut z = above;
-    let mut most = 0.0f64;
+    let (mut most, mut off) = (0.0f64, 0.0);
     let mut water = 0.0f64;
     // Goes there at so many m/s and stays until so many seconds are over. Says how high the water stands in the middle, how
     // fast it got, and how many cubes below its level hold air.
@@ -893,7 +893,8 @@ fn water_makes_room_for_a_ball() {
             gpu.queue.submit([e.finish()]);
             time += 16.0 * beat;
             let t = told(&gpu, &f);
-            most = most.max((t.filled / (deep * area) - 1.0).abs());
+            off = (t.filled / (deep * area) - 1.0).abs();
+            most = most.max(off);
             water = t.fast * step / beat;
             quick = quick.max(water);
             if time >= seconds {
@@ -928,15 +929,18 @@ fn water_makes_room_for_a_ball() {
     let (again, ..) = go_on(above, 0.3, 1.5);
     let rises = 4.0 / 3.0 * PI * r.powi(3) / area;
     println!(
-        "{:.3} ms a step; splashes with {splash:.2} and {back:.2} m/s, rises by {:.3} cubes instead of {rises:.3}, falls back to {:+.3}; {:.2} % off at most",
+        "{:.3} ms a step; splashes with {splash:.2} and {back:.2} m/s, rises by {:.3} cubes instead of {rises:.3}, falls back to {:+.3}; {:.2} % off at most, {:.2} % in the end",
         1e3 * usual,
         full - calm,
         again - calm,
-        100.0 * most
+        100.0 * most,
+        100.0 * off
     );
     // Its edge clings to the glass, and stands steeper after the water has gone up and down than before.
     assert!((full - calm - rises).abs() < 0.2 && (again - calm).abs() < 0.2);
-    assert!(splash.max(back) > 0.5 && splash.max(back) < 2.5 && still < 0.03 && most < 0.04);
+    assert!(splash.max(back) > 0.5 && splash.max(back) < 2.5 && still < 0.03);
+    // While it splashes, drops smaller than a cube are lost for a moment: 2 to 4 %, and which is a matter of chance.
+    assert!(most < 0.06 && off < 0.005);
     // Water wets the ball, and lets no air down behind it: the ball itself has 1,437 cubes.
     assert!(behind.max(closed) < 60);
 }
@@ -1020,9 +1024,11 @@ fn a_hole_closes_behind_a_disc() {
             let holes: Vec<(f64, f64)> = holes.collect();
             most = holes.iter().map(|h| h.0).fold(most, f64::max);
             let least = holes.iter().map(|h| h.0).fold(f64::MAX, f64::min);
-            // Where it closes along a stretch at once, the middle of that.
-            let all: Vec<f64> = holes.iter().filter(|h| h.0 == least).map(|h| h.1).collect();
-            neck = (down / fast, least, all.iter().sum::<f64>() / all.len() as f64);
+            // In the end it closes along a stretch at nearly the same time, and where first is a matter of chance: a disc
+            // faster by a ten-thousandth moves the place by a third. So the place counts where it was narrowest just before.
+            let all: Vec<f64> = holes.iter().filter(|h| h.0 < least + 0.1).map(|h| h.1).collect();
+            let middle = all.iter().sum::<f64>() / all.len() as f64;
+            neck = (down / fast, least, if least > 0.1 { middle } else { neck.2 });
         }
         let (time, place) = (neck.0 / unit, neck.2 / (wide * froude.sqrt()));
         println!(

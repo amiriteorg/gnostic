@@ -23,6 +23,8 @@ fn watch(d: &mut Desk, beat: f64, mut end: impl FnMut(&Desk) -> bool) {
     while !end(d) && began.elapsed().as_secs_f64() < 240.0 {
         if d.ready() {
             d.frame(&view, [160, 100]);
+            // So that every run is the same: see `watch` in desk.rs.
+            let _ = d.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         } else {
             std::thread::sleep(Duration::from_millis(1));
         }

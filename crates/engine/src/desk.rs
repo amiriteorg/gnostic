@@ -137,7 +137,8 @@ pub struct Desk {
     /// Seconds in the picture for one second at the screen: what was asked for, and what the card manages.
     pub speed: f64,
     pub pace: f64,
-    /// Seconds from one picture to the next, if that is not to follow the clock: for films.
+    /// Seconds from one picture to the next, if that is not to follow the clock: for films and tests. Then nothing that is worked
+    /// out depends on how fast the card is.
     pub beat: Option<f64>,
     pub band: Band,
     /// Where the lens looks from, in radians and metres.
@@ -2021,7 +2022,8 @@ impl Desk {
         self.resize(window);
         // What the last picture cost, split by what was asked of the card.
         let took = self.took.swap(0, Relaxed) as f64 * 1e-3;
-        if took > 0.0 {
+        // By a fixed beat every card has to work out the same, however long it takes.
+        if took > 0.0 && self.beat.is_none() {
             self.price.learn(self.asked, took);
         }
         // Time goes on by itself.

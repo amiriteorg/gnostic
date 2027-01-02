@@ -9,13 +9,16 @@
 // Which piece of the bench this is for: the fine one or the wide one. Where its cells begin, and how many lie along a side.
 override WIDE = false;
 fn piece() -> vec2u { return select(vec2u(0u, u32(S.plate.w)), vec2u(u32(S.plate.w * S.plate.w), u32(S.wide.w)), WIDE); }
+// Most cells got nothing since the last time, and looking is cheaper than taking.
+fn take(at: u32) -> f32 {
+  if (atomicLoad(&cells[at]) == 0u) { return 0.0; }
+  return f32(atomicExchange(&cells[at], 0u));
+}
 fn add_up(at: u32) -> vec4f {
-  let new_ = vec4f(
-    f32(atomicExchange(&cells[4u * at], 0u)), f32(atomicExchange(&cells[4u * at + 1u], 0u)),
-    f32(atomicExchange(&cells[4u * at + 2u], 0u)), f32(atomicExchange(&cells[4u * at + 3u], 0u)),
-  );
-  let sum = sums[at] * S.keep + new_;
-  sums[at] = sum;
+  let new_ = vec4f(take(4u * at), take(4u * at + 1u), take(4u * at + 2u), take(4u * at + 3u));
+  let was = sums[at];
+  let sum = was * S.keep + new_;
+  if (any(sum != was)) { sums[at] = sum; }
   return sum;
 }
 @compute @workgroup_size(8, 8)
@@ -24,41 +27,48 @@ fn gather(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= n.yy)) { return; }
   _ = add_up(n.x + id.x + n.y * id.y);
 }
-// Light that so few photons brought that one sees each of them: about how many, for the cells around this one.
+// Light that so few photons brought that one sees each of them: about how many, for a cell and the eight around it.
 const FEW = 50.0;
-fn around(c: vec2u) -> f32 {
+// 8 x 8 cells and those next to them, 10 both ways. Every cell is asked for by nine, and this way read only once.
+var<workgroup> tile: array<vec4f, 100>;
+fn read(group: vec2u, me: u32) {
   let at = piece().x;
-  let n = i32(piece().y);
-  var sum = 0.0;
-  for (var i = 0; i < 9; i++) {
-    let q = clamp(vec2i(c) + vec2i(i % 3, i / 3) - 1, vec2i(0), vec2i(n - 1));
-    sum += dot(sums[at + u32(q.x + n * q.y)].xyz, vec3f(1.0 / 1024.0));
+  let n = piece().y;
+  for (var i = me; i < 100u; i += 64u) {
+    let c = clamp(vec2i(8u * group + vec2u(i % 10u, i / 10u)) - 1, vec2i(0), vec2i(i32(n) - 1));
+    tile[i] = sums[at + u32(c.x) + n * u32(c.y)];
   }
-  return sum;
 }
+fn around(me: u32) -> f32 {
+  let at = (me & 7u) + 10u * (me >> 3u);
+  var sum = vec3f(0.0);
+  for (var y = 0u; y < 30u; y += 10u) { sum += tile[at + y].xyz + tile[at + y + 1u].xyz + tile[at + y + 2u].xyz; }
+  return dot(sum, vec3f(1.0 / 1024.0));
+}
+fn own(me: u32) -> vec4f { return tile[(me & 7u) + 10u * (me >> 3u) + 11u]; }
 // Where it is faint, neighbours that are as faint say together how bright it is. What is bright does not count, so that no
 // light runs into a shadow.
+var<workgroup> part: array<vec4f, 64>;
 @compute @workgroup_size(8, 8)
-fn blocks(@builtin(global_invocation_id) id: vec3u) {
-  let at = piece().x;
-  let n = piece().y;
-  var sum = vec4f(0.0);
-  var many = 0.0;
-  for (var i = 0u; i < 64u; i++) {
-    let c = 8u * id.xy + vec2u(i & 7u, i >> 3u);
-    if (around(c) >= FEW) { continue; }
-    sum += sums[at + c.x + n * c.y];
-    many += 1.0;
+fn blocks(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) me: u32) {
+  read(group.xy, me);
+  workgroupBarrier();
+  part[me] = select(vec4f(0.0), vec4f(own(me).xyz, 1.0), around(me) < FEW);
+  workgroupBarrier();
+  if (me == 0u) {
+    var sum = vec4f(0.0);
+    for (var i = 0u; i < 64u; i++) { sum += part[i]; }
+    faint[piece().x / 64u + group.x + piece().y / 8u * group.y] = vec4f(sum.xyz / max(sum.w, 1.0), sum.w);
   }
-  faint[at / 64u + id.x + n / 8u * id.y] = vec4f(sum.xyz / max(many, 1.0), many);
 }
 @compute @workgroup_size(8, 8)
-fn bench(@builtin(global_invocation_id) id: vec3u) {
+fn bench(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) me: u32) {
   let at = piece().x;
   let n = piece().y;
-  if (any(id.xy >= vec2u(n))) { return; }
-  var light = sums[at + id.x + n * id.y];
-  let few = around(id.xy);
+  read(group.xy, me);
+  workgroupBarrier();
+  var light = own(me);
+  let few = around(me);
   if (few < FEW) {
     let m = i32(n / 8u);
     let g = (vec2f(id.xy) + 0.5) / 8.0 - 0.5;
@@ -72,8 +82,8 @@ fn bench(@builtin(global_invocation_id) id: vec3u) {
       let v = faint[at / 64u + u32(q.x + m * q.y)];
       sum += vec4f(v.xyz, 1.0) * k.x * k.y * v.w;
     }
-    let part = few / FEW;
-    light = vec4f(mix(sum.xyz / max(sum.w, 1e-9), light.xyz, part * part), light.w * part);
+    let some = few / FEW;
+    light = vec4f(mix(sum.xyz / max(sum.w, 1e-9), light.xyz, some * some), light.w * some);
   }
   textureStore(picture, vec3u(id.xy, 0u), min(light * select(S.worth.x, S.worth.y, WIDE), vec4f(6e4)));
 }

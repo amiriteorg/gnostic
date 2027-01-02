@@ -245,9 +245,8 @@ fn look(d: &mut Desk, seconds: f64) {
     d.look_with(Band::Stress);
     let began = std::time::Instant::now();
     let (mut pictures, least) = (0.0, (50.0 * seconds).min(150.0));
-    let busy = |d: &Desk, pictures: f64| {
-        d.gpu.basic() && (pictures < least || d.strains().is_some_and(|s| s.stirs()))
-    };
+    // A slow card, or a busy one, needs longer until everything has found its place.
+    let busy = |d: &Desk, pictures: f64| pictures < least || d.strains().is_some_and(|s| s.stirs());
     while !d.done && (began.elapsed().as_secs_f64() < seconds || busy(d, pictures)) {
         if !d.ready() {
             std::thread::sleep(std::time::Duration::from_millis(1));

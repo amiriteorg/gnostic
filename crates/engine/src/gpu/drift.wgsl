@@ -68,8 +68,13 @@ fn lift(@builtin(global_invocation_id) id: vec3u) {
 }
 // How fast the liquid passes the lower face of a cube along this axis.
 fn passes(q: vec3i, a: i32) -> f32 {
-  if (kind(q) != WET || kind(q - axis(a)) != WET) { return 0.0; }
-  return dot(went[at(q)].xyz, vec3f(axis(a)));
+  if (kind(q) != WET) { return 0.0; }
+  return enters(q, went[at(q)].xyz, a);
+}
+// The same for a cube that is known to be wet and to have this speed.
+fn enters(q: vec3i, own: vec3f, a: i32) -> f32 {
+  if (kind(q - axis(a)) != WET) { return 0.0; }
+  return dot(own, vec3f(axis(a)));
 }
 // The same beside a face where it is `own`: under the open surface it goes on as it is.
 fn beside(q: vec3i, a: i32, own: f32) -> f32 {
@@ -102,14 +107,6 @@ fn warm(q: vec3i, own: f32) -> f32 {
   if (kind(q) != WET) { return own; }
   return went[at(q)].w;
 }
-// How far the wall is from the middle of a face that lies along it, in cubes.
-fn near_wall(q: vec3i, a: i32) -> f32 {
-  var d = vec2f(0.0);
-  let o = q - axis(a);
-  if (!outside(q) && work[at(q)].w <= 0.0) { d += vec2f(-work[at(q)].w, 1.0); }
-  if (!outside(o) && work[at(o)].w <= 0.0) { d += vec2f(-work[at(o)].w, 1.0); }
-  return clamp(d.x / max(d.y, 1.0), 0.25, 1.0);
-}
 // The liquid carries its speed and its heat along, rubs on itself and on what is solid, and is lifted or drawn down.
 @compute @workgroup_size(4, 4, 4)
 fn carry(@builtin(global_invocation_id) id: vec3u) {
@@ -122,6 +119,9 @@ fn carry(@builtin(global_invocation_id) id: vec3u) {
   var low = own.w;
   var high = own.w;
   var u = vec3f(0.0);
+  // Nothing below asks again whether this cube is wet. Translated by the old compiler of Direct3D (FXC) for a card by AMD
+  // (Radeon 890M, driver of June 2025) the same question got the answer no inside the loops, and the liquid lost its heat.
+  let mine = vec3f(enters(q, own.xyz, 0), enters(q, own.xyz, 1), enters(q, own.xyz, 2));
   for (var a = 0; a < 3; a++) {
     let to_ = axis(a);
     // Heat through both faces along this axis.
@@ -129,7 +129,7 @@ fn carry(@builtin(global_invocation_id) id: vec3u) {
     let f1 = warm(q + to_, own.w);
     let b2 = warm(q - 2 * to_, b1);
     let f2 = warm(q + 2 * to_, f1);
-    let comes = passes(q, a) * D.long;
+    let comes = dot(mine, vec3f(to_)) * D.long;
     let leaves = passes(q + to_, a) * D.long;
     heat += comes * (through(b2, b1, own.w, f1, comes) - own.w) - leaves * (through(b1, own.w, f1, f2, leaves) - own.w);
     if (comes > 0.0) { low = min(low, b1); high = max(high, b1); }
@@ -141,6 +141,8 @@ fn carry(@builtin(global_invocation_id) id: vec3u) {
     var next = v;
     var rubs = 0.0;
     var holds = 0.0;
+    // How far a wall along this face is from its middle, in cubes, if there is one: both cubes beside the face are wet.
+    let d = clamp(-0.5 * (work[c].w + work[at(q - to_)].w), 0.25, 1.0);
     for (var k = 0; k < 3; k++) {
       let way = axis(k);
       let one = beside(q - way, a, v);
@@ -149,16 +151,15 @@ fn carry(@builtin(global_invocation_id) id: vec3u) {
       let far1 = beside(q - 2 * way, a, one);
       let far2 = beside(q + 2 * way, a, two);
       var s = v;
-      if (k != a) { s = 0.25 * (passes(q, k) + passes(q + way, k) + passes(q - to_, k) + passes(q - to_ + way, k)); }
+      if (k != a) { s = 0.25 * (dot(mine, vec3f(way)) + passes(q + way, k) + passes(q - to_, k) + passes(q - to_ + way, k)); }
       next += slide(far1, one, v, two, far2, clamp(s * D.long, -0.9, 0.9));
       if (k == a) { rubs += one + two - 2.0 * v; continue; }
       // What is held by a wall goes faster along a curve that bends: from nothing there through this speed and the next.
       // Along a straight line it would slide too easily, and at a few cubes to a skin a quarter too much heat with it.
       let low = kind(q - way) == SOLID || kind(q - way - to_) == SOLID;
       let high = kind(q + way) == SOLID || kind(q + way - to_) == SOLID;
-      if (low && high) { holds += 2.0 / near_wall(q, a); continue; }
+      if (low && high) { holds += 2.0 / d; continue; }
       if (low || high) {
-        let d = near_wall(q, a);
         holds += 1.0 + 1.0 / d;
         rubs += d / (1.0 + d) * select(one, two, low);
       }

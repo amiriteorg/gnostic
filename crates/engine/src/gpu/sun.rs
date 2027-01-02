@@ -337,10 +337,9 @@ impl Sunlight {
         pass.dispatch_workgroups(groups, 1, 1);
         for (programs, (picture, side)) in p.bench.iter().zip([(&self.plate, SIDE), (&self.around, WIDE)]) {
             pass.set_bind_group(0, &settle(picture), &[]);
-            for (i, program) in programs.iter().enumerate() {
-                let many = side / if i == 1 { 64 } else { 8 };
+            for program in programs {
                 pass.set_pipeline(program);
-                pass.dispatch_workgroups(many, many, 1);
+                pass.dispatch_workgroups(side / 8, side / 8, 1);
             }
         }
         if self.data.fog_n[3] != 0 {

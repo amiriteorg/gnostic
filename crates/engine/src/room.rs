@@ -120,8 +120,8 @@ pub fn grain(x: f64, y: f64) -> f64 {
         let (i, j) = (a.floor(), b.floor());
         let [u, v] = [a - i, b - j].map(|f| f * f * (3.0 - 2.0 * f));
         let (i, j) = (i as i32, j as i32);
-        let row = |j: i32| knot(i, j, k) * (1.0 - u) + knot(i + 1, j, k) * u;
-        row(j) * (1.0 - v) + row(j + 1) * v
+        let row = |j: i32| knot(i, j, k) * (1.0 - u) + knot(i.wrapping_add(1), j, k) * u;
+        row(j) * (1.0 - v) + row(j.wrapping_add(1)) * v
     };
     0.78 + 0.16 * noise(0.031, 1)
         + 0.12 * noise(0.007, 2)

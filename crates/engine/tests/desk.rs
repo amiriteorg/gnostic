@@ -37,6 +37,8 @@ fn watch(d: &mut Desk, mut end: impl FnMut(&Desk) -> bool) {
     while !end(d) && began.elapsed().as_secs_f64() < 300.0 {
         if d.ready() {
             d.frame(&view, [160, 100]);
+            // What the card has to say is there before the next picture, or every run would be a little different.
+            let _ = d.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         } else {
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -174,7 +176,7 @@ fn something_hot_cools_in_water_as_fast_as_it_should() {
             let watts = still_water(ball, wide, should, water) * area * (should - water);
             should -= watts * (d.time - then) / (volume * m.density * m.heat_capacity(should).unwrap());
             then = d.time;
-            d.time > 5.0
+            d.time > 7.0
         });
         let [water, is_] = [1, 2].map(|i| d.now[i].mean);
         println!(
@@ -185,8 +187,10 @@ fn something_hot_cools_in_water_as_fast_as_it_should() {
             water - 273.15
         );
         let [is_, should] = [is_, should].map(|t| ((start - water) / (t - water)).ln());
-        // The laws themselves are right to ten or fifteen parts in a hundred.
-        assert!((is_ / should - 1.0).abs() < 0.2, "{is_:.3}, should be {should:.3}");
+        println!("{is_:.3}, should be {should:.3}");
+        // The laws themselves are right to ten or fifteen parts in a hundred. They know neither the first second, in which the
+        // current is still slow, nor the glass, which sends it back later and lets it run faster than in open water.
+        assert!((is_ / should - 1.0).abs() < 0.2);
         assert!(d.now[1].most - d.now[1].least > 5.0, "the water is as warm everywhere");
     }
 }
