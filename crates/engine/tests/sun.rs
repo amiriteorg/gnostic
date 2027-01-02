@@ -1,5 +1,5 @@
 //! Sunlight through an opening, followed forwards on the card, against formulas on paper.
-use gnostic_engine::{World, gpu::*, vec::*};
+use gnostic_engine::{World, desk::Desk, gpu::*, vec::*};
 use gnostic_matter::{Index, Material, daylight, fresnel, observer};
 use std::sync::{Mutex, MutexGuard};
 
@@ -189,6 +189,71 @@ fn every_colour_leaves_a_prism_where_snell_sends_it() {
     for k in 0..3 {
         let what = ["millimetres aside, X", "millimetres aside, Y", "millimetres aside, Z"][k];
         near(what, got[k] / sums[k][1], want[k] / sums[k][0], 0.01);
+    }
+}
+
+#[test]
+fn a_glass_of_water_turns_light_as_snell_says() {
+    let (_one, gpu) = card();
+    if slow(&gpu) {
+        return;
+    }
+    // Beside the middle, and falling a little, so that it comes down behind the glass.
+    let text = "sun 0.3 x 6 mm from -60 8 40.5 to -20 8 26 wide 0
+        cup 40 x 40 x 2 mm silica fixed at 0 0
+        disc 35.9 x 32 mm water at 0 0 2.05";
+    // The water has to run up to the wall first: with air in between, light would land some hundredths further aside.
+    let mut d = Desk::new(gpu, wgpu::TextureFormat::Rgba8Unorm, text).unwrap();
+    let target = d.gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d { width: 64, height: 40, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let view = target.create_view(&Default::default());
+    d.beat = Some(0.02);
+    let began = std::time::Instant::now();
+    for _ in 0..400 {
+        while !d.ready() && began.elapsed().as_secs() < 100 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        d.frame(&view, [64, 40]);
+    }
+    let (cells, [x, y, cell]) = d.sun_on_bench().unwrap();
+    let b = Bench { cells, corner: [x, y], cell };
+    let [glass, water] = ["silica", "water"].map(|m| Material::find(m).unwrap());
+    let falls = f64::atan(14.5 / 40.0);
+    // Into the wall, into the water, into the wall on the other side and out of it.
+    let lands = |um: f64| {
+        let [g, w] = [glass, water].map(|m| steep(m.index(um, 293.0).n, falls));
+        let (mut o, mut d) = ([-60.0, 8.0], [1.0, 0.0]);
+        for (r, ratio, leaves) in
+            [(20.0, g, false), (18.0, w / g, false), (18.0, g / w, true), (20.0, 1.0 / g, true)]
+        {
+            let (half, c) = (dot2(o, d), dot2(o, o) - r * r);
+            let root = (half * half - c).sqrt();
+            o = on(o, d, if leaves { root - half } else { -root - half });
+            d = bent(d, o.map(|v| v / r), ratio);
+        }
+        o[1] + d[1] / d[0] * (65.0 - o[0])
+    };
+    let (mut got, mut want) = ([[0.0; 2]; 3], [0.0; 3]);
+    for (um, xyz) in hues() {
+        (0..3).for_each(|k| want[k] += xyz[k] * lands(um));
+    }
+    let all = hues().iter().fold([0.0; 3], |a, h| [0, 1, 2].map(|k| a[k] + h.1[k]));
+    for (p, xyz) in b.all() {
+        let [x, y] = p.map(|v| 1e3 * v);
+        if (x - 65.0).abs() < 1.5 && (y - want[1] / all[1]).abs() < 2.5 {
+            (0..3).for_each(|k| got[k] = [got[k][0] + xyz[k] * y, got[k][1] + xyz[k]]);
+        }
+    }
+    for k in 0..3 {
+        near(["X, millimetres aside", "Y", "Z"][k], got[k][0] / got[k][1], want[k] / all[k], 0.01);
     }
 }
 
@@ -407,4 +472,100 @@ fn the_picture_follows_light_that_glass_turns() {
     // Iron lets nothing through: then it is the shadow that counts.
     let (_, way, many) = far("prism 30 x 24 mm iron fixed at 0 0 stand turn 30");
     assert!(many < 9 && (way - 22.7).abs() < 6.0, "{way} {many}");
+}
+
+/// Light on rough metal and on white stone: the same through a pane of glass as without it, but for what the pane throws back. Without it the
+/// eye finds the sun from there by itself, behind it the light is followed forwards.
+#[test]
+fn light_through_a_pane_falls_on_other_things() {
+    let (_one, gpu) = card();
+    if slow(&gpu) {
+        return;
+    }
+    let n = Material::find("silica").unwrap().index(0.55, 293.0).n;
+    // Aslant, so that hardly any of what the copper throws back meets the pane once more.
+    let r = fresnel(1.0, Index { n, k: 0.0 }, 15.0 / f64::hypot(15.0, 9.0));
+    for thing in ["copper finish matte", "copper finish satin", "marble finish satin"] {
+        // How bright the whole picture is, with the sun and without it: nothing else changes.
+        let bright = |sun: &str, pane: &str| {
+            let text = format!(
+                "light 1 lux\n{sun}\nblock 50 x 50 x 10 mm {thing} fixed at 0 0\n\
+                 cube 1 mm iron at 0 90\n{pane}"
+            );
+            let w = World::read(&text).unwrap();
+            let heater = Heater::new(&gpu, &w, 4000);
+            let mut eye = Eye::new(&gpu, &w, &heater, wgpu::TextureFormat::Rgba8Unorm);
+            let c = Camera { eye: [0.05, -0.25, 0.1], target: [0.0, 0.0, 0.01], wide: 0.06, lens: 0.0 };
+            let f = Frame {
+                size: [160, 100],
+                samples: 32,
+                bounces: 8,
+                band: Band::Light,
+                memory: 1e6,
+                smooth: 0,
+                moves: false,
+                stirs: [0.0; 4],
+                brief: f32::MAX,
+            };
+            for _ in 0..150 {
+                let mut e = gpu.device.create_command_encoder(&Default::default());
+                eye.frame(&gpu, &mut e, &heater, &c, &f, false);
+                gpu.queue.submit([e.finish()]);
+            }
+            eye.light(&gpu).unwrap().iter().map(|l| l[1] as f64).sum::<f64>() / 16_000.0
+        };
+        let sun = "sun 16 mm from 90 0 160 to 0 0 10";
+        let pane = "block 30 x 30 x 3 mm silica fixed at 60 0 108";
+        let bare = bright(sun, "") - bright("", "");
+        let behind = bright(sun, pane) - bright("", pane);
+        near(&format!("share through a pane onto {thing}"), behind / bare, (1.0 - r) / (1.0 + r), 0.01);
+    }
+}
+
+/// What mist throws aside lands on other things as it does on the bench. Seen from so near that hardly any mist is in between.
+#[test]
+fn light_from_mist_falls_on_other_things() {
+    let (_one, gpu) = card();
+    if slow(&gpu) {
+        return;
+    }
+    let sun = "sun 6 mm from 12 0 100 to 12 0 0";
+    let corners = "cube 1 mm iron at 7.5 29.5\ncube 1 mm iron at -7.5 -29.5";
+    // What lands on the bench, by what was counted there, in thousands of lux.
+    let b = Bench::of(&gpu, &format!("light 1 lux\n{sun}\nmist 3\n{corners}"), 120);
+    let here: Vec<f64> = b.all().filter(|(p, _)| f64::hypot(p[0], p[1]) < 2e-3).map(|(_, l)| l[1]).collect();
+    let here = here.iter().sum::<f64>() / here.len() as f64;
+    for (name, things, high) in [
+        ("marble", "block 16 x 60 x 1 mm marble fixed at 0 0 finish matte", 0.001),
+        ("the bench", corners, 0.0),
+    ] {
+        let bright = |more: &str| {
+            let w = World::read(&format!("light 1 lux\n{things}\n{more}")).unwrap();
+            let heater = Heater::new(&gpu, &w, 4000);
+            let mut eye = Eye::new(&gpu, &w, &heater, wgpu::TextureFormat::Rgba8Unorm);
+            let c =
+                Camera { eye: [0.0, -0.002, high + 0.002], target: [0.0, 0.0, high], wide: 0.4, lens: 0.0 };
+            let f = Frame {
+                size: [64, 64],
+                samples: 16,
+                bounces: 8,
+                band: Band::Light,
+                memory: 1e6,
+                smooth: 0,
+                moves: false,
+                stirs: [0.0; 4],
+                brief: f32::MAX,
+            };
+            for _ in 0..600 {
+                let mut e = gpu.device.create_command_encoder(&Default::default());
+                eye.frame(&gpu, &mut e, &heater, &c, &f, false);
+                gpu.queue.submit([e.finish()]);
+            }
+            eye.light(&gpu).unwrap().iter().map(|l| l[1] as f64).sum::<f64>() / 4096.0
+        };
+        // How bright it is for a thousand lux straight from above.
+        let for_one = (bright("sun 30 mm from 0 0 100 to 0 0 0") - bright("")) / 100.0;
+        let beside = bright(&format!("{sun}\nmist 3")) - bright("mist 3");
+        near(&format!("what mist throws onto {name}"), beside / for_one, here, 0.05);
+    }
 }

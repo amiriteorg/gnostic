@@ -19,4 +19,6 @@ struct Sun {
   fog: vec4f, grain: vec4f, fog_n: vec4u,
   // What one count is in a cell of the one, the other and the mist, and how much the last pictures still count.
   worth: vec3f, keep: f32,
+  // What one count is in a pixel, in thousands of candela per square metre, if every photon of a picture had just one.
+  speck: vec4f,
 }

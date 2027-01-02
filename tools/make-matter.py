@@ -8,6 +8,7 @@ FOLDER holds the sources as they were downloaded:
   thermo.inp     NASA CEA: heat capacity and enthalpy of the phases (Apache 2.0)
   tdb/sgte.tdb   SGTE's Gibbs energies of the pure elements, for gold and platinum
   xray/z*.html   NIST: X-ray mass attenuation of the elements
+  raw/marble.txt ECOSTRESS spectral library (NASA JPL): what a slab of marble throws back
   cie/*.csv      CIE: colour matching functions of 1931 and daylight D65
 Water and ice come from the package iapws (pip install iapws), which holds the equations of the international standard.
 Thermal conductivity, resistivity, stiffness and hardness were read by eye from tables and are written out below. Nothing here is
@@ -36,6 +37,13 @@ CRC_H = "Hardness: Samsonov, Handbook of the physicochemical properties of the e
 ASHBY = "How stiffness falls with heat: Frost, Ashby: Deformation-Mechanism Maps (1982)"
 ARNOLD = "Arnold Magnetic Technologies: Sintered Neodymium-Iron-Boron Magnets, N42H, rev. 210607"
 ECLIPSE = "Eclipse Magnetics: Neodymium Iron Boron, standard range, data sheet rev. 1"
+LIBRARY = ("Meerdink, Hook, Roberts, Abbott: The ECOSTRESS spectral library version 1.0, Remote Sensing of Environment 230, 111196 (2019), "
+           "sample 0722UUUMBL: a weathered pavement of white marble from Naxos, all light thrown back from 10° off the vertical (0.3 to 14 µm)")
+NAXOS = "Hellenic Survey of Geology and Mineral Exploration, EuroLithos data sheet: Naxos Crystallina White, 2710 kg/m³"
+ROBERTSON = ("Robertson: Thermal Conductivity of Rocks, USGS Open-File Report 79-356 (1979), figure 16: marble up to 200 °C (Birch and Clark, 1940), "
+             "dense limestone, which is the same mineral, from 300 to 700 °C (Mirkovich, 1968)")
+CALCITE = "Stiffness: mean (Voigt, Reuss, Hill) of the crystal's constants in Peselnick, Robie: Elastic Constants of Calcite, J. Appl. Phys. 33, 2889 (1962)"
+NADEL = "Hardness: Conical Nanoindentation Allows Azimuthally Independent Hardness Determination in Geological and Biogenic Minerals, Materials 12, 1630 (2019)"
 MERCHANT = "How hardness falls with heat: Merchant et al.: Hardness-temperature relationships in metals, J. Mater. Sci. 8, 437 (1973)"
 
 
@@ -77,6 +85,7 @@ K = {
     "alumina": "200 55 250 43.4 273 39.7 300 36.0 350 30.7 400 26.4 500 20.2 600 15.8 700 12.6 800 10.4 900 8.9 "
     "1000 7.85 1100 7.10 1200 6.55 1300 6.13 1400 5.85 1500 5.66 1600 5.56 1700 5.54 1800 5.59 1900 5.74 2000 6.00 "
     "2100 6.44",
+    "marble": "273 3.03 293 2.88 323 2.68 373 2.45 473 2.14 573 2.03 673 1.86 773 1.74 873 1.64 973 1.57",
 }
 # Resistivity in units of 1e-8 ohm metres.
 RHO = {
@@ -114,6 +123,12 @@ def optics(name, folder="main", kind="data"):
             for lam in np.geomspace(lo, hi, 400):
                 n2 = 1 + c[0] + sum(c[i] * lam**2 / (lam**2 - c[i + 1] ** 2) for i in range(1, len(c), 2))
                 rows.append([lam, math.sqrt(n2), 0.0])
+        elif kind_ == "formula 2":
+            c = [float(x) for x in re.search(r"coefficients: (.*)", b)[1].split()]
+            lo, hi = [float(x) for x in re.search(r"range: (.*)", b)[1].split()]
+            for lam in np.geomspace(lo, hi, 400):
+                n2 = 1 + c[0] + sum(c[i] * lam**2 / (lam**2 - c[i + 1]) for i in range(1, len(c), 2))
+                rows.append([lam, math.sqrt(n2), 0.0])
         elif kind_ == "formula 5":
             cauchy = [float(x) for x in re.search(r"coefficients: (.*)", b)[1].split()]
         elif kind_.startswith("tabulated k") and cauchy:
@@ -149,6 +164,33 @@ def assemble(parts):
                 out.append([float(lam), float(f"{n:.5g}"), float(f"{k:.4g}")])
                 break
     return out, refs
+
+
+def white(parts, name):
+    """A stone that is white because light finds its way out of it again: its index, and the share of what gets in that comes
+    back to the surface from below. Both together throw back what was measured. Where that is less than a smooth surface of
+    its index would, the index is lower; beyond 2.5 µm all of it counts for the surface."""
+    a = np.array([[float(x) for x in l.split()] for l in (ROOT / "raw" / name).read_text().split("\n") if re.match(r"^\s*[\d.]+\s+[\d.]+\s*$", l)])
+    a = a[np.argsort(a[:, 0])]
+    (o, ref), (e, _) = [optics(p) for p in parts]
+    mean = lambda lam: (2 * np.interp(lam, o[:, 0], o[:, 1]) + np.interp(lam, e[:, 0], e[:, 1])) / 3
+    c = math.cos(math.radians(10))
+    def back(n, c):
+        q = np.sqrt(1 - (1 - c * c) / n**2)
+        return (((c - n * q) / (c + n * q)) ** 2 + ((n * c - q) / (n * c + q)) ** 2) / 2
+    nk, out = [], []
+    for lam in BASIC:
+        r = float(np.interp(lam, a[:, 0], a[:, 1])) / 100
+        n = float(mean(lam))
+        if lam > 2.5 or back(n, c) > r:
+            n = (1 + math.sqrt(r)) / (1 - math.sqrt(r))
+        way = np.sqrt((np.arange(200) + 0.5) / 200)
+        below = max(r - back(n, c), 0) / (1 - back(n, c)) / float(np.mean(1 - back(n, way)))
+        nk.append([float(lam), float(f"{n:.5g}"), 0.0])
+        if lam <= 2.5:
+            out.append([float(lam), float(f"{below:.4g}")])
+    out.append([2.51, 0.0])
+    return nk, out, [LIBRARY, ref + ": mean index of its crystals"]
 
 
 def cea(name, phase_names):
@@ -455,6 +497,7 @@ STIFF = dict(
     glass=([72, .21, 5.74, 5.74], 0, [0, 0], ["Soda-lime glass, Wikipedia, read in December 2026 (Knoop hardness)"]),
     polycarbonate=([2.3, .37, .2, .2], 0, [0, 0], ["Polycarbonate, Wikipedia, read in January 2027: 2.0 to 2.4 GPa; hardness taken as three times its strength"]),
     sapphire=([356, .30, 22.5, 22.5], .35, MEAN, ["Goodfellow (AZoM 1721): stiffness; Kyocera SA100: hardness; Frost, Ashby: Deformation-Mechanism Maps (1982): how stiffness falls with heat"]),
+    marble=([81.5, .315, 2.75, 2.75], 0, [0, 0], [CALCITE, NADEL]),
     magnetite=([165, .26, 8.7, 8.7], 0, [0, 0], ["Nanoindentation of single crystals, arXiv 2606.06001 (2026); Poisson's ratio assumed"]),
     neodymium=([160, .24, 6.08, 6.08], 0, [0, 0], [ECLIPSE + ": stiffness", ARNOLD + ": hardness"]),
     haematite=([281, .26, 18.5, 18.5], .2, [0, 0], ["Nanoindentation of single crystals, arXiv 2606.06001 (2026); Poisson's ratio assumed"]),
@@ -508,6 +551,10 @@ M = [
          note="It gets soft at 145 °C. Here it keeps its shape."),
     dict(id="sapphire", name="Sapphire", formula="Al2O3", density=3987, z=[(13, .529251), (8, .470749)], k="alumina",
          nk=[("Al2O3_nk_Malitson-o", "main", 0.2, 3.0), ("Al2O3_nk_Querry-o", "main", 3.0, 56)], cea=[("AL2O3(a)", SOLID), ("AL2O3(L)", "liquid")], top=3200),
+    # Above 1170 K it gives off carbon dioxide and turns into quicklime; what is known ends there.
+    dict(id="marble", name="White marble", formula="CaCO3", density=2710, z=[(20, .400432), (6, .120003), (8, .479564)], k="marble",
+         white=(["CaCO3_nk_Ghosh-o", "CaCO3_nk_Ghosh-e"], "marble.txt"), cea=[("CaCO3(cr)", SOLID)], top=1170, refs_more=[NAXOS],
+         note="Light comes out of it where it went in: in real marble it spreads for a few millimetres."),
     # The same stuff twice: what is called ice starts as ice, with its density and its light, and becomes water.
     dict(id="ice", name="Ice", formula="H2O, frozen", density=917.0, z=[(1, .111894), (8, .888106)], water=True, molten="water",
          nk=[("H2O_nk_Warren-2008", "main", 0.0443, 2e6)]),
@@ -524,9 +571,14 @@ def main():
     out = []
     for m in M:
         print(m["id"])
-        nk, refs = assemble(m["nk"])
+        if "white" in m:
+            nk, below, refs = white(*m["white"])
+        else:
+            nk, refs = assemble(m["nk"])
         r = dict(id=m["id"], name=m["name"], formula=m["formula"], density=m["density"], metal=bool(m.get("metal")))
         r["nk"] = nk
+        if "white" in m:
+            r["white"] = below
         sources = dict(optics=m.get("refs", refs))
         if "cea" in m:
             phases = cea(m["id"], m["cea"])
@@ -562,7 +614,7 @@ def main():
             sources["resistivity"] = [ARNOLD, ECLIPSE + ": how it grows with heat"]
         elif "k" in m:
             r["conductivity"] = pairs(K[m["k"]])
-            sources["conductivity"] = [POWELL if m["k"] in ("silica", "alumina") else HO]
+            sources["conductivity"] = [{"silica": POWELL, "alumina": POWELL, "marble": ROBERTSON}.get(m["k"], HO)]
         if "rho" in m:
             text, ref = RHO[m["rho"]]
             r["resistivity"] = [[a, b * 1e-8] for a, b in pairs(text)]
@@ -583,6 +635,8 @@ def main():
             r["stiff"], r["fades"], r["softens"], sources["stiffness"] = STIFF[m["id"]]
         if m["id"] in MELT:
             r["melt"], sources["melt"] = MELT[m["id"]]
+        if "refs_more" in m:
+            sources["density"] = m["refs_more"]
         if "note" in m:
             r["note"] = m["note"]
         r["sources"] = sources

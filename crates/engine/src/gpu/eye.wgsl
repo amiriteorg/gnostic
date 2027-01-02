@@ -26,6 +26,8 @@
 @group(0) @binding(15) var mist: texture_3d<f32>;
 // The same as `plate` for more of the bench, and rougher.
 @group(0) @binding(16) var around: texture_3d<f32>;
+// What sunlight does on rough things after glass, mirrors and mist, counted in the pixel where it is seen.
+@group(0) @binding(17) var<storage, read_write> specks: array<atomic<u32>>;
 
 const WHOLE = false;
 // Whether there is any viewing film. What needs one is left out of the program otherwise: Windows' cards were up to a fifth
@@ -37,9 +39,9 @@ override WATER = true;
 override INK = true;
 // And for the sun.
 override SUN = true;
-// `grey` is the share that comes back from below the gloss: only the bench has that, and a viewing film. There flakes of
-// nickel lie along `lie.xyz`, all the better the smaller `lie.w`.
-struct Surface { n: vec3f, back: vec3f, m: Index, a: f32, grey: f32, lie: vec4f }
+// `grey` is the share that comes back from below the gloss: only the bench has that, white stone, and a viewing film. There
+// flakes of nickel lie along `lie.xyz`, all the better the smaller `lie.w`.
+struct Surface { n: vec3f, back: vec3f, m: Index, a: f32, grey: vec4f, lie: vec4f }
 const COAT = 0.35;
 // The flakes of a film: thin plates that turn freely around the field, but not across it. How such a cloud throws light:
 // Heitz, Dupuy, Crassin, Dachsbacher (2015), after Jakob and others (2010). Per steradian and unit of light on the film.
@@ -75,8 +77,8 @@ fn answer(s: Surface, d: vec3f, um: vec4f) -> array<vec4f, 2> {
   let f = conductor(s.m, clamp(dot(h, s.back), 0.0, 1.0));
   var light = f * dd / (4.0 * no * (1.0 + lo + lambda(ni, a2)));
   var chance = dd / (4.0 * no * (1.0 + lo));
-  if (s.grey > 0.0) {
-    var deep = vec4f(s.grey / PI);
+  if (s.grey.x > 0.0) {
+    var deep = s.grey / PI;
     if (FILM && s.lie.w > 0.0) { deep = flakes(s, d, um); }
     light += (1.0 - conductor(s.m, no)) * (1.0 - conductor(s.m, ni)) * deep * ni;
     chance = COAT * chance + (1.0 - COAT) * ni / PI;
@@ -225,7 +227,7 @@ fn toward(which: u32, s: Surface, p: vec3f, um: vec4f, me: u32) -> Aside {
   }
   if (dot(d, s.n) <= 0.0) { return nothing; }
   var t = s;
-  if (SUN && which == 2u && me == NONE) { t.grey = 0.0; }
+  if (SUN && which == 2u && me == NONE) { t.grey = vec4f(0.0); }
   let a = answer(t, d, um);
   if (which == 0u) { bright *= both(chance, a[1].x) / chance; }
   return Aside(d, most, a[0] * bright, a[1].x, i);
@@ -255,6 +257,12 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
   // Whatever the sun sends to the bench, straight or by way of glass and metal, is known there and must not count twice. This
   // share of it is not known: after the bench, how much its gloss throws on.
   var news = 1.0;
+  // Whether the way comes straight from something rough that is seen with nothing in between. What the sun sends there by way
+  // of glass and mirrors is known already; and if it is rougher than polished metal, by way of that and of mist, too. `told`
+  // says that it is known, too, what the sun sends straight to where the way has come now.
+  var known = false;
+  var broad = false;
+  var told = false;
   for (var turn = 0u; turn <= V.bounces; turn++) {
     // Where the way itself ends, what it meets there, and how it goes on.
     var p: vec3f;
@@ -271,7 +279,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
       if (aside) {
         if (!rough || (k == 1u && V.lamps == 0u) || (k == 2u && V.hots == 0u)) { continue; }
         // Of the bench only how it shines in something else is not known yet.
-        if (SUN && k == 3u && select(news == 0.0, turn == 0u, me == NONE)) { continue; }
+        if (SUN && k == 3u && (told || select(news == 0.0, turn == 0u, me == NONE))) { continue; }
         to_ = toward(k - 1u, s, p, um, me);
         if (SUN && k == 3u && me != NONE) { to_.gain *= news; }
         if (all(to_.gain <= vec4f(0.0))) { continue; }
@@ -297,7 +305,8 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
       if (SUN && S.fog_n.w != 0u && V.band == 0u && (aside || inside == NONE) && !deep_) {
         let way = misty(from_, v, h.t);
         if (way.y > way.x) {
-          if (!aside) { sunny += rest_of(gain, turn) * haze(o, d, way, roll().x); }
+          // What it sends to the bench is known, as above.
+          if (!aside && !(known && broad)) { sunny += news * rest_of(gain, turn) * haze(o, d, way, roll().x); }
           let much = S.grain.w * (way.y - way.x);
           let left = exp(-(1.0 - ONWARDS) * much);
           if (aside) {
@@ -316,7 +325,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         // The sun itself, in a mirror or through a glass. It counts as wider than it is, or its glint on a small ball would be
         // found too seldom; what arrives of it stays the same.
         let wide = max(S.angle, GLINT);
-        if (SUN && V.band == 0u && chance < 0.0 && news == 1.0 && dot(d, S.along) * sqrt(1.0 + wide * wide) < -1.0 && opening(o, d) < FAR) {
+        if (SUN && V.band == 0u && chance < 0.0 && news == 1.0 && !known && dot(d, S.along) * sqrt(1.0 + wide * wide) < -1.0 && opening(o, d) < FAR) {
           // So bright that one colour alone, found once, would stain the picture for a long time: then it counts as white.
           let t = rest_of(gain, turn);
           let one = gain.x > 0.0 && gain.y == 0.0 && gain.z == 0.0;
@@ -337,8 +346,10 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         let kelvin = stone(p.xy);
         if (V.band == 1u) { return sum + gain * planck(um, kelvin); }
         if (kelvin > 700.0) { sum += gain * (1.0 - V.bench) * planck(um, kelvin); }
-        s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5) / select(vec4f(1.0), water.n, deep_), vec4f(0.0)), 0.22, V.bench * grain(p.xy), vec4f(0.0));
+        s = Surface(vec3f(0.0, 0.0, 1.0), -d, Index(vec4f(1.5) / select(vec4f(1.0), water.n, deep_), vec4f(0.0)), 0.22, vec4f(V.bench * grain(p.xy)), vec4f(0.0));
         rough = V.band == 0u;
+        known = false;
+        told = false;
         if (SUN && !aside && V.band == 0u) {
           let g = (p.xy - S.plate.xy) * S.plate.z / S.plate.w;
           let q = (p.xy - S.wide.xy) * S.wide.z / S.wide.w;
@@ -348,7 +359,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
             let fade = smoothstep(0.0, 0.1, 0.5 - max(abs(q.x - 0.5), abs(q.y - 0.5)));
             let lit = mix(textureSampleLevel(around, soft, vec3f(q, 0.5), 0.0) * fade, textureSampleLevel(plate, soft, vec3f(g, 0.5), 0.0), smoothstep(0.0, 0.03, most));
             let off = 1.0 - glassy(s.m.n, -d.z).x;
-            let back = lit.xyz * off * s.grey / PI + select(vec3f(0.0), lit.xyz * lit.w / max(lit.y, 1e-9), turn == 0u);
+            let back = lit.xyz * off * s.grey.x / PI + select(vec3f(0.0), lit.xyz * lit.w / max(lit.y, 1e-9), turn == 0u);
             sunny += rest_of(gain, turn) * back;
           }
         }
@@ -394,7 +405,7 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
           gain *= fade;
           ratio = 1.0 / m.n;
           if (WATER && V.liquid != NONE) {
-            next_wet = soaked(p);
+            next_wet = soaked(inside, p);
             if (next_wet != NONE) { ratio *= water.n; }
           }
         }
@@ -418,6 +429,9 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
         }
         continue;
       }
+      // White stone stands in the table with less than nothing that dies in it: see `optics` in eye.rs.
+      let white = max(-m.k, vec4f(0.0));
+      m.k = max(m.k, vec4f(0.0));
       if (deep_) { m = Index(m.n / water.n, m.k / water.n); }
       // Nothing gets through: what is not thrown back is swallowed, and by the same share the surface glows. Glow that is
       // looked for from the last surface as well counts by the share that this way deserves.
@@ -432,33 +446,44 @@ fn follow(start: vec3f, way: vec3f, um: vec4f, first: ptr<function, First>) -> v
       } else {
         g = bounce(b.rough, m, n, -v, roll().xy);
       }
-      sum += gain * to_.gain * (1.0 - g.f) * planck(um, kelvin) * w;
+      // Of what comes up from below in a stone, so much gets out through the surface.
+      let up = 0.893 * white * (1.0 - glassy(m.n, clamp(-dot(n, v), 0.0, 1.0)));
+      sum += gain * to_.gain * (1.0 - g.f - up) * planck(um, kelvin) * w;
       if (!aside) {
         next = g;
-        s = Surface(n, -d, m, b.rough, 0.0, vec4f(0.0));
-        rough = V.band == 0u && b.rough >= 0.004;
+        // However well it is polished, lamps shine on what lies below the surface.
+        s = Surface(n, -d, m, select(b.rough, max(b.rough, 0.01), white.x > 0.0), white, vec4f(0.0));
+        rough = V.band == 0u && s.a >= 0.004;
+        if (SUN && s.a >= 0.004) {
+          let seen_ = (b.clear >> 4u) == 0u;
+          let wide = s.a >= BROAD || white.x > 0.0 || !seen_;
+          told = known && broad && !wide;
+          if (!told) { known = turn == 0u && seen_; broad = wide; }
+        }
         if (FILM && film.z > 0.0 && V.band == 0u) {
           let f = textureSampleLevel(films, soft, film, 0.0);
-          s.grey = 1.0;
+          s.grey = vec4f(1.0);
           // Every capsule has its own flakes.
           s.lie = vec4f(normalize(outer(b, f.xyz) + vec3f(1e-6)), clamp(f.w, 0.03, 1.0) * (0.7 + 0.6 * knot(vec2i(film.xy * b.box_.xy * 80.0), 5u)));
         }
       }
     }
-    if (s.grey > 0.0) {
+    if (s.grey.x > 0.0) {
       let r = roll();
+      let x = axes(s.n);
       if (r.x < COAT) {
-        next.d = reflect(-s.back, facet(s.back, s.a, r.yz));
+        let v = s.back * x;
+        next.d = reflect(-v, facet(v, s.a, r.yz));
       } else {
         let q = sqrt(r.y);
         next.d = vec3f(q * cos(2.0 * PI * r.z), q * sin(2.0 * PI * r.z), sqrt(1.0 - r.y));
       }
-      next.d = normalize(next.d);
+      next.d = normalize(x * next.d);
       let a = answer(s, next.d, um);
       next.chance = a[1].x;
       next.f = a[0] / max(a[1].x, 1e-20);
       if (SUN && me == NONE) {
-        let below = (1.0 - glassy(s.m.n, dot(s.n, s.back)).x) * (1.0 - glassy(s.m.n, dot(s.n, next.d)).x) * s.grey / PI * dot(s.n, next.d);
+        let below = (1.0 - glassy(s.m.n, dot(s.n, s.back)).x) * (1.0 - glassy(s.m.n, dot(s.n, next.d)).x) * s.grey.x / PI * dot(s.n, next.d);
         news = select(clamp(1.0 - below / max(a[0].x, 1e-20), 0.0, 1.0), 0.0, turn == 0u);
       }
     }
@@ -725,6 +750,11 @@ fn look(@builtin(global_invocation_id) id: vec3u) {
   var light = vec3f(0.0);
   var square = 0.0;
   var name = First(vec3f(0.0), FAR, NONE);
+  var shown = vec3f(0.0);
+  if (SUN && V.band == 0u) {
+    let all_ = vec3u(atomicExchange(&specks[3u * at], 0u), atomicExchange(&specks[3u * at + 1u], 0u), atomicExchange(&specks[3u * at + 2u], 0u));
+    shown = vec3f(all_) * 1e3 * S.speck.x * f32(V.size.x * V.size.y) / (f32(S.many) * 4.0 * V.focus * V.focus * length(V.right) * length(V.up));
+  }
   for (var s = 0u; s < V.samples; s++) {
     let r = roll();
     let straight = pixel(id.xy, r.xy);
@@ -766,7 +796,7 @@ fn look(@builtin(global_invocation_id) id: vec3u) {
     var got: vec3f;
     if (V.band == 0u) {
       got = eyes * (way / chance * 0.25 * 683.0);
-      if (SUN) { got += 1e3 * sunny; }
+      if (SUN) { got += 1e3 * sunny + shown; }
     } else {
       got = vec3f(dot(way, vec4f(0.25)) * (V.high - V.low));
     }

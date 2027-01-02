@@ -193,13 +193,11 @@ fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: 
             d = l;
             continue;
         }
-        if m.metal || b.part.skin.is_some() {
+        if m.opaque() || b.part.skin.is_some() {
             let hot = planck(um * 1e-6, b.kelvin) * 1e-6;
-            if b.part.rough < 0.004 {
-                let f = mirror(x.n, x.k, dot(n, v));
-                sum += gain * (1.0 - f) * hot;
-                gain *= f;
-                d = sub(d, mul(n, 2.0 * dot(n, d)));
+            // What the surface itself does with one way, and where it sends it.
+            let (f, l) = if b.part.rough < 0.004 {
+                (mirror(x.n, x.k, dot(n, v)), sub(d, mul(n, 2.0 * dot(n, d))))
             } else {
                 // One of the small mirrors, as often as their surface points that way (Walter and others, 2007).
                 let a = b.part.rough;
@@ -214,14 +212,32 @@ fn trace(w: &World, room: &Room, field: Option<&Field>, mut o: V, mut d: V, um: 
                 } else {
                     0.0
                 };
-                // Kirchhoff: what light from outside would lose here is what the surface sends out.
-                sum += gain * (1.0 - f) * hot;
-                gain *= f;
-                if gain <= 0.0 {
-                    return sum;
-                }
-                d = unit(l);
+                (f, unit(l))
+            };
+            // White stone: what gets in comes back from below, the same towards everywhere.
+            let out = |c: f64| 1.0 - mirror(x.n, x.k, c);
+            let white = if m.metal { 0.0 } else { m.white(um) };
+            let up = if white > 0.0 {
+                let all = (0..40).map(|i| out(((i as f64 + 0.5) / 40.0).sqrt())).sum::<f64>() / 40.0;
+                out(dot(n, v)) * white * all
+            } else {
+                0.0
+            };
+            // Kirchhoff: what light from outside would lose here is what the surface sends out.
+            sum += gain * (1.0 - f - up) * hot;
+            if white > 0.0 {
+                let l = around(n, dice.roll().sqrt(), TAU * dice.roll());
+                let (s, c) = small_mirrors(n, v, l, b.part.rough);
+                let below = out(dot(n, v)) * out(dot(n, l)) * white / PI * dot(n, l);
+                gain *= (s * mirror(x.n, x.k, c) + below) * PI / dot(n, l);
+                d = l;
+                continue;
             }
+            gain *= f;
+            if gain <= 0.0 {
+                return sum;
+            }
+            d = l;
         } else {
             let mut ratio = x.n;
             if inside.is_some() {
@@ -345,7 +361,7 @@ fn everything_vanishes_in_a_furnace() {
     let Some((_one, gpu)) = card() else { return };
     let w = sharp(
         "room 700 K\nball 20 mm iron 700 K at -30 0\nball 20 mm gold 700 K finish mirror\ncube 16 mm silica glass 700 K at 28 0 turn 20\n\
-         tube 16 x 12 x 30 mm copper 700 K at 0 30\ndisc 20 x 3 mm diamond 700 K at 0 -30\ncup 20 x 20 x 2 mm graphite 700 K at 30 30 finish rough",
+         tube 16 x 12 x 30 mm copper 700 K at 0 30\ndisc 20 x 3 mm diamond 700 K at 0 -30\nball 14 mm marble 700 K at -24 26\ncup 20 x 20 x 2 mm graphite 700 K at 30 30 finish rough",
     );
     let want = heat_radiance(700.0);
     let got = quick(&gpu, &w, &Camera::of(&w), SIZE, 8192, Band::Heat);
@@ -489,6 +505,15 @@ fn metals_match_the_slow_tracer() {
     );
 }
 /// Straw, blue and the second blue, from everywhere at once.
+/// White stone, which throws light back from below its surface: by lamps, polished and not, and glowing by itself.
+#[test]
+fn marble_matches_the_slow_tracer() {
+    let Some((_one, gpu)) = card() else { return };
+    let text = "light 400 lux\nball 20 mm marble at -13 0\ncube 16 mm marble at 12 6 turn 25 finish polished\nball 10 mm copper at 2 -14 finish satin";
+    compare_to(&gpu, "marble", text, 12_000, 0.03);
+    let text = "light 4 lux\nvacuum\nball 20 mm marble 1150 K at -11 0\nblock 16 x 16 x 12 mm marble at 10 4 turn 25";
+    compare_to(&gpu, "hot marble", text, 20_000, 0.04);
+}
 #[test]
 fn tempered_iron_matches_the_slow_tracer() {
     let Some((_one, gpu)) = card() else { return };
@@ -612,12 +637,46 @@ fn inked_water_matches_the_slow_tracer() {
 fn sunlight_matches_the_slow_tracer() {
     let Some((_one, gpu)) = card() else { return };
     let sun = "light 2000 lux\nsun 40 mm from -60 -50 80 to 0 0 8 wide 10\n";
+    let high = "light 2000 lux\nsun 24 mm from -40 -30 110 to 0 0 42 wide 10\n";
+    // Without a graphics card each of them takes some minutes: then two have to do.
     for (name, thing, samples, far) in [
         ("sun and nothing else", "cube 1 mm iron at 0 60", 10_000, 0.03),
         ("sun and glass", "ball 22 mm silica glass at 0 0", 20_000, 0.05),
         ("sun and a ring", "ring 30 x 26 x 9 mm gold at 0 0 finish polished", 40_000, 0.06),
         ("sun and rough metal", "cube 16 mm copper at 0 0 turn 25 finish matte", 30_000, 0.12),
     ] {
-        compare_to(&gpu, name, &format!("{sun}{thing}"), samples, far);
+        if !gpu.basic() || ["sun and a ring", "off a gold ring onto marble"].contains(&name) {
+            compare_to(&gpu, name, &format!("{sun}{thing}"), samples, far);
+        }
+    }
+    for (name, thing, samples, far) in [
+        (
+            "through a ball onto copper",
+            "ball 24 mm silica fixed at 0 0 30\nblock 50 x 50 x 8 mm copper fixed at 8 6 finish matte",
+            30_000,
+            0.08,
+        ),
+        (
+            "off a mirror onto iron",
+            "block 4 x 40 x 40 mm silver fixed at 12 9 20 turn 37 finish mirror\nblock 70 x 70 x 8 mm iron fixed at 0 0 finish matte",
+            30_000,
+            0.08,
+        ),
+        (
+            "off a gold ring onto marble",
+            "ring 24 x 20 x 9 mm gold fixed at 0 0 9 finish polished\nblock 50 x 50 x 8 mm marble fixed at 4 2 finish matte",
+            60_000,
+            0.06,
+        ),
+        (
+            "through a ball onto marble",
+            "ball 24 mm silica fixed at 0 0 30\nblock 50 x 50 x 8 mm marble fixed at 8 6 finish matte",
+            60_000,
+            0.06,
+        ),
+    ] {
+        if !gpu.basic() || ["sun and a ring", "off a gold ring onto marble"].contains(&name) {
+            compare_to(&gpu, name, &format!("{high}{thing}"), samples, far);
+        }
     }
 }

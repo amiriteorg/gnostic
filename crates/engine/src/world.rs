@@ -50,6 +50,10 @@ impl Part {
     pub fn face(&self) -> &'static Material {
         self.skin.unwrap_or(self.material)
     }
+    /// Whether it is white, as stone is: light comes back from below its surface.
+    pub fn white(&self) -> bool {
+        self.face().opaque() && !self.face().metal
+    }
     /// Nanometres of oxide at the start. Whatever else covers it keeps the air away.
     pub fn film(&self) -> f64 {
         self.grows().map_or(0.0, |o| self.oxide.unwrap_or(o.first))
@@ -107,6 +111,16 @@ pub struct Poke {
     pub along: V,
     pub newton: f64,
 }
+/// Light that was followed through clear things.
+struct Run {
+    /// Where it has ended, or from where it runs on, and how.
+    at: V,
+    way: V,
+    /// How often glass has turned it.
+    turns: usize,
+    /// What it has ended on, and the cosine at which it falls on it.
+    on: Option<(usize, f64)>,
+}
 /// Sunlight that comes in through an opening in a blind and lights nothing else.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sun {
@@ -133,6 +147,16 @@ impl Sun {
         let level = cross(self.along, [0.0, 0.0, 1.0]);
         let u = if len(level) > 1e-6 { unit(level) } else { [1.0, 0.0, 0.0] };
         [u, cross(u, self.along)]
+    }
+    /// Nine places in it, from which a few ways may stand for all.
+    fn ways(&self) -> [V; 9] {
+        let [u, v] = self.across();
+        let row = self.every * (self.slits - 1) as f64;
+        std::array::from_fn(|i| {
+            let [x, y] = [i % 3, i / 3].map(|k| k as f64 - 1.0);
+            let o = mad(self.from, u, x * 0.5 * (row + 0.7 * self.size[0]));
+            mad(o, v, y * 0.35 * self.size[1])
+        })
     }
     /// Square metres of it.
     pub fn area(&self) -> f64 {
@@ -456,13 +480,9 @@ impl World {
         let goes = far.min(mid[2].max(0.0) / down.max(1e-3));
         let mut all = vec![(mad(mid, s.along, goes), wide)];
         // Where glass turns it, a few ways in two colours say where it goes instead.
-        let [u, v] = s.across();
         let mut turned = vec![];
-        for i in 0..18 {
-            let [x, y] = [i % 3, i / 3 % 3].map(|k| k as f64 - 1.0);
-            let x = x * 0.5 * (row + 0.7 * s.size[0]);
-            let o = mad(mad(s.from, u, x), v, y * 0.35 * s.size[1]);
-            turned.extend(self.turned(o, s.along, [0.45, 0.65][i / 9], far).map(|p| (p, 0.25 * wide)));
+        for (o, um) in s.ways().into_iter().flat_map(|o| [(o, 0.45), (o, 0.65)]) {
+            turned.extend(self.turned(o, s.along, um, far).map(|p| (p, 0.25 * wide)));
         }
         if turned.len() > 9 {
             all = turned;
@@ -479,9 +499,15 @@ impl World {
         }
         all
     }
-    /// Where light of this wavelength ends up that runs through clear things: on the bench, or so `far` behind the last of
-    /// them. Nowhere if it meets none of them, or something else.
-    fn turned(&self, mut o: V, mut d: V, um: f64, far: f64) -> Option<V> {
+    /// Where light of this wavelength ends up that runs through clear things: on the bench or on something else, or so `far`
+    /// behind the last of them. Nowhere if it meets no clear thing.
+    fn turned(&self, o: V, d: V, um: f64, far: f64) -> Option<V> {
+        let Run { at, way, turns, on } = self.run(o, d, um)?;
+        let bench = if way[2] < 0.0 { -at[2] / way[2] } else { f64::MAX };
+        (turns > 0).then(|| if on.is_some() { at } else { mad(at, way, bench.min(far)) })
+    }
+    /// Follows light through clear things, until it meets something that lets none through or runs on with nothing in its way.
+    fn run(&self, mut o: V, mut d: V, um: f64) -> Option<Run> {
         let mut inside = None;
         for turn in 0..24 {
             let hits = self.bodies.iter().enumerate().filter(|(i, b)| {
@@ -494,11 +520,11 @@ impl World {
             });
             let bench = if d[2] < 0.0 && inside.is_none() { -o[2] / d[2] } else { f64::MAX };
             let Some((i, t, n)) = hits.min_by(|a, b| a.1.total_cmp(&b.1)).filter(|h| h.1 < bench) else {
-                return (turn > 0 && inside.is_none()).then(|| mad(o, d, bench.min(far)));
+                return inside.is_none().then_some(Run { at: o, way: d, turns: turn, on: None });
             };
             let (b, m) = (&self.bodies[i], self.bodies[i].part.material);
-            if b.part.skin.is_some() || m.metal || m.absorption(um, b.kelvin) * t.min(0.01) > 3.0 {
-                return None;
+            if b.part.skin.is_some() || m.opaque() || m.absorption(um, b.kelvin) * t.min(0.01) > 3.0 {
+                return Some(Run { at: mad(o, d, t), way: d, turns: turn, on: Some((i, -dot(n, d))) });
             }
             let (n, c) =
                 if inside.is_some() { (mul(n, -1.0), -dot(mul(n, -1.0), d)) } else { (n, -dot(n, d)) };
@@ -514,6 +540,27 @@ impl World {
             }
         }
         None
+    }
+    /// Lux that the sun brings to white stone, about, straight or through glass: a camera has to be ready for that.
+    pub fn sun_on_white(&self) -> f64 {
+        let Some(s) = self.sun else { return 0.0 };
+        if !self.bodies.iter().any(|b| b.part.white()) {
+            return 0.0;
+        }
+        let wide = s.size[0].min(s.size[1]);
+        let mut most = 0.0f64;
+        for o in s.ways() {
+            let ends = [0.45, 0.65].map(|um| {
+                let r = self.run(o, s.along, um)?;
+                r.on.filter(|(i, _)| self.bodies[*i].part.white()).map(|(_, c)| (r.at, r.turns, c))
+            });
+            let Some((p, turns, c)) = ends.into_iter().flatten().next() else { continue };
+            // Behind glass the colours lie side by side, each as wide as the opening and the disc of the sun make it.
+            let gap = if let [Some(a), Some(b)] = ends { len(sub(a.0, b.0)) } else { wide };
+            let spread = if turns > 0 { wide / (wide + gap + s.wide * len(sub(p, o))) } else { 1.0 };
+            most = most.max(s.lux * c * spread);
+        }
+        most
     }
     /// Such as `press 300 N from 0 0 80`, or `press 300 N from 80 0 20 along -1 0 0`.
     fn poke(w: &mut Words) -> Result<Poke, String> {
@@ -642,7 +689,7 @@ impl World {
             edge: 0.03 * least,
             dyed: 0.0,
         };
-        if !material.metal {
+        if !material.opaque() {
             part.rough = 0.0;
         }
         if material.hard().is_some() {

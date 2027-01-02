@@ -196,7 +196,10 @@ fn smooth_(@builtin(global_invocation_id) id: vec3u) {
       let r = place(P.now, vec2f(g), P.size, o.z) - q;
       let flat_ = exp(-abs(dot(r, n)) / (0.35 * grain));
       let same = pow(max(dot(n, direction(o)), 0.0), 48.0);
-      let close = exp(-abs(l.y - c.y) / (2.5 * doubt + 1e-9));
+      // Two colours can be as bright as each other. Each of the three is as uncertain as its share says, and more, since a
+      // single sample knows only some wavelengths.
+      let off = abs(l.xyz - c.xyz) / (sqrt(max(c.xyz / max(c.y, 1e-9), vec3f(0.05))) * vec3f(3.0, 1.0, 3.0));
+      let close = exp(-max(max(off.x, off.y), off.z) / (2.5 * doubt + 1e-9));
       let k = kernel(abs(x)) * kernel(abs(y)) * flat_ * same * close;
       sum += vec4f(l.xyz * k, l.w * k * k);
       w += k;

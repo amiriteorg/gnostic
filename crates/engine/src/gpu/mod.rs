@@ -68,8 +68,8 @@ impl Gpu {
             .map_err(|e| format!("The graphics card refused to start: {e}"))?;
         Ok(Self { adapter, device, queue })
     }
-    /// The way to the card. `WGPU_BACKEND` chooses another one. Windows gets Direct3D 12: hot water in a glass can stop a
-    /// card by NVIDIA under Vulkan, and nobody knows why yet.
+    /// The way to the card. `WGPU_BACKEND` chooses another one. Windows gets Direct3D 12: with
+    /// Vulkan a card by NVIDIA used to stop over water in a glass, and since that is mended few cards have been tried.
     pub fn way() -> wgpu::Instance {
         let usual = if cfg!(windows) { wgpu::Backends::DX12 } else { wgpu::Backends::all() };
         wgpu::Instance::new(wgpu::InstanceDescriptor {

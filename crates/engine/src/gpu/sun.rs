@@ -42,6 +42,7 @@ struct SunData {
     fog_n: [u32; 4],
     worth: [f32; 3],
     keep: f32,
+    speck: [f32; 4],
 }
 struct Programs {
     layout: wgpu::BindGroupLayout,
@@ -82,6 +83,7 @@ pub(super) struct Scene<'a> {
     pub melts: &'a wgpu::TextureView,
     pub soft: &'a wgpu::Sampler,
     pub inks: &'a wgpu::TextureView,
+    pub specks: &'a wgpu::Buffer,
 }
 fn picture(gpu: &Gpu, label: &str, [x, y, z]: [u32; 3]) -> wgpu::TextureView {
     let t = gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -218,6 +220,7 @@ impl Sunlight {
                 (1e-3 * s.lux * s.area() * 1e4 * rough * rough * rise * w.mist / CM / ONE) as f32,
             ],
             keep: 0.0,
+            speck: [(1e-3 * s.lux * s.area() * 1e4 / ONE) as f32, 0.0, 0.0, 0.0],
         };
         use wgpu::BufferUsages as U;
         let flat = SIDE * SIDE + WIDE * WIDE;
@@ -241,7 +244,7 @@ impl Sunlight {
     fn programs(&self, gpu: &Gpu) -> &Programs {
         self.programs.get_or_init(|| {
             let at = wgpu::ShaderStages::COMPUTE;
-            let layout = gpu.group("urrrrtsturw", at);
+            let layout = gpu.group("urrrrtsturww", at);
             let settles = gpu.group("uwwwo", at);
             let settle =
                 gpu.shader("settle", concat!(include_str!("beam.wgsl"), include_str!("settle.wgsl")));
@@ -321,6 +324,7 @@ impl Sunlight {
                 self.settings.as_entire_binding(),
                 lit.hues.as_entire_binding(),
                 lit.cells.as_entire_binding(),
+                scene.specks.as_entire_binding(),
             ],
         );
         let settle = |picture| {

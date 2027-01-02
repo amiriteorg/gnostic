@@ -116,6 +116,10 @@ fn a_box_warmed_from_the_side_carries_as_much_heat_as_it_should() {
         (1e5, 48, 4.519, 0.03, 0.2),
         (1e6, 64, 8.800, 0.05, 0.1),
     ] {
+        // Without a graphics card the largest takes as long as all others together, several times.
+        if gpu.basic() && cubes > 32 {
+            continue;
+        }
         let mut cell = Cell::new(&gpu, &p, cubes, rayleigh);
         let whole = lasts * (cubes * cubes) as f64 / cell.spreads;
         let (mut sum, mut time, mut steps) = (0.0, 0.0, 0);

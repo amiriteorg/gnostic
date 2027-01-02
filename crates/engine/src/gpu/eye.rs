@@ -217,6 +217,9 @@ struct Canvas {
     square: [wgpu::Buffer; 2],
     work: [wgpu::Buffer; 2],
     small: [wgpu::Buffer; 3],
+    /// Three numbers for each pixel, if the sun shines.
+    specks: wgpu::Buffer,
+    sunny: bool,
     fetch: Fetch,
 }
 /// How a frame is to be made.
@@ -362,6 +365,8 @@ pub struct Eye {
     lux: f64,
     /// Kelvin.
     room: f64,
+    /// Lux of sunlight on white stone: see `World::sun_on_white`.
+    pale: f64,
     /// Kelvin of the hottest place of every body, as far as known: what glows is looked for on purpose.
     pub hottest: Vec<f64>,
     /// How many times more finely the blade stands that shows the air than it can where something glows.
@@ -419,6 +424,7 @@ impl Eye {
             metered: false,
             lux: w.lux,
             room: w.room,
+            pale: 0.0,
             hottest: w.bodies.iter().map(|b| b.kelvin).collect(),
             keen: 1.0,
         };
@@ -491,6 +497,7 @@ impl Eye {
     /// Tell the card where all bodies are.
     pub fn place(&mut self, gpu: &Gpu, w: &World, heater: &Heater, section: Option<Section>, kev: f64) {
         self.poses.resize_with(w.bodies.len(), Default::default);
+        self.pale = w.sun_on_white();
         for (p, b) in self.poses.iter_mut().zip(&w.bodies) {
             // One that was never seen before was always there.
             *p = [b.pose, if p[1] == Pose::default() { b.pose } else { p[1] }];
@@ -523,7 +530,7 @@ impl Eye {
             let mid = mul(add(s.lo, s.hi), 0.5);
             let least = [0, 1, 2].map(|k| s.hi[k] - s.lo[k]).into_iter().fold(f64::MAX, f64::min);
             let clear =
-                |um: f64| b.part.skin.is_none() && !m.metal && m.absorption(um, b.kelvin) * least < 25.0;
+                |um: f64| b.part.skin.is_none() && !m.opaque() && m.absorption(um, b.kelvin) * least < 25.0;
             let mut d = BodyData {
                 x: f3(b.pose.axes[0]),
                 y: f3(b.pose.axes[1]),
@@ -612,8 +619,9 @@ impl Eye {
         let [w, h] = f.size;
         // A picture of another size still knows most of what this one needs.
         let mut past = None;
-        if self.canvas.as_ref().is_none_or(|c| c.size != f.size) {
-            past = self.canvas.replace(Canvas::new(gpu, f.size));
+        let sunny = self.sun.shines();
+        if self.canvas.as_ref().is_none_or(|c| c.size != f.size || c.sunny != sunny) {
+            past = self.canvas.replace(Canvas::new(gpu, f.size, sunny));
             self.stale |= past.is_none();
         }
         let into = unit(sub(c.target, c.eye));
@@ -733,6 +741,7 @@ impl Eye {
                 melts: &heater.atlas.view,
                 soft: &heater.atlas.soft,
                 inks,
+                specks: &k.specks,
             };
             let photons = 0.25 * (w * h * f.samples) as f64;
             let same = [still && !f.moves, most == 0.0 && past.is_none()];
@@ -759,6 +768,7 @@ impl Eye {
                     wgpu::BindingResource::TextureView(&self.sun.plate),
                     wgpu::BindingResource::TextureView(&self.sun.mist),
                     wgpu::BindingResource::TextureView(&self.sun.around),
+                    k.specks.as_entire_binding(),
                 ],
             ]
             .concat(),
@@ -848,7 +858,7 @@ impl Eye {
                 let top = y[(y.len() - 1) * 985 / 1000];
                 // As a photographer measures it: by the light that falls on the bench, so that dark things stay dark. Without
                 // much light, by the picture itself. And whatever is large and glows may be twice as bright as white.
-                let sun = (SUNNY * self.sun.lux()).min(self.sun.glow().unwrap_or(f64::MAX));
+                let sun = (SUNNY * self.sun.lux()).min(self.sun.glow().unwrap_or(f64::MAX)).max(self.pale);
                 let falls = std::f32::consts::PI / self.lux.max(sun).max(1e-6) as f32;
                 let want = falls.min(0.12 / mean.max(1e-9)).min(2.0 / top.max(1e-9)).clamp(1e-9, 1e6);
                 if self.metered {
@@ -941,7 +951,7 @@ fn side(s: &Side, kind: u32) -> SideData {
 fn watery(w: &World) -> bool {
     w.bodies
         .iter()
-        .any(|b| !b.part.material.metal && b.part.skin.is_none() && b.part.material.wets().is_some())
+        .any(|b| !b.part.material.opaque() && b.part.skin.is_none() && b.part.material.wets().is_some())
 }
 /// Whether there is dye in here from the start.
 fn dyed(w: &World) -> bool {
@@ -975,7 +985,8 @@ fn optics(gpu: &Gpu, w: &World) -> wgpu::Buffer {
                 (0..SEEN).map(|i| 0.38 + 0.005 * i as f64).chain((0..WARM).map(|i| 7.5 + 0.1 * i as f64));
             optic.extend(um.map(|um| {
                 let i = m.index(um, t);
-                [i.n as f32, i.k as f32]
+                // Light that comes back from below the surface stands here as less than none that dies there.
+                [i.n as f32, if m.opaque() && !m.metal { -m.white(um) as f32 } else { i.k as f32 }]
             }));
         }
     }
@@ -1040,7 +1051,7 @@ fn heat_scale() -> Vec<[f32; 4]> {
         .collect()
 }
 impl Canvas {
-    fn new(gpu: &Gpu, size: [u32; 2]) -> Self {
+    fn new(gpu: &Gpu, size: [u32; 2], sunny: bool) -> Self {
         use wgpu::BufferUsages as U;
         let n = size[0] as u64 * size[1] as u64;
         let small = 16 * size[0].div_ceil(8) as u64 * size[1].div_ceil(8) as u64;
@@ -1053,6 +1064,8 @@ impl Canvas {
             square: [0, 1].map(|_| make("square", 4 * n)),
             work: [0, 1].map(|_| make("work", 16 * n)),
             small: [0, 1, 2].map(|_| make("small", small)),
+            specks: make("specks", if sunny { 12 * n } else { 0 }),
+            sunny,
             fetch: Fetch::new(gpu, small),
         }
     }
@@ -1093,7 +1106,7 @@ impl EyePrograms {
         let develop = gpu.shader("develop", include_str!("develop.wgsl"));
         let halo = gpu.shader("halo", include_str!("halo.wgsl"));
         let paint = gpu.shader("paint", include_str!("paint.wgsl"));
-        let look_group = gpu.group("urrrrwwtstrttuttt", At::COMPUTE);
+        let look_group = gpu.group("urrrrwwtstrttutttw", At::COMPUTE);
         let blend_group = gpu.group("urrrrwwwru", At::COMPUTE);
         let halo_group = gpu.group("urw", At::COMPUTE);
         let paint_group = gpu.group("urrrr", At::FRAGMENT);

@@ -349,7 +349,7 @@ fn warmth_strains_on_the_card_too() {
         good.iter().zip(&card).map(|(a, b)| std::array::from_fn(|i| a[i] - b[i])).collect();
     let most = good.iter().flatten().fold(0.0f64, |a, b| a.max(b.abs()));
     println!("{top:.1} K warmer at one end: up to {most:.3} MPa, off by {:.1e}", size(&off) / size(&good));
-    assert!(top > 40.0 && most > 1.0 && size(&off) < 0.02 * size(&good));
+    assert!(top > 40.0 && most > 1.0 && size(&off) < 3e-3 * size(&good));
 }
 /// The stress next to round surfaces, which run through the boxes: a ring that is warmest at its hole, against the formula
 /// for it (Timoshenko and Goodier).

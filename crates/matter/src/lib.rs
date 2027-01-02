@@ -46,6 +46,8 @@ pub struct Sources {
     pub stiffness: Vec<String>,
     #[serde(default)]
     pub melt: Vec<String>,
+    #[serde(default)]
+    pub density: Vec<String>,
 }
 
 /// How a liquid moves.
@@ -69,6 +71,9 @@ pub struct Material {
     pub metal: bool,
     /// Wavelength in micrometres, refractive index, extinction coefficient.
     nk: Vec<[f64; 3]>,
+    /// Wavelength in micrometres, and how much of the light that gets into a white stone comes back to its surface from below.
+    #[serde(default)]
+    white: Vec<[f64; 2]>,
     /// Plasma frequency and damping of the free electrons at room temperature, both per second.
     drude: Option<[f64; 2]>,
     /// K, J/kg above room temperature. A temperature that comes twice is a change of phase.
@@ -133,6 +138,7 @@ impl Material {
             density,
             metal: false,
             nk: vec![[0.25, 1.0, 1.0], [100.0, 1.0, 1.0]],
+            white: vec![],
             drude: None,
             enthalpy: Some(heat),
             phases,
@@ -200,6 +206,10 @@ impl Material {
     pub fn find(word: &str) -> Option<&'static Material> {
         let w = word.to_lowercase();
         Self::all().iter().find(|m| m.id == w || m.name.to_lowercase() == w || m.formula.to_lowercase() == w)
+    }
+    /// Whether no light gets through it, whatever its thickness: metals, and stones that throw it back out.
+    pub fn opaque(&self) -> bool {
+        self.metal || !self.white.is_empty()
     }
     /// Whether its temperature can be computed: heat content and conduction are both known.
     pub fn conducts(&self) -> bool {

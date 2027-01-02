@@ -700,7 +700,9 @@ impl Black {
             return k.3.clone();
         }
         let all = Arc::new(Self::new(Self::COARSE, |um, k| m.emittance(um, k, chord)));
-        let passes = |um: f64| [COLD, 300.0, 1000.0, HOT].iter().any(|k| m.absorption(um, *k) * chord < 40.0);
+        let passes = |um: f64| {
+            !m.opaque() && [COLD, 300.0, 1000.0, HOT].iter().any(|k| m.absorption(um, *k) * chord < 40.0)
+        };
         let thick = !all.um.iter().any(|um| passes(*um));
         if known.len() == MOST {
             known.remove(0);

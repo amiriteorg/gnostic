@@ -360,3 +360,23 @@ fn a_dye_takes_the_red() {
     assert!((660..672).contains(&most), "{most} nm");
     assert!(d.fades(0.2) == 0.0 && d.fades(10.0) == 0.0);
 }
+/// Marble throws back daylight and swallows warmth. What the surface and the grains below it throw back together is what was
+/// measured from 10° off the vertical, though the two are kept apart.
+#[test]
+fn marble_is_white_to_the_eye_and_black_to_warmth() {
+    let m = m("marble");
+    let cos = 10_f64.to_radians().cos();
+    for (um, back) in
+        [(0.45, 0.6907), (0.55, 0.7921), (0.65, 0.8203), (1.0, 0.8425), (9.0, 0.0693), (11.0, 0.0589)]
+    {
+        let out = |c: f64| 1.0 - m.reflectance(um, ROOM, c);
+        let all = (0..200).map(|i| out(((i as f64 + 0.5) / 200.0).sqrt())).sum::<f64>() / 200.0;
+        near(&format!("{um} µm"), 1.0 - out(cos) + out(cos) * m.white(um) * all, back, 0.02);
+        assert!(m.white(um) < 1.0);
+    }
+    // White marble at 38 °C in the usual tables: 0.95, straight out of the surface. Aslant a smooth surface holds more back.
+    near("warmth it sends straight out", straight(m, 311.0), 0.95, 0.02);
+    assert!(m.total_emittance(311.0, 311.0, 0.01) < straight(m, 311.0));
+    assert!(m.opaque() && !m.metal && m.conducts());
+    assert!(Material::all().iter().filter(|m| m.opaque() && !m.metal).count() == 1);
+}

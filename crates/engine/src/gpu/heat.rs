@@ -478,11 +478,16 @@ impl Heater {
     pub fn read(&self, state: &[[f32; 4]], body: usize, p: V) -> Option<[f64; 2]> {
         let f = self.fields[body].as_ref()?;
         let g = &f.grid;
-        let x = [0, 1, 2].map(|k| (p[k] - g.lo[k]) / g.step[k] - 0.5);
+        let last = g.n.map(|n| n as f64 - 1.0);
+        let x = [0, 1, 2].map(|k| ((p[k] - g.lo[k]) / g.step[k] - 0.5).clamp(0.0, last[k]));
         let (mut sum, mut all) = ([0.0; 2], 0.0);
         for i in 0..27 {
             let o = [i % 3, i / 3 % 3, i / 9].map(|v| v as f64 - 1.0);
-            let q = [0, 1, 2].map(|k| (x[k].round() + o[k]).clamp(0.0, g.n[k] as f64 - 1.0));
+            let q = [0, 1, 2].map(|k| x[k].round() + o[k]);
+            // Beyond the ends there is nothing that could count.
+            if (0..3).any(|k| !(0.0..=last[k]).contains(&q[k])) {
+                continue;
+            }
             let t = *state.get(f.first as usize + g.at(q.map(|v| v as usize)))?;
             if t[0] > 0.0 {
                 let w: f64 = (0..3).map(|k| (1.0 - (q[k] - x[k]).abs()).max(0.0)).product::<f64>() + 1e-6;

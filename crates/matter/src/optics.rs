@@ -100,6 +100,17 @@ impl Material {
         let e = square(cold);
         root([e[0] - was[0] + now[0], (e[1] - was[1] + now[1]).max(0.0)])
     }
+    /// How much of the light that gets into a white stone comes back to its surface from below, out of its many grains.
+    /// Nothing for anything else.
+    pub fn white(&self, um: f64) -> f64 {
+        let t = &self.white;
+        if t.is_empty() {
+            return 0.0;
+        }
+        let i = t.partition_point(|r| r[0] <= um).clamp(1, t.len() - 1);
+        let (a, b) = (t[i - 1], t[i]);
+        a[1] + (b[1] - a[1]) * ((um - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0)
+    }
     /// Share of light thrown back by a smooth surface in air.
     pub fn reflectance(&self, um: f64, kelvin: f64, cos: f64) -> f64 {
         fresnel(1.0, self.index(um, kelvin), cos)
@@ -122,6 +133,11 @@ impl Material {
     /// or lets through.
     pub fn emittance(&self, um: f64, kelvin: f64, thick: f64) -> f64 {
         let index = self.index(um, kelvin);
+        if self.opaque() && !self.metal {
+            // What comes back from below comes evenly from everywhere, and only some of it gets out.
+            let goes = |cos: f64| 1.0 - fresnel(1.0, index, cos);
+            return around(goes) * (1.0 - self.white(um) * around(goes));
+        }
         let pass = (-self.absorption(um, kelvin) * thick).exp();
         around(|cos| {
             let r = fresnel(1.0, index, cos);

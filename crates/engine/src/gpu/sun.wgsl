@@ -14,6 +14,8 @@
 @group(0) @binding(9) var<storage, read> hues: array<vec4f>;
 // Four counts for each cell: first the bench, then the wide piece of it, then the mist.
 @group(0) @binding(10) var<storage, read_write> cells: array<atomic<u32>>;
+// X, Y and Z for every pixel: light that rough things throw straight into the eye. Only this picture's.
+@group(0) @binding(11) var<storage, read_write> specks: array<atomic<u32>>;
 
 const WHOLE = false;
 override WATER = true;
@@ -62,6 +64,47 @@ fn haze(o: vec3f, d: vec3f, far: f32, w: vec3f) -> f32 {
   }
   return select(FAR, free, free < way.y);
 }
+// What a rough surface throws from here straight into the eye, in the pixel where the eye sees this place. Light that comes
+// along `d` and has the colour `w`. `white` is the share that comes back from below the surface.
+fn show(p: vec3f, n: vec3f, d: vec3f, rough: f32, m: Index, white: f32, w: vec3f) {
+  var eye = V.eye;
+  if (V.lens > 0.0) {
+    let r = roll();
+    let q = sqrt(r.x) * V.lens;
+    eye += (normalize(V.right) * cos(2.0 * PI * r.y) + normalize(V.up) * sin(2.0 * PI * r.y)) * q;
+  }
+  let q = p - eye;
+  let deep = dot(q, V.into);
+  if (deep <= 0.0) { return; }
+  // As `pixel` in eye.wgsl, the other way round.
+  let straight = (eye + q * (V.focus / deep) - V.eye) / V.focus;
+  let x = vec2f(dot(straight, V.right) / dot(V.right, V.right), -dot(straight, V.up) / dot(V.up, V.up));
+  if (any(abs(x) >= vec2f(1.0))) { return; }
+  let far = length(q);
+  let back = -q / far;
+  let no = dot(n, back);
+  let ni = -dot(n, d);
+  if (no <= 0.0 || ni <= 0.0) { return; }
+  let a2 = rough * rough;
+  let h = normalize(back - d);
+  let f = conductor(m, clamp(dot(h, back), 0.0, 1.0)).x;
+  // For one pixel at the distance that the eye is set to, straight ahead.
+  let slant = deep / far;
+  var much = f * spread(dot(n, h), a2) / (4.0 * ni * (1.0 + lambda(no, a2) + lambda(ni, a2)));
+  if (white > 0.0) { much += (1.0 - conductor(m, no).x) * (1.0 - conductor(m, ni).x) * white / PI * no; }
+  much *= V.focus * V.focus / (far * far * slant * slant * slant);
+  if (much < 1e-4 || nearest(p, back, far, NONE, NONE).body != NONE) { return; }
+  if (S.fog_n.w != 0u) {
+    let way = misty(p, back, far);
+    much *= exp(-S.grain.w * max(way.y - way.x, 0.0));
+  }
+  let id = min(vec2u((x * 0.5 + 0.5) * vec2f(V.size)), V.size - 1u);
+  let at = 3u * (id.x + V.size.x * id.y);
+  let c = vec3u(w * min(much, 1e4) * ONE + roll().xyz);
+  if (c.x > 0u) { atomicAdd(&specks[at], c.x); }
+  if (c.y > 0u) { atomicAdd(&specks[at + 1u], c.y); }
+  if (c.z > 0u) { atomicAdd(&specks[at + 2u], c.z); }
+}
 // Shares what lands here among the four nearest cells of a piece of the bench, whose first is `from_`.
 fn land(piece: vec4f, from_: u32, p: vec2f, w: vec4f) {
   let g = (p - piece.xy) * piece.z - 0.5;
@@ -106,6 +149,9 @@ fn send(@builtin(global_invocation_id) id: vec3u) {
   var gain = 1.0;
   var inside = NONE;
   var wet = NONE;
+  // 0 as long as it runs straight from the opening: then the eye finds the sun by itself. 1 after glass and mirrors, 2 after
+  // mist, or if there was polished metal too, 3 after something rough. See `broad` in eye.wgsl.
+  var ran = 0u;
   var water = Index(vec4f(1.0), vec4f(0.0));
   if (WATER && V.liquid != NONE) { water = index(bodies[V.liquid].bare, um, 293.0); }
   var dye = 0.0;
@@ -125,6 +171,7 @@ fn send(@builtin(global_invocation_id) id: vec3u) {
       if (at < FAR) {
         o += d * at;
         d = aside(d);
+        ran = 2u;
         continue;
       }
     }
@@ -154,6 +201,7 @@ fn send(@builtin(global_invocation_id) id: vec3u) {
     if (warm.y > 0.0) { m = under(m, index(b.bare + 1u, um, warm.x), warm.y, um, clamp(-dot(n, d), 0.0, 1.0)); }
     o += d * h.t;
     if ((b.clear & 1u) != 0u) {
+      ran = max(ran, 1u);
       var ratio = m.n.x;
       var next = wet;
       if (WATER && b.melt != 0u) {
@@ -166,7 +214,7 @@ fn send(@builtin(global_invocation_id) id: vec3u) {
         gain *= exp(-min(4.0e4 * PI * k / um.x * h.t, 60.0));
         ratio = 1.0 / m.n.x;
         if (WATER && V.liquid != NONE) {
-          next = soaked(o);
+          next = soaked(inside, o);
           if (next != NONE) { ratio *= water.n.x; }
         }
       }
@@ -180,14 +228,32 @@ fn send(@builtin(global_invocation_id) id: vec3u) {
         if (b.melt == 0u) { inside = select(NONE, h.body, inside == NONE); }
       }
     } else {
+      // See `optics` in eye.rs.
+      let white = max(-m.k.x, 0.0);
+      m.k = max(m.k, vec4f(0.0));
       if (deep) { m = Index(m.n / water.n, m.k / water.n); }
-      if (b.rough < 0.004) {
+      let rough = select(b.rough, max(b.rough, 0.01), white > 0.0);
+      if (rough < 0.004) {
         gain *= conductor(m, clamp(-dot(n, d), 0.0, 1.0)).x;
         d = reflect(d, n);
+        ran = max(ran, 1u);
       } else {
-        let g = bounce(b.rough, m, n, -d, roll().xy);
-        gain *= g.f.x;
-        d = g.d;
+        let film = (b.clear >> 4u) != 0u;
+        let broad = rough >= BROAD || white > 0.0 || film;
+        if ((ran == 1u || (ran == 2u && broad)) && !deep && !film) { show(o, n, d, rough, m, white, light * gain); }
+        ran = select(max(ran, 2u), 3u, broad);
+        let r = roll();
+        let top = select(1.0, conductor(m, -dot(n, d)).x, white > 0.0);
+        if (r.z < top) {
+          let g = bounce(rough, m, n, -d, r.xy);
+          gain *= g.f.x / top;
+          d = g.d;
+        } else {
+          let q = sqrt(r.x);
+          let up = sqrt(1.0 - r.x);
+          d = axes(n) * vec3f(q * cos(2.0 * PI * r.y), q * sin(2.0 * PI * r.y), up);
+          gain *= white * (1.0 - conductor(m, up).x);
+        }
       }
     }
     if (gain < 0.1) {

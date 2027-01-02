@@ -40,15 +40,19 @@ fn nearest(o: vec3f, d: vec3f, most: f32, inside: u32, wet: u32) -> Hit {
   for (var i = select(0u, inside, only); i < end; i++) { within(i, o, d, start, only || (WATER && i == wet), &best); }
   return best;
 }
-// The clear liquid at this place.
-fn soaked(p: vec3f) -> u32 {
-  for (var i = V.liquid; i < V.bodies; i++) {
+// The clear liquid at this place, where the way leaves the solid `from_`.
+fn soaked(from_: u32, p: vec3f) -> u32 {
+  var at = NONE;
+  // A solid has no form of its own among the melts, so this always begins at V.liquid. Written like that, as the same for all
+  // ways that the card follows at once, a driver of NVIDIA's for Vulkan (576.65) went round in it for ever.
+  for (var i = select(V.bodies, V.liquid, bodies[from_].melt == 0u); i < V.bodies; i++) {
     let b = bodies[i];
-    if (b.melt == 0u || (b.clear & 1u) == 0u) { continue; }
-    let g = (p - b.lo) / b.step;
-    if (all(g > vec3f(0.0)) && all(g < vec3f(b.n)) && melted(b, g).x < 0.0) { return i; }
+    if (at == NONE && b.melt != 0u && (b.clear & 1u) == 1u) {
+      let g = (p - b.lo) / b.step;
+      if (all(g > vec3f(0.0)) && all(g < vec3f(b.n)) && melted(b, g).x < 0.0) { at = i; }
+    }
   }
-  return NONE;
+  return at;
 }
 // Milligrams of dye in a litre, times the centimetres of a way through an inked liquid on which they are.
 fn tint(b: Body, o: vec3f, d: vec3f, far: f32, r: f32) -> f32 {
@@ -210,6 +214,8 @@ fn facet(v: vec3f, a: f32, u: vec2f) -> vec3f {
   let n = x * t1 + y * t2 + sqrt(max(1.0 - x * x - y * y, 0.0)) * h;
   return normalize(vec3f(a * n.x, a * n.y, max(n.z, 0.0)));
 }
+// From here on a finish spreads light so far that an eye which looks backwards finds the sun in it.
+const BROAD = 0.1;
 struct Bounce { f: vec4f, d: vec3f, chance: f32 }
 // One way off a rough surface: how much of the light takes it, where it goes, and how likely that was.
 fn bounce(a: f32, m: Index, n: vec3f, back: vec3f, r: vec2f) -> Bounce {

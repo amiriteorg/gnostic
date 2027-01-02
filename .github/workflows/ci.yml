@@ -23,8 +23,8 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    # Windows' software card alone takes half an hour of it.
-    timeout-minutes: 75
+    # Windows' software card alone takes an hour of it.
+    timeout-minutes: 100
     defaults:
       run:
         shell: bash

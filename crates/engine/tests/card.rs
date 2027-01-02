@@ -355,7 +355,9 @@ fn a_closed_hollow_loses_nothing_inside() {
         "vacuum\nfloating\ncup 40 x 30 x 4 mm iron 1000 K at 0 0 0\ndisc 40 x 4 mm iron 1000 K at 0 0 30\nball 10 mm copper 1000 K at 4 0 8",
     )
     .unwrap();
-    let (heater, extra) = radiation(&gpu, &w, 20_000, 300, 32);
+    // Without a graphics card that would take ten minutes.
+    let rounds = if gpu.basic() { 60 } else { 300 };
+    let (heater, extra) = radiation(&gpu, &w, 20_000, rounds, 32);
     for i in 0..3 {
         let f = heater.fields[i].as_ref().unwrap();
         let sends = f.law.glow(1000.0);

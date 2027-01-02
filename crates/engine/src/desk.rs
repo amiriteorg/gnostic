@@ -512,6 +512,11 @@ impl Desk {
         self.round = by;
         self.fit();
     }
+    /// What the sun has sent to the bench, as `Sunlight::on_bench` has it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sun_on_bench(&self) -> Result<(Vec<[f32; 4]>, [f64; 3]), String> {
+        self.eye.sun.on_bench(&self.gpu)
+    }
     /// Step back until everything is in the picture, with some room around it.
     pub fn fit(&mut self) {
         let (mid, r) = self.world.extent();
